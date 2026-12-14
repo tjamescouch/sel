@@ -644,12 +644,14 @@ def solve_differentiable(ev, sel: Selection):
     n = pb.x0.size
 
     def newton_solve(g, x):
+        # least-squares (min-norm) steps: exact on nonsingular Hessians, and
+        # gauge-singular ones (softmax logits) get no junk along null directions
         def step(_, z):
-            return z - jnp.linalg.solve(jax.jacobian(g)(z) + 1e-10 * jnp.eye(n), g(z))
+            return z - jnp.linalg.lstsq(jax.jacobian(g)(z), g(z))[0]
         return jax.lax.fori_loop(0, 30, step, x)
 
     def tangent_solve(g, y):
-        return jnp.linalg.solve(jax.jacobian(g)(y), y)
+        return jnp.linalg.lstsq(jax.jacobian(g)(y), y)[0]
 
     x = jax.lax.custom_root(grad, pb.x0, newton_solve, tangent_solve)
     if pb.node.kind in ("min", "max"):

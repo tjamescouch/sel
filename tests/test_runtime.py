@@ -469,3 +469,26 @@ def test_measure_above_chunk_size_is_chunked_and_deterministic():
     assert np.isfinite(w.objective) and w.objective == w2.objective
     full = Program(src.replace(" measure 6000", ""), data=dict(X=X, yv=yv)).run("fit")
     assert abs(w.objective - full.objective) < 0.05
+
+
+def test_newton_iterated_selection_matches_mirror_descent():
+    """The reverse-KL proximal step has a closed form (multiplicative
+    weights), so an iterated selection solved by Newton must track it --
+    including with a gauge-singular Hessian (softmax logits)."""
+    r = rng(30)
+    C, K, eta = 4, 6, 0.7
+    R, W0 = r.uniform(0, 1, size=(C, K)), 0.3 * r.normal(size=(C, K))
+    src = """
+pi(W, c)      = %[a] -W[c, a]
+logp(W, c, a) = log pi(W, c) a
+prompts = data(cs)
+th[k] = @+[W: [C, K]] E[c ~ prompts] (E[a ~ pi(W, c)] R[c, a])
+          - (1 / eta) E[a ~ pi(W, c)] (logp(W, c, a) - logp(th[k-1], c, a))
+th[0] = W0
+th via newton iterations 5
+"""
+    p = Program(src, data=dict(R=R, W0=W0, cs=np.arange(C), C=C, K=K, eta=eta))
+    th = np.asarray(p.eval("th"))
+    sm = lambda W: np.exp(W - W.max(1, keepdims=True)) / np.exp(W - W.max(1, keepdims=True)).sum(1, keepdims=True)
+    for k in (1, 3, 5):
+        np.testing.assert_allclose(sm(th[k]), sm(W0 + k * eta * R), atol=1e-6)
