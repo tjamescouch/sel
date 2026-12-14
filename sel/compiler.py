@@ -217,6 +217,8 @@ class Compiler:
                     return self.fn_return_kind(e.fn.id)
                 return "unknown"
             if fk in ("dist", "normal", "tensor"):
+                if fk == "tensor" and self.kind(e.arg, sc) == "fn":
+                    return "fn"          # p log: a tensor juxtaposed with a function scales it
                 return "tensor"
             return "unknown"
         if isinstance(e, N.Index):

@@ -90,6 +90,7 @@ surrogate(W, Wo, c) = +[g] min(rho[g] A[g], clip(rho[g], 1 - e, 1 + e) A[g]) / G
 | `f x`, `f(x)`, `f(x, y)` | application; juxtaposition is application |
 | `W x` | matrix × vector (a tensor applied to a tensor) |
 | `f g` | composition, when both are functions |
+| `p f` | a tensor juxtaposed with a function scales it: `p log p` = `p * log p` |
 | `a . b` | contraction (dot product / tensor contraction) |
 | `+ - * / ^` | arithmetic, elementwise; `^` is power |
 | `-x` | negation |
@@ -152,8 +153,10 @@ A binder names variables and takes everything to its right as its body.
 | `all[i] body` | `$a` | `∀` | for all i |
 | `any[i] body` | `$e` | `∃` | there exists i |
 
-**Bodies stop before comparisons.** `all[i] y[i] > 0` parses as
-`(all[i] y[i]) > 0`. Write `all[i] (y[i] > 0)`.
+**Bodies stop before comparisons** — which is why a constraint like
+`st +[i] q[i] = 1` needs no parentheses. The exception is `all` and `any`,
+whose bodies take the comparison in: `all[i] y[i] > 0` means
+`all[i] (y[i] > 0)`, since that is what a quantifier body almost always is.
 
 `min`, `max`, `sum`, `prod`, `softmin` are binders only when glued to `[`;
 `min(a, b)` is the ordinary function.
@@ -449,8 +452,12 @@ D : Data[(R[n], R)]
 
 ## 13. Rules that catch people
 
-* **Binder bodies stop before comparisons**: `all[i] (y[i] > 0)`, not `all[i] y[i] > 0`.
+* **Binder bodies stop before comparisons** (so `st +[i] q[i] = 1` works bare) —
+  except `all` and `any`, which take the comparison in: `all[i] y[i] > 0` means
+  `all[i] (y[i] > 0)`.
 * **`.` binds looser than juxtaposition**: `f x . f y` is `(f x) . (f y)`.
+* **A tensor times a function scales it**: `p log p` is `p * log p`, because
+  the juxtaposition `p log` is the scaled function `\x. p * log x`.
 * **`f -x` is subtraction.** Write `f (-x)` to apply `f` to `-x`.
 * **`--` always starts a comment**, so `a--b` is `a` then a comment.
 * **Slices are inclusive**: `T[0..9]` has 10 rows.

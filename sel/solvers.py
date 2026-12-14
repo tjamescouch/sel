@@ -488,6 +488,14 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     for seed in (plan.seeds or [None]):
         if seed is None:
             xs = x0
+            if method in GRADIENT_METHODS:
+                f00 = float(Fval(xs))
+                if not np.isfinite(f00):
+                    raise SelError(
+                        f"the objective of '{label}' is {f00:g} at its starting point, so a "
+                        f"gradient method cannot begin; it is probably undefined there (a log or "
+                        f"division at zero) -- reparameterise (e.g. exp), shift the start, or "
+                        f"use via nelder")
         else:
             key = jax.random.PRNGKey(seed)
             vals = []
@@ -550,6 +558,12 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         note = ("stochastic: fresh noise every step"
                 + (f" and minibatches of {plan.batch}" if plan.batch else "")
                 + "; objective and gradient norm are measured on the full data with fixed noise")
+    if (method in GRADIENT_METHODS and plan.seeds is None and ev.warm_start is None
+            and len(groups) >= 2 and info.get("converged") and x0.size
+            and bool(jnp.all(x0 == 0)) and bool(jnp.array_equal(jnp.asarray(x), x0))):
+        note += ("; the zero start is a stationary point and the solver never left it -- when "
+                 "unknowns multiply each other (U V) this is usually a saddle, not an optimum; "
+                 "try seeds 0..9 or an explicit start")
     if "edge" in info:
         note += (f"; the best value is at the edge of the search grid ({info['edge']:g}), "
                  "so the optimum may lie outside it -- widen the grid with via grid(...)")

@@ -30,7 +30,7 @@ from . import nodes as N
 from .printer import to_ascii
 from .values import (UNKNOWN, Builtin, ChebFn, Closure, Compose, DataSet, DerivFn, Discrete,
                      Distribution, Env, FanOut, Fn, LogDensity, ModuleCtor, ModuleInstance,
-                     Normal, NormalFamily, Probe, ProbeOffset, Range, RecView, SelError,
+                     Normal, NormalFamily, Probe, ProbeOffset, Range, RecView, Scaled, SelError,
                      Selection, Slot, SlotRef, Store, Thunk, Uniform, Uninit, _unique)
 
 
@@ -523,6 +523,13 @@ class Evaluator:
             return f.call(self, x if isinstance(x, tuple) else (x,))
         if isinstance(f, Distribution):
             return jnp.exp(f.logpdf(x)) if not poison(x) else UNKNOWN
+        if isinstance(x, Fn) and not isinstance(x, NormalFamily):
+            # p log p: a number or tensor juxtaposed with a function scales it pointwise
+            if poison(f):
+                return UNKNOWN
+            if isinstance(f, (tuple, DataSet)):
+                raise SelError("cannot juxtapose a tuple or data set with a function")
+            return Scaled(f, x)
         if poison(f) or x is UNKNOWN:
             return UNKNOWN
         if isinstance(x, Uninit):

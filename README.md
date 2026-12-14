@@ -311,6 +311,9 @@ print(to_unicode(tree))   # argmin ‖y - X ?w‖^2 + l ‖w‖^2
 
 * `.` (contraction) binds looser than juxtaposition: `f x . f y` is `(f x) . (f y)`.
 * `f -x` is subtraction; write `f (-x)` to apply f to `-x`.
+* Binder bodies stop before comparisons (`st +[i] q[i] = 1` works bare), except
+  `all` / `any`, which take the comparison in: `all[i] y[i] > 0` is `all[i] (y[i] > 0)`.
+* A tensor juxtaposed with a function scales it: `p log p` is `p * log p`.
 * A constrained selection takes every following comma item as a constraint:
   inside a call or tuple, write `f((@ x st a), b)`.
 * `R`, `Z`, `B` are type names only after `:`; elsewhere they are ordinary

@@ -172,3 +172,33 @@ def test_unicode_and_escapes_normalise():
 def test_bad_character_is_a_lex_error():
     with pytest.raises(LexError):
         parse_expr("a # b")
+
+
+# ------------------------------------------------------------ quantifier bodies
+
+def test_all_any_bodies_take_in_comparisons():
+    i = N.Index(n("y"), (n("i"),))
+    assert parse_expr("all[i] y[i] > 0") == N.Binder("all", (N.BindVar("i"),), B(">", i, num("0")))
+    assert parse_expr("all[i] y[i] > 0") == parse_expr("all[i] (y[i] > 0)")
+    assert parse_expr("any[i] y[i] = 0") == N.Binder("any", (N.BindVar("i"),), B("=", i, num("0")))
+
+
+def test_all_any_bodies_stop_before_logic_ops():
+    e = parse_expr("all[i] y[i] > 0 and ok")
+    assert isinstance(e, N.BinOp) and e.op == "and"
+    assert isinstance(e.left, N.Binder) and e.left.kind == "all"
+
+
+def test_other_binder_bodies_still_stop_before_comparisons():
+    e = parse_expr("+[i] q[i] = 1")
+    assert isinstance(e, N.BinOp) and e.op == "=" and isinstance(e.left, N.Binder)
+    e = parse_expr("E[x ~ D] f x = 1")
+    assert isinstance(e, N.BinOp) and e.op == "=" and isinstance(e.left, N.Binder)
+
+
+def test_quantifier_as_comparison_operand_round_trips():
+    from sel import parse_expr as pe, to_ascii, to_unicode
+    for src in ("(all[i] y[i]) > 0", "all[i] y[i] > 0", "any[j] x[j] = 0 and ok"):
+        tree = pe(src)
+        assert pe(to_ascii(tree)) == tree
+        assert pe(to_unicode(tree)) == tree

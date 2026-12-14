@@ -372,3 +372,30 @@ f(x) = a + b
 v = f(3)
 """)
     assert p.eval("v") == 9
+
+
+def test_tensor_juxtaposed_with_function_scales_it():
+    p = np.array([0.2, 0.3, 0.5])
+    v = Program("v = +[i] p[i] log p[i]", data=dict(p=p)).eval("v")
+    np.testing.assert_allclose(v, np.sum(p * np.log(p)), atol=1e-12)
+    assert Program("f = 2 exp\nv = f 0").eval("v") == pytest.approx(2.0)
+
+
+def test_quantifier_body_takes_the_comparison_at_run_time():
+    p = Program("a = all[i] y[i] > 0\nb = any[i] y[i] > 3", data=dict(y=np.array([1.0, 2, 3])))
+    assert bool(p.eval("a")) is True
+    assert bool(p.eval("b")) is False
+
+
+def test_zero_start_saddle_is_noted():
+    A = rng(11).normal(size=(4, 2)) @ rng(12).normal(size=(2, 3))
+    w = Program("mf = @[U: [4, 2], V: [2, 3]] ||A - U V||^2", data=dict(A=A)).run("mf")
+    assert "stationary" in w.note and "seeds" in w.note
+    w2 = Program("mf = @[U: [4, 2], V: [2, 3]] ||A - U V||^2\nmf via lbfgs seeds 0..3",
+                 data=dict(A=A)).run("mf")
+    assert w2.objective < 1e-8 and "stationary" not in w2.note
+
+
+def test_objective_undefined_at_start_fails_with_guidance():
+    with pytest.raises(SelError, match="starting point"):
+        Program("fit = @[q: [3]] +[i] q[i] log q[i]").run("fit")

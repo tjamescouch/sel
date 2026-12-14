@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from . import nodes as N
 from .lexer import GREEK
-from .parser import BINARY, BODY_BP, LOGIC
+from .parser import BINARY, LOGIC, body_bp
 
 ST = -1          # sentinel: a `st` follows
 COMMA = -2       # sentinel: a `,` follows inside a list (a constraint list would eat it)
@@ -77,7 +77,7 @@ class Printer:
             return follow > 0
         if e.constraints:
             return follow > 0 or follow in (ST, COMMA)
-        return follow > BODY_BP or (follow == ST and e.kind in N.SELECTION_KINDS)
+        return follow > body_bp(e.kind) or (follow == ST and e.kind in N.SELECTION_KINDS)
 
     # ---------------------------------------------------------------- expressions
 
@@ -159,7 +159,7 @@ class Printer:
             if e.temp is not None:
                 inside += "; " + self.ex(e.temp)
             head = opener + "[" + inside + "] "
-        body = self.ex(e.body, BODY_BP + 1, ST if e.constraints else follow, norm)
+        body = self.ex(e.body, body_bp(e.kind) + 1, ST if e.constraints else follow, norm)
         s = head + body
         if e.constraints:
             last = len(e.constraints) - 1

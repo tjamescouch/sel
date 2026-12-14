@@ -25,9 +25,11 @@ Binding powers (higher binds tighter):
    80 ^ ** (right)      90 postfix ' [ ] ( )
 
 Binder bodies are parsed at 49: they take in + and -, and stop at
-comparisons, `..`, `>>`, `,`, `st` and closing brackets. Lambda bodies are
-parsed at 0. Selection binders (argmin, argmax, min, max, soft) accept a
-trailing `st c1, c2`.
+comparisons, `..`, `>>`, `,`, `st` and closing brackets. The exception is
+`all` and `any`, whose bodies are parsed at 39 so that they take in the
+comparison -- `all[i] y[i] > 0` means all[i] (y[i] > 0), which is what a
+quantifier body almost always is. Lambda bodies are parsed at 0. Selection
+binders (argmin, argmax, min, max, soft) accept a trailing `st c1, c2`.
 """
 from __future__ import annotations
 
@@ -59,9 +61,15 @@ TYPE_NAMES = frozenset({"R", "Z", "B"})
 
 NOT_BP = 34
 BODY_BP = 49
+QUANT_BODY_BP = 39       # all / any bodies take in comparisons
 NEG_BP = 60
 JUXT_BP = 70
 POSTFIX_BP = 90
+
+
+def body_bp(kind: str) -> int:
+    """How far a binder's body extends: quantifiers swallow comparisons."""
+    return QUANT_BODY_BP if kind in ("all", "any") else BODY_BP
 
 
 class Parser:
@@ -469,7 +477,7 @@ class Parser:
             bare = False
             binds, temp = self.delimited(self.binds)
             self.expect_op("]", "to close the binder")
-        body = self.expr(BODY_BP)
+        body = self.expr(body_bp(kind))
         cons = ()
         if kind in N.SELECTION_KINDS and self.peek().is_kw("st"):
             self.advance()

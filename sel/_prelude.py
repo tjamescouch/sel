@@ -486,6 +486,8 @@ def app(f, x):
         if callable(x):
             return compose(x, f)
         return f(*x) if isinstance(x, tuple) else f(x)
+    if callable(x):          # p log p: a tensor juxtaposed with a function scales it
+        return lambda *a: f * x(*a)
     return ap(f, x)
 
 

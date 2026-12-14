@@ -345,6 +345,23 @@ class ChebConst(Fn):
         return clenshaw(self.coef, (2.0 * t - self.a - self.b) / (self.b - self.a))
 
 
+class Scaled(Fn):
+    """A tensor juxtaposed with a function scales it pointwise: (p log) p = p * log p."""
+
+    def __init__(self, scale, fn: Fn):
+        self.scale, self.fn = scale, fn
+        self.name = "scaled " + getattr(fn, "name", "function")
+
+    def call(self, ev, args):
+        return ev.arith("*", self.scale, ev.value(self.fn.call(ev, args)))
+
+    def slots(self, ev):
+        return self.fn.slots(ev)
+
+    def __repr__(self) -> str:
+        return f"<{self.name}>"
+
+
 class RecView:
     """The value of s inside its own recurrence s[t] = f(s[t-1], ...): the last K values."""
 
