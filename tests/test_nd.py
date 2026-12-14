@@ -139,10 +139,14 @@ def test_quadratic_above_the_dense_threshold_defaults_to_newton():
     b = A @ r.normal(size=500) * 0.1
     p = Program("fit = @[v: [500]] ||A v - b||^2 + 0.01 ||v||^2", data=dict(A=A, b=b))
     w = p.run("fit")
-    assert "newton" in w.method                   # quadratic: one exact matrix-free step
+    assert "newton" in w.method                   # quadratic: one exact step
     assert w.converged and w.iterations <= 3
     ref = np.linalg.solve(A.T @ A + 0.01 * np.eye(500), A.T @ b)
-    np.testing.assert_allclose(np.asarray(w["v"]), ref, atol=1e-6)
+    np.testing.assert_allclose(np.asarray(w["v"]), ref, atol=1e-8)
+    # the assembled constant Hessian feeds the curvature verdict above the
+    # dense threshold, and the step is the exact dense solve
+    assert "strict local minimum" in w.note
+    assert w.grad_norm < 1e-10
 
 
 def test_non_quadratic_above_the_threshold_still_uses_lbfgs():

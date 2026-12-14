@@ -557,6 +557,21 @@ def newton(f, x0, max_iter=100):
     x = jnp.asarray(x0, dtype=jnp.float64)
     big = x.size > 400
     hvp = jax.jit(lambda z, v: jax.jvp(gj, (z,), (v,))[1]) if big else None
+    Hconst = None
+    if big:
+        # a quadratic (constant Hessian) assembles H once, column by column,
+        # and every step is an exact dense solve instead of CG
+        try:
+            key = jax.random.PRNGKey(0)
+            vp = jax.random.normal(key, x.shape)
+            a = hvp(x, vp)
+            b2 = hvp(x + jax.random.normal(jax.random.fold_in(key, 1), x.shape), vp)
+            scale = float(jnp.max(jnp.abs(a))) + 1e-12
+            if bool(jnp.all(jnp.isfinite(a))) and bool(jnp.all(jnp.isfinite(b2))) \
+                    and float(jnp.max(jnp.abs(a - b2))) <= 1e-9 * scale:
+                Hconst = jax.lax.map(lambda v: hvp(x, v), jnp.eye(x.size))
+        except Exception:
+            Hconst = None
     fx = fj(x)
     reg, it, converged, gn = 0.0, 0, False, float("nan")
     for it in range(1, max_iter + 1):
@@ -567,10 +582,10 @@ def newton(f, x0, max_iter=100):
         if grad_converged(gn, float(fx), 1e-9):
             converged = True
             break
-        Hx = None if big else Hj(x)
+        Hx = Hconst if Hconst is not None else (None if big else Hj(x))
         p, r = None, reg
         for _ in range(16):
-            if big:
+            if Hx is None:
                 cand, _ = jax.scipy.sparse.linalg.cg(
                     lambda v, rr=r: hvp(x, v) + rr * v, -gx, maxiter=int(x.size), tol=1e-12)
             else:

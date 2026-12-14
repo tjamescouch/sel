@@ -699,10 +699,12 @@ def is_quadratic(F, x0) -> bool:
         return False
 
 
-def curvature_verdict(F, x, kind: str):
+def curvature_verdict(F, x, kind: str, H=None):
     """Second-order evidence at the returned point: eigenvalues of the Hessian
-    of the (sign-folded) objective. Returns (verdict, note)."""
-    H = _hessian_fn(lambda z: F(z))(jnp.asarray(x, dtype=jnp.float64))
+    of the (sign-folded) objective. Returns (verdict, note). A solver that
+    already assembled the Hessian (big quadratics) passes it in."""
+    if H is None:
+        H = _hessian_fn(lambda z: F(z))(jnp.asarray(x, dtype=jnp.float64))
     lam = np.asarray(jnp.linalg.eigvalsh(jnp.atleast_2d(H)))
     if not np.all(np.isfinite(lam)):
         return None, ""
@@ -893,10 +895,10 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     # problems up to the dense-Newton size): saddle / flat / strict verdict
     verdict, curv_note = None, ""
     if (method in GRADIENT_METHODS and method not in STOCHASTIC and not kinks
-            and not pb.cons and info.get("converged") and 0 < x0.size <= NEWTON_DENSE_MAX
-            and np.isfinite(fx)):
+            and not pb.cons and info.get("converged") and np.isfinite(fx)
+            and (0 < x0.size <= NEWTON_DENSE_MAX or info.get("hessian") is not None)):
         try:
-            verdict, curv_note = curvature_verdict(F, x, node.kind)
+            verdict, curv_note = curvature_verdict(F, x, node.kind, H=info.get("hessian"))
         except Exception:
             verdict = None
     if verdict == "saddle":
@@ -1208,6 +1210,22 @@ def newton(fun, x0, max_iter: int = 100, params=(), compiled=None):
     x = jnp.asarray(x0, dtype=jnp.float64)
     big = x.size > NEWTON_DENSE_MAX
     hvp = maybe_jit(lambda z, v: jax.jvp(lambda w: gj(w, *params), (z,), (v,))[1]) if big else None
+    Hconst = None
+    if big:
+        # constant-Hessian probe: a quadratic assembles H once, column by
+        # column (bounded memory: one HVP at a time), and then every step is
+        # an exact dense solve instead of an inexact CG run
+        try:
+            key = jax.random.PRNGKey(0)
+            vp = jax.random.normal(key, x.shape)
+            a = hvp(x, vp)
+            b2 = hvp(x + jax.random.normal(jax.random.fold_in(key, 1), x.shape), vp)
+            scale = float(jnp.max(jnp.abs(a))) + 1e-12
+            if bool(jnp.all(jnp.isfinite(a))) and bool(jnp.all(jnp.isfinite(b2))) \
+                    and float(jnp.max(jnp.abs(a - b2))) <= 1e-9 * scale:
+                Hconst = jax.lax.map(lambda v: hvp(x, v), jnp.eye(x.size))
+        except Exception:
+            Hconst = None
     fx = f(x)
     reg, it, converged, gn = 0.0, 0, False, float("nan")
     for it in range(1, max_iter + 1):
@@ -1218,10 +1236,10 @@ def newton(fun, x0, max_iter: int = 100, params=(), compiled=None):
         if grad_converged(gn, float(fx), 1e-9):
             converged = True
             break
-        Hx = None if big else H(x)
+        Hx = Hconst if Hconst is not None else (None if big else H(x))
         p, r = None, reg
         for _ in range(16):
-            if big:
+            if Hx is None:
                 cand, _ = jax.scipy.sparse.linalg.cg(
                     lambda v, rr=r: hvp(x, v) + rr * v, -gx, maxiter=int(x.size), tol=1e-12)
             else:
@@ -1248,7 +1266,10 @@ def newton(fun, x0, max_iter: int = 100, params=(), compiled=None):
             gn = float(jnp.linalg.norm(g(x)))
             converged = grad_converged(gn, float(fx))
             break
-    return x, {"iterations": it, "converged": converged, "grad_norm": gn}
+    info = {"iterations": it, "converged": converged, "grad_norm": gn}
+    if Hconst is not None:
+        info["hessian"] = np.asarray(Hconst)   # constant, so exact at the solution too
+    return x, info
 
 
 def _prepare_lbfgs(fun):
