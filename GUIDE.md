@@ -149,7 +149,7 @@ A binder names variables and takes everything to its right as its body.
 | `%[a] body`, `%[a; t] body` | `softmin[a; t]` | | distribution over a, ∝ exp(−body / t) |
 | `E[x ~ D] body` | | `𝔼` | expectation; several draws: `E[(x, y) ~ D, z ~ N]` |
 | `'[w] body` | | `∇` | gradient of body with respect to w |
-| `int[t: a..b] body` | `$int` | `∫` | integral over t |
+| `int[t: a..b] body` | `$int` | `∫` | integral over t; `int[x: a..b, y: c..d]` integrates over the rectangle |
 | `all[i] body` | `$a` | `∀` | for all i |
 | `any[i] body` | `$e` | `∃` | there exists i |
 
@@ -188,6 +188,7 @@ lazily, the first time its value is needed.
 | `@[mu: [k, d]] body` | unknown with an explicit shape |
 | `@[l >= 0] body` | a bound on the unknown |
 | `@[u: R -> R] body` | the unknown is a function (needs a `disc` strategy) |
+| `@[u: (R, R) -> R] body` | the unknown is a function of two variables (a surface; `disc u: cheb(n, m)`) |
 | `@[u: [H, 1], x: [H+1, 2]] body` | several unknowns |
 | `@[gen] body` | the unknown is a module's parameters |
 
@@ -350,7 +351,7 @@ th   via adam(0.05, 4) iterations 40
 | --- | --- |
 | `batch B` | minibatches of B rows from every data set (stochastic solvers) |
 | `seeds a..b` | restart from each seed, keep the best; the witness reports the spread |
-| `disc u: cheb(n)` | discretise a function unknown with n Chebyshev coefficients |
+| `disc u: cheb(n)` | discretise a function unknown with n Chebyshev coefficients; `cheb(n, m)` for a two-variable unknown |
 | `samples S` | draws per expectation of a continuous distribution |
 | `iterations N` | number of steps of an iterated selection |
 | `warmup W` | linear learning-rate warmup over the first W steps (adam, sgd) |
@@ -459,9 +460,10 @@ D : Data[(R[n], R)]
 | Reductions | `sum prod mean min max std var logsumexp top` (`top`: index of the largest) |
 | Learning | `softmax xent` (cross-entropy from logits and a label), `norm` (layer norm), `onehot(i, k)`, `flat`, `standard(X)`, `H` (entropy) |
 | Distributions | `N U draw KL` |
+| Calculus | `dx dy` (partial derivatives of a two-variable function; nest for higher order) |
 | Arrays | `zeros ones linspace logspace` |
 | Data | `corpus text csv npz images data windows vocab train test inputs targets rows classes column` |
-| Constants | `inf` |
+| Constants | `inf pi` (a program definition of `pi` shadows the constant) |
 
 ---
 
@@ -551,6 +553,16 @@ km via lbfgs seeds 0..9
 osc = @[u: R -> R] int[t: 0..10] (u''(t) + c u'(t) + kk u(t))^2
         st  u(0) = 1, u'(0) = 0
 osc via lsq disc u: cheb(32)
+```
+
+**A PDE: Poisson on the unit square** (`dx`/`dy` are partial derivatives;
+the bubble factor makes the zero boundary exact, no constraints needed)
+
+```sel
+ff(x, y) = 2 pi^2 sin(pi x) sin(pi y)
+pois = @[v: (R, R) -> R] int[x: 0..1, y: 0..1] (dx(dx(u))(x, y) + dy(dy(u))(x, y) + ff(x, y))^2
+  where u(x, y) = x (1 - x) y (1 - y) v(x, y)
+pois via lsq disc v: cheb(8, 8)
 ```
 
 **Model predictive control**

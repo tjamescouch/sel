@@ -339,6 +339,65 @@ def clenshaw(c, x):
     return c[0] + x * b1 - b2
 
 
+class Cheb2Fn(Fn):
+    """A function variable u: (R, R) -> R as a tensor-product Chebyshev series
+    on [ax, bx] x [ay, by]."""
+
+    def __init__(self, name: str, slot: Slot, ax: float, bx: float, ay: float, by: float):
+        self.name, self.slot = name, slot
+        self.ax, self.bx, self.ay, self.by = float(ax), float(bx), float(ay), float(by)
+
+    def call(self, ev, args):
+        if len(args) == 1 and isinstance(args[0], tuple):
+            args = args[0]
+        if len(args) != 2:
+            raise SelError(f"'{self.name}' is a function of two variables: {self.name}(x, y)")
+        C = ev.read(self.slot)
+        if isinstance(C, Uninit):
+            return UNKNOWN
+        x = jnp.asarray(ev.value(args[0]), dtype=jnp.float64)
+        y = jnp.asarray(ev.value(args[1]), dtype=jnp.float64)
+        X = (2.0 * x - self.ax - self.bx) / (self.bx - self.ax)
+        Y = (2.0 * y - self.ay - self.by) / (self.by - self.ay)
+        d = jax.vmap(lambda col: clenshaw(col, X), in_axes=1)(C)   # contract the x axis
+        return clenshaw(d, Y)
+
+    def slots(self, ev):
+        return [self.slot]
+
+    def __repr__(self) -> str:
+        n, m = self.slot.shape
+        return (f"<function variable {self.name}: Chebyshev {n}x{m} on "
+                f"[{self.ax:g}, {self.bx:g}] x [{self.ay:g}, {self.by:g}]>")
+
+
+class PartialFn(Fn):
+    """dx(f) or dy(f): a partial derivative of a function of two variables."""
+
+    def __init__(self, f: Fn, k: int):
+        if not isinstance(f, Fn):
+            raise SelError("dx/dy take a function of two variables")
+        self.f, self.k = f, k
+        self.name = ("dx" if k == 0 else "dy") + f"({getattr(f, 'name', 'f')})"
+
+    def call(self, ev, args):
+        if len(args) == 1 and isinstance(args[0], tuple):
+            args = args[0]
+        if len(args) != 2:
+            raise SelError(f"{self.name} is a function of two variables")
+        x = jnp.asarray(ev.value(args[0]), dtype=jnp.float64)
+        y = jnp.asarray(ev.value(args[1]), dtype=jnp.float64)
+
+        def g(z):
+            a = (z, y) if self.k == 0 else (x, z)
+            return jnp.asarray(ev.value(self.f.call(ev, a)), dtype=jnp.float64)
+
+        return jax.grad(g)(x if self.k == 0 else y)
+
+    def slots(self, ev):
+        return self.f.slots(ev)
+
+
 class ChebConst(Fn):
     """A Chebyshev series with fixed (possibly traced) coefficients."""
 

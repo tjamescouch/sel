@@ -530,6 +530,15 @@ class Parser:
             nxt = self.peek()
             if nxt.is_op("[") or (nxt.kind == "NAME" and nxt.value in TYPE_NAMES):
                 return N.BindType(name, self.type_())
+            if nxt.is_op("("):                 # a tuple function type: u: (R, R) -> R
+                save = self.i
+                try:
+                    ty = self.type_()
+                    if isinstance(ty, N.TFun):
+                        return N.BindType(name, ty)
+                except ParseError:
+                    pass
+                self.i = save
             return N.BindIn(name, self.expr(0))
         if t.kind == "OP" and t.value in RELOPS:
             self.advance()

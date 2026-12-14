@@ -914,21 +914,39 @@ class Evaluator:
         raise SelError(f"cannot draw from {dist!r}")
 
     def integrate(self, node, env):
-        if len(node.binds) != 1 or not isinstance(node.binds[0], N.BindIn):
-            raise SelError(f"write integrals as int[t: a..b] f: {src(node)}")
-        b = node.binds[0]
-        dom = self.eval(b.domain, env)
-        if not isinstance(dom, Range):
-            raise SelError(f"the domain of '{b.name}' must be a range a..b")
-        lo, hi = float(np.asarray(dom.lo)), float(np.asarray(dom.hi))
+        if not node.binds or not all(isinstance(b, N.BindIn) for b in node.binds):
+            raise SelError(f"write integrals as int[t: a..b] f or int[x: a..b, y: c..d] f: {src(node)}")
+        doms = []
+        for b in node.binds:
+            dom = self.eval(b.domain, env)
+            if not isinstance(dom, Range):
+                raise SelError(f"the domain of '{b.name}' must be a range a..b")
+            doms.append((b.name, float(np.asarray(dom.lo)), float(np.asarray(dom.hi))))
         if self.discovery:
-            return self.value(self.eval(node.body, env.child({b.name: 0.5 * (lo + hi)})))
-        x, w = np.polynomial.legendre.leggauss(64)
-        t = 0.5 * (hi - lo) * x + 0.5 * (hi + lo)
-        w = 0.5 * (hi - lo) * w
-        vals = jax.vmap(lambda ti: jnp.asarray(self.value(self.eval(node.body, env.child({b.name: ti})))))(
-            jnp.asarray(t))
-        return jnp.tensordot(jnp.asarray(w), vals, axes=(0, 0))
+            mid = {n: 0.5 * (lo + hi) for n, lo, hi in doms}
+            return self.value(self.eval(node.body, env.child(mid)))
+        if len(doms) == 1:
+            name, lo, hi = doms[0]
+            x, w = np.polynomial.legendre.leggauss(64)
+            t = 0.5 * (hi - lo) * x + 0.5 * (hi + lo)
+            w = 0.5 * (hi - lo) * w
+            vals = jax.vmap(lambda ti: jnp.asarray(self.value(self.eval(node.body, env.child({name: ti})))))(
+                jnp.asarray(t))
+            return jnp.tensordot(jnp.asarray(w), vals, axes=(0, 0))
+        # several variables: a tensor-product Gauss-Legendre grid, 32 points per axis
+        x, w = np.polynomial.legendre.leggauss(32)
+        ts = [0.5 * (hi - lo) * x + 0.5 * (hi + lo) for _, lo, hi in doms]
+        ws = [0.5 * (hi - lo) * w for _, lo, hi in doms]
+        P = np.stack([g.ravel() for g in np.meshgrid(*ts, indexing="ij")], axis=1)
+        W = np.prod(np.stack([g.ravel() for g in np.meshgrid(*ws, indexing="ij")], axis=1), axis=1)
+        names = [n for n, _, _ in doms]
+
+        def f(p):
+            bound = {n: p[k] for k, n in enumerate(names)}
+            return jnp.asarray(self.value(self.eval(node.body, env.child(bound))))
+
+        vals = jax.vmap(f)(jnp.asarray(P))
+        return jnp.tensordot(jnp.asarray(W), vals, axes=(0, 0))
 
     def gradient(self, node, env):
         names = self.index_vars(node)

@@ -25,8 +25,8 @@ from jax.flatten_util import ravel_pytree
 
 from . import nodes as N
 from .evaluator import group_defs, poison, src, walk
-from .values import (UNKNOWN, ChebConst, ChebFn, Fn, Range, SelError, Selection, Slot, SlotRef,
-                     Thunk, Uninit, Witness)
+from .values import (UNKNOWN, Cheb2Fn, ChebConst, ChebFn, Fn, Range, SelError, Selection, Slot,
+                     SlotRef, Thunk, Uninit, Witness)
 
 GRADIENT_METHODS = {"newton", "lbfgs", "adam", "sgd", "lsq", "gda"}
 STOCHASTIC = {"adam", "sgd", "gda"}         # fresh noise (and minibatches) every step
@@ -170,6 +170,17 @@ def find_domain(ev, node, env):
     return -1.0, 1.0
 
 
+def find_domain2(ev, node, env):
+    """Domains for a two-variable unknown, from the first 2-D integral in the body."""
+    for n in walk(node.body):
+        if isinstance(n, N.Binder) and n.kind == "int" and len(n.binds) >= 2 \
+                and all(isinstance(b, N.BindIn) for b in n.binds):
+            rs = [ev.eval(b.domain, env) for b in n.binds[:2]]
+            if all(isinstance(r, Range) for r in rs):
+                return [(float(np.asarray(r.lo)), float(np.asarray(r.hi))) for r in rs]
+    return [(-1.0, 1.0), (-1.0, 1.0)]
+
+
 def type_shape(ev, t, env) -> tuple:
     if isinstance(t, N.TShape):
         return tuple(int(np.asarray(ev.value(ev.eval(e, env)))) for e in t.shape)
@@ -268,9 +279,17 @@ def declare(ev, node, env, plan: Plan, label: str):
                 basis, args = plan.disc.get(b.name, ("cheb", [24]))
                 if basis != "cheb":
                     raise SelError(f"discretisation '{basis}' is not supported yet; use cheb(n)")
-                lo, hi = find_domain(ev, node, env)
-                slot = Slot(b.name, (int(args[0]),))
-                f = ChebFn(b.name, slot, lo, hi)
+                if isinstance(b.type.arg, N.TTuple) and len(b.type.arg.items) == 2:
+                    # u: (R, R) -> R: a tensor-product Chebyshev surface
+                    n = int(args[0])
+                    m = int(args[1]) if len(args) > 1 else n
+                    (ax, bx), (ay, by) = find_domain2(ev, node, env)
+                    slot = Slot(b.name, (n, m))
+                    f = Cheb2Fn(b.name, slot, ax, bx, ay, by)
+                else:
+                    lo, hi = find_domain(ev, node, env)
+                    slot = Slot(b.name, (int(args[0]),))
+                    f = ChebFn(b.name, slot, lo, hi)
                 local[b.name] = f
                 groups.append(Group(b.name, [slot], "fun", f))
             else:
@@ -682,8 +701,9 @@ class BoundFn:
     def __init__(self, ev, fn: Fn):
         self.ev, self.fn = ev, fn
 
-    def __call__(self, t):
-        return np.asarray(self.fn.call(self.ev, (jnp.asarray(t, dtype=jnp.float64),)))
+    def __call__(self, *ts):
+        return np.asarray(self.fn.call(self.ev, tuple(jnp.asarray(t, dtype=jnp.float64)
+                                                      for t in ts)))
 
     def derivative(self, t, order: int = 1):
         from .values import DerivFn

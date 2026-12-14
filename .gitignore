@@ -29,6 +29,7 @@ examples/data.npz
 examples/corpus.txt
 examples/imgs/
 examples/transformer/markov2.txt
+examples/soapfilm/soapfilm.png
 
 # Downloaded corpora live in ~/.cache/sel by default; this covers SEL_CACHE=.cache
 .cache/

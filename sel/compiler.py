@@ -245,7 +245,7 @@ class Compiler:
             return "ctor"
         if name in BUILTINS or name in SPECIAL_CALLS:
             return "fn"
-        if name == "inf":
+        if name in ("inf", "pi"):
             return "tensor"
         raise CompileError(f"unknown name '{name}'")
 
@@ -347,6 +347,8 @@ class Compiler:
             return BUILTINS[name][0]
         if name == "inf":
             return "jnp.inf"
+        if name == "pi":
+            return "jnp.pi"
         raise CompileError(f"'{name}' cannot be used as a value here")
 
     def x_Norm(self, e, sc):

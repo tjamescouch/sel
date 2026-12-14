@@ -257,6 +257,21 @@ samples are fixed within a step and fresh across steps and prompts. `std` and
 clip-higher, RLOO, KL, group size, an exact-expectation oracle) as one-line
 edits, and the results: see `examples/grpo/README.md`.
 
+### v0.5: two-variable function unknowns (PDEs)
+
+`@[u: (R, R) -> R]` selects a surface, discretised as a tensor-product
+Chebyshev series (`disc u: cheb(n, m)`); `int[x: a..b, y: c..d]` integrates
+over the rectangle; `dx(u)`, `dy(u)` are partial derivatives (nest them for
+higher order, and they work on any two-argument function). Boundary
+conditions need no constraints: write `u(x, y) = g(x, y) + x (1 - x) y (1 - y) v(x, y)`
+and the boundary values are exact by construction. Poisson on the unit
+square solves in one Newton step and matches the exact solution to 2e-4
+with an 8x8 surface (`tests/test_pde.py`). The flagship is
+`examples/soapfilm/`: the minimal-surface equation -- a nonlinear PDE -- in
+three lines, cross-checked against a finite-difference solve.
+Not compiled (function unknowns
+become stubs, as in 1-D).
+
 ### Not supported yet
 
 Constraints in min-max games, differentiating through constrained inner selections or inner
@@ -299,6 +314,7 @@ print(to_unicode(tree))   # argmin ‖y - X ?w‖^2 + l ‖w‖^2
 | `examples/compiled/` | Generated JAX for the example files |
 | `examples/hello/` | The hello world: Tiny Shakespeare, a bigram model and an MLP |
 | `examples/transformer/` | A causal transformer LM in 30 lines; the causal mask is a softmin score, and the data is built so the held-out loss proves the mask works |
+| `examples/soapfilm/` | A nonlinear PDE in three lines: the minimal surface over a wavy wire frame, cross-checked against a finite-difference solve |
 | `examples/learning.sel` | A character model and an image classifier trained from files |
 | `examples/programs.sel` | Runnable programs (data from `examples/make_data.py`) |
 | `tests/` | Golden round-trips, precedence tests, round-trip fuzzing, end-to-end runtime tests |
