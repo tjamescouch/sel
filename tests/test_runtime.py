@@ -399,3 +399,73 @@ def test_zero_start_saddle_is_noted():
 def test_objective_undefined_at_start_fails_with_guidance():
     with pytest.raises(SelError, match="starting point"):
         Program("fit = @[q: [3]] +[i] q[i] log q[i]").run("fit")
+
+
+def test_warmup_and_cosine_decay_converge():
+    r = rng(21)
+    X = r.normal(size=(200, 4))
+    yv = X @ np.array([1.0, -2.0, 0.5, 3.0]) + 0.05 * r.normal(size=200)
+    p = Program("D = data(X, yv)\nfit = @ E[(x, y) ~ D] (y - x . ?w)^2\n"
+                "fit via adam(0.1, 600) batch 32 warmup 60 decay cosine",
+                data=dict(X=X, yv=yv))
+    w = p.run("fit")
+    ref = np.linalg.lstsq(X, yv, rcond=None)[0]
+    assert np.max(np.abs(np.asarray(w["w"]) - ref)) < 0.05
+
+
+def test_schedule_requires_a_stochastic_solver():
+    with pytest.raises(SelError, match="warmup"):
+        Program("fit = @ ||y - X ?w||^2\nfit via lbfgs warmup 10",
+                data=dict(X=np.eye(3), y=np.ones(3))).run("fit")
+    with pytest.raises(SelError, match="decay"):
+        Program("fit = @ ||y - X ?w||^2\nfit via adam(0.1, 10) decay linear",
+                data=dict(X=np.eye(3), y=np.ones(3))).run("fit")
+
+
+def test_measure_samples_the_witness():
+    r = rng(22)
+    X = r.normal(size=(5000, 3))
+    yv = X @ np.array([2.0, -1.0, 0.5]) + 0.1 * r.normal(size=5000)
+    src = ("D = data(X, yv)\nfit = @ E[(x, y) ~ D] (y - x . ?w)^2\n"
+           "fit via adam(0.05, 200) batch 32 measure 256")
+    w = Program(src, data=dict(X=X, yv=yv)).run("fit")
+    assert "256 sampled rows" in w.note
+    w2 = Program(src, data=dict(X=X, yv=yv)).run("fit")
+    assert w.objective == w2.objective          # the subsample is fixed, not fresh noise
+    full = Program(src.replace(" measure 256", ""), data=dict(X=X, yv=yv)).run("fit")
+    np.testing.assert_allclose(w["w"], full["w"], atol=1e-12)   # training is unchanged
+    assert abs(w.objective - full.objective) < 0.05             # measurement is close
+
+
+def test_f32_mode_via_environment():
+    import os
+    import subprocess
+    import sys
+    code = (
+        "import numpy as np, sel, jax.numpy as jnp\n"
+        "r = np.random.default_rng(0)\n"
+        "X = r.normal(size=(50, 3)).astype(np.float32)\n"
+        "y = (X @ np.array([1.0, -2.0, 0.5])).astype(np.float32)\n"
+        "w = sel.Program('fit = @ ||y - X ?w||^2', data=dict(X=X, y=y)).run('fit', via='adam(0.05, 800)')\n"
+        "err = float(np.max(np.abs(np.asarray(w['w']) - np.linalg.lstsq(X, y, rcond=None)[0])))\n"
+        "print('dtype', np.asarray(w['w']).dtype, 'err', err)\n"
+        "assert np.asarray(w['w']).dtype == np.float32, np.asarray(w['w']).dtype\n"
+        "assert err < 1e-3, err\n"
+    )
+    env = {**os.environ, "SEL_F32": "1"}
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr[-2000:]
+    assert "dtype float32" in out.stdout
+
+
+def test_measure_above_chunk_size_is_chunked_and_deterministic():
+    r = rng(23)
+    X = r.normal(size=(20000, 3))
+    yv = X @ np.array([1.0, 2.0, -1.0]) + 0.1 * r.normal(size=20000)
+    src = ("D = data(X, yv)\nfit = @ E[(x, y) ~ D] (y - x . ?w)^2\n"
+           "fit via adam(0.05, 100) batch 32 measure 6000")   # 6000 > the 4096 chunk size
+    w = Program(src, data=dict(X=X, yv=yv)).run("fit")
+    w2 = Program(src, data=dict(X=X, yv=yv)).run("fit")
+    assert np.isfinite(w.objective) and w.objective == w2.objective
+    full = Program(src.replace(" measure 6000", ""), data=dict(X=X, yv=yv)).run("fit")
+    assert abs(w.objective - full.objective) < 0.05

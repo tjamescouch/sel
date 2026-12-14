@@ -845,8 +845,15 @@ class Compiler:
         mod_init = f"**{{m.id: _SCOPE[0][m.id] for m in modules_in({', '.join(mods)})}}, " if mods else ""
         self.emit(f"    return {{{mod_init}{', '.join(init_items)}}}")
         args = ", ".join(repr(a if not hasattr(a, 'item') else a.item()) for a in plan.args)
+        extra = ""
+        if plan.warmup:
+            extra += f", warmup={int(plan.warmup)}"
+        if plan.decay:
+            extra += f", decay={plan.decay!r}"
+        if plan.measure:
+            extra += f", measure={int(plan.measure)}"
         call = (f"solve({method!r}, {py}_objective, {{}}, args=({args}{',' if len(plan.args) == 1 else ''}),"
-                f" seed={{}}, batch={plan.batch!r}, sign={sign}, cx=CX)")
+                f" seed={{}}, batch={plan.batch!r}, sign={sign}, cx=CX{extra})")
         self.emit(f"def {py}_solve(params=None, seed=0):")
         if plan.seeds and not mods:
             shapes = {g.name: tuple(g.slots[0].shape) for g in pb.groups if g.kind == "var"}

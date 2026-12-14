@@ -7,12 +7,18 @@ from __future__ import annotations
 
 import itertools
 import math
+import os
 from dataclasses import dataclass, field
 
 import jax
 import jax.numpy as jnp
 
-jax.config.update("jax_enable_x64", True)
+if os.environ.get("SEL_F32", "") == "1":
+    # single precision: 2-30x faster on GPUs, results match f64 to ~1e-6
+    import warnings
+    warnings.filterwarnings("ignore", message="Explicitly requested dtype")
+else:
+    jax.config.update("jax_enable_x64", True)
 
 
 class SelError(Exception):

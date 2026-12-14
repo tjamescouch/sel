@@ -182,3 +182,18 @@ fit via adam(0.05, 40)
     params, info = ns.fit_solve()
     full = interp.run("fit")
     assert info["objective"] == pytest.approx(full.objective, rel=1e-9)
+
+
+def test_schedule_and_measure_compile_identically(tmp_path):
+    r = np.random.default_rng(9)
+    X = r.normal(size=(600, 3))
+    y = X @ np.array([1.0, -1.0, 2.0]) + 0.1 * r.normal(size=600)
+    src = ("D = data(X, y)\nfit = @ E[(x, y2) ~ D] (y2 - x . ?w)^2\n"
+           "fit via adam(0.05, 80) batch 16 warmup 10 decay cosine measure 128")
+    data = dict(X=X, y=y)
+    m = module_from(compile_source(src, data, name="sched", strict=True), tmp_path, "sched_c")
+    ns = m.program(X=X, y=y)
+    params, info = ns.sched_solve() if hasattr(ns, "sched_solve") else ns.fit_solve()
+    w = Program(src, data=data).run("fit")
+    assert info["objective"] == pytest.approx(w.objective, rel=1e-12)
+    assert info["grad_norm"] == pytest.approx(w.grad_norm, rel=1e-9)

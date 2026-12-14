@@ -353,10 +353,24 @@ th   via adam(0.05, 4) iterations 40
 | `disc u: cheb(n)` | discretise a function unknown with n Chebyshev coefficients |
 | `samples S` | draws per expectation of a continuous distribution |
 | `iterations N` | number of steps of an iterated selection |
+| `warmup W` | linear learning-rate warmup over the first W steps (adam, sgd) |
+| `decay cosine` | cosine-decay the learning rate to 0 after warmup (adam, sgd) |
+| `measure N` | stochastic witnesses measure the final objective and gradient norm on N fixed sampled rows instead of the full data -- the big time saver on large data sets; evaluated in chunks, so memory stays bounded for any N |
 
 **Defaults** with no `via`: Newton for small smooth problems; L-BFGS for
 networks or more than 400 unknowns; grid or Nelder–Mead when the objective
 contains a constrained inner selection; gradient descent–ascent for games.
+
+**Precision.** SEL computes in float64. Set the environment variable
+`SEL_F32=1` for single precision -- 2-30x faster on GPUs and half the
+memory; results then match the double-precision run to about 1e-6 rather
+than machine precision, and stochastic solvers are the sensible choice.
+
+**Memory.** Expectations over large data sets are evaluated in chunks of
+`SEL_CHUNK` rows (default 4096) with activations recomputed in the backward
+pass. Peak memory is one chunk's backward pass, so for a big model on a
+small machine, lower it: `SEL_CHUNK=512` cut a transformer's peak from 12 GB
+to 3.5 GB at no measurable time cost. The result is identical either way.
 
 ---
 

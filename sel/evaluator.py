@@ -19,6 +19,7 @@ Three things make this more than a tree walk:
 from __future__ import annotations
 
 import contextlib
+import os
 import zlib
 from dataclasses import dataclass, fields, is_dataclass
 
@@ -106,7 +107,7 @@ def lag_of(arg, t: str):
 
 
 CHUNK_ROWS = 65536      # data sets larger than this are averaged in chunks
-CHUNK = 4096
+CHUNK = int(os.environ.get("SEL_CHUNK", 4096))   # rows per chunk: the peak-memory knob
 
 
 def group_defs(defs) -> dict:
@@ -175,6 +176,7 @@ class Evaluator:
         self.samples = 64           # Monte Carlo samples per expectation
         self.step_key = None        # set by stochastic solvers: fresh noise and batches each step
         self.batch = None           # minibatch size for data expectations (stochastic solvers only)
+        self.measure = None         # measure N: witnesses evaluate on N fixed sampled rows
         self.warm_start = None      # previous iterate, for a selection inside its own recurrence
         self.warm_label = None
 
@@ -855,6 +857,14 @@ class Evaluator:
             if self.step_key is not None and self.batch and self.batch < dist.n:
                 # stochastic solvers: a fresh minibatch each step
                 idx = jax.random.randint(self.noise_key(f"batch|{src(body)}"), (int(self.batch),), 0, dist.n)
+            elif self.measure and self.measure < dist.n:
+                # measure N: a FIXED subsample, so the measured objective is deterministic;
+                # chunked like the full path, so memory stays bounded for any N
+                key = jax.random.fold_in(self.noise_key(f"batch|{src(body)}"), 1217)
+                idx = jax.random.randint(key, (int(self.measure),), 0, dist.n)
+                if int(self.measure) > CHUNK:
+                    return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: per_row(k, *dist.take(k))), idx,
+                                                batch_size=CHUNK), axis=0)
             else:
                 idx = jnp.arange(dist.n)
                 if dist.n > CHUNK_ROWS:      # bound memory: chunks, recomputed in the backward pass

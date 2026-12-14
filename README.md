@@ -163,7 +163,10 @@ argmin km: objective 12.5351 via lbfgs
   the axis it indexes, found with a probe; the body is then vectorised with `vmap`.
 * **Strategies.** A `via` line or `run(name, via=...)` picks the solver: `newton`
   (`lsq`), `lbfgs`, `adam(lr, steps)`, `grid(values)`, `nelder`; options `disc u:
-  cheb(n)` and `seeds a..b` (multi-start). Without one, the default is Newton for
+  cheb(n)`, `seeds a..b` (multi-start), `warmup W` and `decay cosine` (learning-rate
+  schedules), and `measure N` (witnesses of stochastic runs measure on N sampled
+  rows instead of the full data). `SEL_F32=1` in the environment switches to
+  single precision. Without one, the default is Newton for
   small smooth problems, L-BFGS for networks or large problems, and grid or
   Nelder-Mead when the objective contains an inner selection.
 * **Constraints** (`st ...`, `@[l >= 0]`) use an augmented Lagrangian.

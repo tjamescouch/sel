@@ -47,6 +47,9 @@ class Plan:
     iterations: int | None = None
     lr: float | None = None
     text: str | None = None
+    warmup: int | None = None       # linear learning-rate warmup steps (adam, sgd)
+    decay: str | None = None        # "cosine": decay the learning rate to 0 after warmup
+    measure: int | None = None      # stochastic witnesses measure on N sampled rows
 
 
 def strategy_plan(ev, label: str, via) -> Plan:
@@ -97,6 +100,14 @@ def strategy_plan(ev, label: str, via) -> Plan:
             plan.batch = int(ev.value(ev.eval(opt.value, ev.prog.globals)))
         elif opt.key == "samples":
             plan.samples = int(ev.value(ev.eval(opt.value, ev.prog.globals)))
+        elif opt.key == "warmup":
+            plan.warmup = int(ev.value(ev.eval(opt.value, ev.prog.globals)))
+        elif opt.key == "decay":
+            if not (isinstance(opt.value, N.Name) and opt.value.id == "cosine"):
+                raise SelError(f"unknown decay '{src(opt.value)}'; only 'decay cosine' is supported")
+            plan.decay = "cosine"
+        elif opt.key == "measure":
+            plan.measure = int(ev.value(ev.eval(opt.value, ev.prog.globals)))
         elif opt.key == "inner":
             pass            # inner strategies are chosen by the inner selection's own label
         else:
@@ -483,13 +494,18 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     if nested and method in GRADIENT_METHODS:
         raise SelError(f"'{label}' contains an inner selection with constraints, which cannot be "
                        "differentiated yet; use via grid(...) or via nelder")
+    if (plan.warmup or plan.decay) and method not in ("adam", "sgd"):
+        raise SelError(f"'{label}': warmup and decay schedule the learning rate of adam or sgd")
 
     starts, best = [], None
     for seed in (plan.seeds or [None]):
         if seed is None:
             xs = x0
             if method in GRADIENT_METHODS:
-                f00 = float(Fval(xs))
+                # measure (stochastic only): trace F once on a fixed subsample, so this
+                # check and the final witness measurement avoid a full-data pass
+                with ev.mode(measure=plan.measure if method in STOCHASTIC else None):
+                    f00 = float(Fval(xs))
                 if not np.isfinite(f00):
                     raise SelError(
                         f"the objective of '{label}' is {f00:g} at its starting point, so a "
@@ -510,13 +526,17 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
                                       positive=bool(positive) and x0.size == 1)
         else:
             x, info = constrained(method, F, RES, Rval, xs, plan.args,
-                                  keyed=method in STOCHASTIC, seed=seed or 0)
+                                  keyed=method in STOCHASTIC, seed=seed or 0,
+                                  warmup=plan.warmup, decay=plan.decay)
             if method in STOCHASTIC:
-                # judge the result on the full data with fixed noise, not on the last minibatch
-                gn = float(jnp.linalg.norm(maybe_jit(jax.grad(F))(jnp.asarray(x))))
+                # judge the result with fixed noise on the full data (or on `measure`
+                # sampled rows), not on the last minibatch
+                with ev.mode(measure=plan.measure):
+                    gn = float(jnp.linalg.norm(maybe_jit(jax.grad(F))(jnp.asarray(x))))
                 info["grad_norm"] = gn
                 info["converged"] = None        # a step budget, not a convergence test
-        fx = float(Fval(x))
+        with ev.mode(measure=plan.measure if method in STOCHASTIC else None):
+            fx = float(Fval(x))
         starts.append(sign * fx)
         score = fx + 1e6 * info["violation"] ** 2
         if best is None or score < best[0]:
@@ -557,7 +577,9 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     if method in STOCHASTIC:
         note = ("stochastic: fresh noise every step"
                 + (f" and minibatches of {plan.batch}" if plan.batch else "")
-                + "; objective and gradient norm are measured on the full data with fixed noise")
+                + "; objective and gradient norm are measured on "
+                + (f"{plan.measure} sampled rows" if plan.measure else "the full data")
+                + " with fixed noise")
     if (method in GRADIENT_METHODS and plan.seeds is None and ev.warm_start is None
             and len(groups) >= 2 and info.get("converged") and x0.size
             and bool(jnp.all(x0 == 0)) and bool(jnp.array_equal(jnp.asarray(x), x0))):
@@ -682,10 +704,11 @@ def describe(method: str, plan: Plan) -> str:
 
 # ---------------------------------------------------------------- constrained optimisation
 
-def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: int = 0):
+def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: int = 0,
+                warmup=None, decay=None):
     """Augmented Lagrangian around a smooth inner solver."""
     inner = {"newton": newton, "lbfgs": lbfgs, "adam": adam, "sgd": sgd}[method]
-    extra = {"keyed": True, "seed": seed} if keyed else {}
+    extra = {"keyed": True, "seed": seed, "warmup": warmup, "decay": decay} if keyed else {}
     eq0, in0 = Rval(x0)
     if eq0.size == 0 and in0.size == 0:
         fun = (lambda z, k: F(z, key=k)) if keyed else (lambda z: F(z))
@@ -794,14 +817,22 @@ def lbfgs(fun, x0, maxiter: int = 5000, params=(), compiled=None):
     return jnp.asarray(res.x), {"iterations": int(res.nit), "converged": converged, "grad_norm": gn}
 
 
+def scheduled_lr(lr, t, wu, cosw, total):
+    """Warmup then cosine decay, inside the trace so compiled code matches exactly."""
+    f = jnp.where(wu > 0, jnp.minimum(t / jnp.maximum(wu, 1.0), 1.0), 1.0)
+    prog = jnp.maximum(t - wu, 0.0) / jnp.maximum(total - wu, 1.0)
+    return lr * f * jnp.where(cosw > 0, 0.5 * (1.0 + jnp.cos(jnp.pi * prog)), 1.0)
+
+
 def _prepare_first_order(fun, keyed: bool = False, rule: str = "adam"):
     vg = jax.value_and_grad(fun)
     b1, b2, eps = 0.9, 0.999, 1e-8
 
     @jax.jit
-    def step(x, m, v, t, lr, key, *params):
+    def step(x, m, v, t, lr, wu, cosw, total, key, *params):
         args = ((key,) if keyed else ()) + params
         _, gr = vg(x, *args)
+        lr = scheduled_lr(lr, t, wu, cosw, total)
         if rule == "sgd":                                   # SGD with momentum
             m = 0.9 * m + gr
             return x - lr * m, m, v
@@ -813,13 +844,15 @@ def _prepare_first_order(fun, keyed: bool = False, rule: str = "adam"):
     return step
 
 
-def _first_order(rule, fun, x0, lr, steps, params, compiled, keyed, seed):
+def _first_order(rule, fun, x0, lr, steps, params, compiled, keyed, seed, warmup, decay):
     step = compiled or _prepare_first_order(fun, keyed, rule)
     x = jnp.asarray(x0, dtype=jnp.float64)
     m = v = jnp.zeros_like(x)
     base = jax.random.PRNGKey(seed)
+    wu, cosw = float(warmup or 0), 1.0 if decay == "cosine" else 0.0
     for t in range(1, int(steps) + 1):
-        x, m, v = step(x, m, v, float(t), float(lr), jax.random.fold_in(base, t), *params)
+        x, m, v = step(x, m, v, float(t), float(lr), wu, cosw, float(steps),
+                       jax.random.fold_in(base, t), *params)
     if keyed:       # the caller measures the full-batch gradient
         return x, {"iterations": int(steps), "converged": False, "grad_norm": None}
     fx, gr = maybe_jit(jax.value_and_grad(fun))(x, *params)
@@ -829,13 +862,13 @@ def _first_order(rule, fun, x0, lr, steps, params, compiled, keyed, seed):
 
 
 def adam(fun, x0, lr: float = 1e-2, steps: int = 2000, params=(), compiled=None,
-         keyed: bool = False, seed: int = 0):
-    return _first_order("adam", fun, x0, lr, steps, params, compiled, keyed, seed)
+         keyed: bool = False, seed: int = 0, warmup=None, decay=None):
+    return _first_order("adam", fun, x0, lr, steps, params, compiled, keyed, seed, warmup, decay)
 
 
 def sgd(fun, x0, lr: float = 1e-2, steps: int = 2000, params=(), compiled=None,
-        keyed: bool = False, seed: int = 0):
-    return _first_order("sgd", fun, x0, lr, steps, params, compiled, keyed, seed)
+        keyed: bool = False, seed: int = 0, warmup=None, decay=None):
+    return _first_order("sgd", fun, x0, lr, steps, params, compiled, keyed, seed, warmup, decay)
 
 
 # ---------------------------------------------------------------- derivative-free

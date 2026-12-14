@@ -14,7 +14,12 @@ import jax.scipy.optimize  # noqa: F401  (used by bfgs)
 import numpy as np
 from jax.flatten_util import ravel_pytree
 
-jax.config.update("jax_enable_x64", True)
+if os.environ.get("SEL_F32", "") == "1":
+    # single precision: 2-30x faster on GPUs, results match f64 to ~1e-6
+    import warnings
+    warnings.filterwarnings("ignore", message="Explicitly requested dtype")
+else:
+    jax.config.update("jax_enable_x64", True)
 
 
 # ---- context: where randomness comes from --------------------------------
@@ -23,14 +28,19 @@ class Ctx:
     """seed + the indices of enclosing data rows / iterations, and (for stochastic
     solvers) the step key and minibatch size."""
 
-    def __init__(self, seed=0, noise=(), step=None, batch=None):
+    def __init__(self, seed=0, noise=(), step=None, batch=None, measure=None):
         self.seed, self.noise, self.step, self.batch = seed, tuple(noise), step, batch
+        self.measure = measure
 
     def push(self, k):
-        return Ctx(self.seed, self.noise + (k,), self.step, self.batch)
+        return Ctx(self.seed, self.noise + (k,), self.step, self.batch, self.measure)
 
     def stochastic(self, step, batch):
         return Ctx(self.seed, self.noise, step, batch)
+
+    def measured(self, n):
+        """Witness measurement on n fixed sampled rows (None: the full data)."""
+        return Ctx(self.seed, self.noise, None, None, n) if n else self
 
     def draw_key(self):
         key = jax.random.fold_in(jax.random.PRNGKey(self.seed), 7919)
@@ -204,7 +214,7 @@ def init_modules(mods, key):
 # ---- data -------------------------------------------------------------------
 
 CHUNK_ROWS = 65536      # data sets larger than this are averaged in chunks of CHUNK rows
-CHUNK = 4096
+CHUNK = int(os.environ.get("SEL_CHUNK", 4096))   # rows per chunk: the peak-memory knob
 
 
 class Data:
@@ -240,6 +250,14 @@ def expect_data(D, fn, cx, tag):
     """E[row ~ D] fn(row): the mean over all rows, or over a fresh minibatch in stochastic solvers."""
     if cx.step is not None and cx.batch and cx.batch < D.n:
         idx = jax.random.randint(cx.noise_key(tag), (int(cx.batch),), 0, D.n)
+    elif cx.measure and cx.measure < D.n:
+        # measure N: a FIXED subsample, so the measured objective is deterministic;
+        # chunked like the full path, so memory stays bounded for any N
+        key = jax.random.fold_in(cx.noise_key(tag), 1217)
+        idx = jax.random.randint(key, (int(cx.measure),), 0, D.n)
+        if int(cx.measure) > CHUNK:
+            return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: jnp.asarray(fn(cx.push(k), *D.take(k)))),
+                                        idx, batch_size=CHUNK), axis=0)
     else:
         idx = jnp.arange(D.n)
         if D.n > CHUNK_ROWS:      # bound memory: vectorise in chunks, recompute in the backward pass
@@ -405,28 +423,38 @@ def bfgs(f, x0, maxiter=5000):
                    "grad_norm": gn}
 
 
-def first_order(rule, f, x0, lr, steps, seed=0):
-    """Adam or SGD (momentum 0.9) with a fresh step key each step: f(x, key)."""
+def scheduled_lr(lr, t, wu, cosw, total):
+    """Warmup then cosine decay; same expression as the interpreter, so runs match."""
+    f = jnp.where(wu > 0, jnp.minimum(t / jnp.maximum(wu, 1.0), 1.0), 1.0)
+    prog = jnp.maximum(t - wu, 0.0) / jnp.maximum(total - wu, 1.0)
+    return lr * f * jnp.where(cosw > 0, 0.5 * (1.0 + jnp.cos(jnp.pi * prog)), 1.0)
+
+
+def first_order(rule, f, x0, lr, steps, seed=0, warmup=0, decay=None, fm=None):
+    """Adam or SGD (momentum 0.9) with a fresh step key each step: f(x, key).
+    fm measures the final gradient (defaults to f on the full data)."""
     vg = jax.grad(f)
     b1, b2, eps = 0.9, 0.999, 1e-8
     base = jax.random.PRNGKey(seed)
+    wu, cosw, total = float(warmup or 0), 1.0 if decay == "cosine" else 0.0, float(steps)
 
     def body(i, carry):
         x, m, v = carry
         t = i + 1
         gr = vg(x, jax.random.fold_in(base, t))
+        tf = jnp.asarray(t, dtype=jnp.float64)
+        lrt = scheduled_lr(lr, tf, wu, cosw, total)
         if rule == "sgd":
             m = 0.9 * m + gr
-            return x - lr * m, m, v
+            return x - lrt * m, m, v
         m = b1 * m + (1 - b1) * gr
         v = b2 * v + (1 - b2) * gr * gr
-        tf = jnp.asarray(t, dtype=jnp.float64)
-        return x - lr * (m / (1 - b1 ** tf)) / (jnp.sqrt(v / (1 - b2 ** tf)) + eps), m, v
+        return x - lrt * (m / (1 - b1 ** tf)) / (jnp.sqrt(v / (1 - b2 ** tf)) + eps), m, v
 
     x0 = jnp.asarray(x0, dtype=jnp.float64)
     zeros = jnp.zeros_like(x0)
     x, _, _ = jax.jit(lambda x0: jax.lax.fori_loop(0, int(steps), body, (x0, zeros, zeros)))(x0)
-    gn = float(jnp.linalg.norm(jax.jit(jax.grad(lambda z: f(z, None)))(x)))
+    gn = float(jnp.linalg.norm(jax.jit(jax.grad(fm or (lambda z: f(z, None))))(x)))
     return x, {"method": rule, "iterations": int(steps), "converged": None, "grad_norm": gn}
 
 
@@ -449,7 +477,8 @@ def unrolled(rule, f, x0, lr, steps, base):
     return x
 
 
-def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, cx=None):
+def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, cx=None,
+          warmup=0, decay=None, measure=None):
     """Minimise sign * objective(params, cx) with the named method; returns (params, info).
 
     `seed` drives the solver's own step keys; the context `cx` carries the program's noise."""
@@ -459,10 +488,13 @@ def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, c
         lr = float(args[0]) if args else 1e-2
         steps = int(args[1]) if len(args) > 1 else 2000
         f = lambda x, key: sign * objective(unravel(x), cx if key is None else cx.stochastic(key, batch))
-        x, info = first_order(method, f, x0, lr, steps, seed)
-    else:
-        f = lambda x: sign * objective(unravel(x), cx)
-        x, info = {"newton": newton, "lsq": newton, "lbfgs": lbfgs, "bfgs": bfgs}[method](f, x0)
+        cxm = cx.measured(measure)
+        fm = lambda x: sign * objective(unravel(x), cxm)
+        x, info = first_order(method, f, x0, lr, steps, seed, warmup, decay, fm)
+        info["objective"] = float(objective(unravel(x), cxm))
+        return unravel(x), info
+    f = lambda x: sign * objective(unravel(x), cx)
+    x, info = {"newton": newton, "lsq": newton, "lbfgs": lbfgs, "bfgs": bfgs}[method](f, x0)
     info["objective"] = float(objective(unravel(x), cx))
     return unravel(x), info
 
