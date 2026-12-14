@@ -676,6 +676,8 @@ class Evaluator:
         if isinstance(f, Builtin) and f.name == "log" and isinstance(x, Distribution):
             return LogDensity(x)                       # log D x = log-density of D at x
         if isinstance(f, Fn):
+            if isinstance(f, Builtin) and f.name in ("map", "dx", "dy") and isinstance(x, Fn):
+                return f.call(self, (x,))              # higher-order: map f takes f, not composes
             if isinstance(x, Fn) and not isinstance(x, NormalFamily):
                 return Compose([x, f])                 # f g = f after g
             if isinstance(x, Uninit) and isinstance(f, Builtin) and f.name in ELEMENTWISE:
@@ -832,6 +834,8 @@ class Evaluator:
         return self.apply(self.eval(node.fn, env), self.eval(node.arg, env))
 
     def eval_Call(self, node, env):
+        if isinstance(node.fn, N.Name) and node.fn.id == "par" and not env.has("par"):
+            return self.par_fn(node, env)
         f = self.eval(node.fn, env)
         if isinstance(f, Selection):
             f = self.value(f)
@@ -844,6 +848,23 @@ class Evaluator:
         if not isinstance(f, Fn):
             raise SelError(f"{src(node.fn)} is not a function")
         return f.call(self, args)
+
+    def par_fn(self, node, env):
+        """par(n, f): a special form -- f is re-evaluated n times so each copy
+        gets fresh parameters, the way f ** n does for sequential copies."""
+        from .values import ParFn
+        if len(node.args) != 2:
+            raise SelError("par(n, f) takes a count and a function, e.g. par(4, attn(dm, dk))")
+        n = self.value(self.eval(node.args[0], env))
+        if poison(n):
+            return UNKNOWN
+        n = int(np.asarray(n))
+        if n < 1:
+            raise SelError(f"par(n, f) needs n >= 1, got {n}")
+        parts = [self.eval(node.args[1], env) for _ in range(n)]
+        if not all(isinstance(p, Fn) for p in parts):
+            raise SelError(f"par(n, f): {src(node.args[1])} must be a function or module")
+        return ParFn(parts)
 
     def eval_Index(self, node, env):
         raw = self.eval(node.base, env)

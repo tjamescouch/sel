@@ -50,13 +50,14 @@ BUILTINS = {
     "xent": ("xent", "tensor"), "norm": ("layer_norm", "tensor"), "top": ("top", "tensor"),
     "onehot": ("jax.nn.one_hot", "tensor"), "flat": ("jnp.ravel", "tensor"),
     "standard": ("standard", "tensor"), "KL": ("KL", "tensor"), "N": ("N", "normal"),
-    "U": ("U", "dist"), "data": ("Data", "data"),
+    "U": ("U", "dist"), "data": ("Data", "data"), "map": ("lift", "fn"),
 }
-SPECIAL_CALLS = {"zeros", "ones", "logspace", "linspace", "windows", "vocab", "train", "test",
+SPECIAL_CALLS = {"par", "zeros", "ones", "logspace", "linspace", "windows", "vocab", "train", "test",
                  "inputs", "targets", "rows", "classes", "column", "draw", "text", "csv", "npz", "images",
                  "corpus"}
 PRELUDE_NAMES = {"jax", "jnp", "np", "math", "itertools", "contextlib", "ravel_pytree", "Ctx", "ap",
                  "contract", "norm2", "xent", "layer_norm", "entropy", "grid", "reduce_over",
+                 "lift", "par",
                  "integrate", "deriv", "compose", "fanout", "stack", "use_params", "Module",
                  "modules_in", "init_modules", "CHUNK_ROWS", "CHUNK", "Data", "Windows", "expect_data", "Cat", "probs_of",
                  "softmin", "expect_cat", "draw", "Normal", "N", "U", "logdensity", "expect_normal",
@@ -174,7 +175,7 @@ class Compiler:
         if name in BUILTINS:
             return BUILTINS[name][1]
         return {"windows": "data", "train": "data", "test": "data", "images": "data",
-                "text": "corpus", "corpus": "corpus", "draw": "tensor"}.get(name, "tensor")
+                "text": "corpus", "corpus": "corpus", "draw": "tensor", "par": "fn"}.get(name, "tensor")
 
     def kind(self, e, sc: Scope) -> str:
         if isinstance(e, (N.Num, N.Norm, N.Neg, N.Not, N.Deriv, N.Vec)):
@@ -418,6 +419,10 @@ class Compiler:
         if isinstance(e.fn, N.App) and isinstance(e.fn.fn, N.Name) and e.fn.fn.id == "log" \
                 and sc.get("log") is None and self.kind(e.fn.arg, sc) in ("dist", "normal"):
             return f"logdensity({self.expr(e.fn.arg, sc)}, {self.expr(e.arg, sc)})"
+        # map f: higher-order -- lifts f, never composes with it
+        if isinstance(e.fn, N.Name) and e.fn.id == "map" and sc.get("map") is None \
+                and self.kind(e.arg, sc) == "fn":
+            return f"lift({self.expr(e.arg, sc)})"
         fk, xk = self.kind(e.fn, sc), self.kind(e.arg, sc)
         f, x = self.expr(e.fn, sc), self.expr(e.arg, sc)
         if fk in ("dist", "normal"):
@@ -455,6 +460,10 @@ class Compiler:
         return f"{f}({', '.join(args)})"
 
     def special_call(self, name, e, args, sc):
+        if name == "par" and sc.get("par") is None:
+            if len(args) != 2:
+                raise CompileError("par(n, f) takes a count and a function")
+            return f"par(lambda: {args[1]}, {args[0]})"
         if name in ("zeros", "ones"):
             return f"jnp.{name}(({', '.join(args)},))"
         if name in ("logspace", "linspace"):

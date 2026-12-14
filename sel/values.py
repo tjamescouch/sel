@@ -273,6 +273,65 @@ class FanOut(Fn):
         return _unique(self.f.slots(ev) + self.g.slots(ev))
 
 
+class MappedFn(Fn):
+    """map(f): apply a single-vector function to every row (the leading axis).
+
+    Lets single-vector modules work on sequences without index boilerplate:
+    out(dm, v) ? Wo[v, dm] = map(\\x. Wo norm(x))."""
+
+    def __init__(self, f):
+        if not isinstance(f, Fn):
+            raise SelError("map(f) takes a function, e.g. map(lin(n, m))")
+        self.f = f
+        self.name = f"map({getattr(f, 'name', 'f')})"
+
+    def call(self, ev, args):
+        if len(args) != 1:
+            raise SelError(f"{self.name} takes one tensor")
+        x = ev.value(args[0])
+        if x is UNKNOWN or isinstance(x, Uninit):
+            return UNKNOWN
+        x = jnp.asarray(x)
+        if x.ndim == 0:
+            raise SelError(f"{self.name} maps over a leading axis; got a scalar")
+        one = lambda row: ev.value(self.f.call(ev, (row,)))
+        rep = one(x[0])                        # discovery: shapes first, vmap after
+        if rep is UNKNOWN or isinstance(rep, Uninit):
+            return UNKNOWN
+        return jax.vmap(lambda r: jnp.asarray(one(r)))(x)
+
+    def slots(self, ev):
+        return self.f.slots(ev)
+
+    def __repr__(self) -> str:
+        return f"<{self.name}>"
+
+
+class ParFn(Fn):
+    """par(n, f): n fresh copies of f applied to the same input, outputs
+    concatenated on the last axis -- multi-head attention in one line."""
+
+    def __init__(self, parts: list):
+        self.parts = parts
+        self.name = f"par({len(parts)}, {getattr(parts[0], 'name', 'f')})"
+
+    def call(self, ev, args):
+        x = args if len(args) != 1 else args[0]
+        outs = [ev.value(ev.apply(p, x)) for p in self.parts]
+        if any(o is UNKNOWN or isinstance(o, Uninit) for o in outs):
+            return UNKNOWN
+        return jnp.concatenate([jnp.atleast_1d(jnp.asarray(o)) for o in outs], axis=-1)
+
+    def slots(self, ev):
+        out = []
+        for p in self.parts:
+            out += p.slots(ev)
+        return _unique(out)
+
+    def __repr__(self) -> str:
+        return f"<{self.name}>"
+
+
 class ModuleCtor(Fn):
     """lin(n, m) ? W[m, n], b[m] = \\x. W x + b"""
 

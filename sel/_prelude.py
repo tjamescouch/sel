@@ -148,6 +148,21 @@ def stack(make, n):
     return compose(*[make() for _ in range(int(n))])
 
 
+def lift(f):
+    """map(f): apply a single-vector function to every row (the leading axis)."""
+    run = lambda xs: jax.vmap(f)(jnp.asarray(xs))
+    run.parts = (f,)
+    return run
+
+
+def par(make, n):
+    """par(n, f): n fresh copies applied to the same input, concatenated on the last axis."""
+    fs = [make() for _ in range(int(n))]
+    run = lambda x: jnp.concatenate([jnp.atleast_1d(jnp.asarray(f(x))) for f in fs], axis=-1)
+    run.parts = tuple(fs)
+    return run
+
+
 _SCOPE = [{}]
 _IDS = {}      # per-constructor instance counters, so names match the interpreter (lin0, lin1, ...)
 

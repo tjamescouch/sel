@@ -4,8 +4,8 @@ from __future__ import annotations
 import jax
 import jax.numpy as jnp
 
-from .values import (Builtin, DataSet, DrawFn, Env, Normal, NormalFamily, PartialFn, PathBuiltin,
-                     SelError, UniformFamily)
+from .values import (Builtin, DataSet, DrawFn, Env, MappedFn, Normal, NormalFamily, PartialFn,
+                     PathBuiltin, SelError, UniformFamily)
 
 
 def _kl(p, q):
@@ -57,6 +57,8 @@ FUNCTIONS = {
     # partial derivatives of two-variable functions: dx(u)(x, y), dy(dy(u))(x, y)
     "dx": lambda f: PartialFn(f, 0),
     "dy": lambda f: PartialFn(f, 1),
+    # lift a single-vector function over a sequence axis: map(lin(n, m)) xs
+    "map": lambda f: MappedFn(f),
 }
 
 

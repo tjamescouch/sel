@@ -289,6 +289,20 @@ tower = res(norm >> mlp(d, 4*d, d)) ** 12      -- 12 independent residual blocks
 clf   = @ E[(x, y) ~ D] xent(net x, y)          -- the selection trains every module inside
 ```
 
+Two combinators lift single-vector modules to sequences:
+
+- `map(f)` applies `f` to every row (the leading axis), so a per-token layer
+  needs no index boilerplate: `out(dm, v) ? Wo[v, dm] = map(\x. Wo norm(x))`,
+  or `ffn(dm, dh) ? ... = map(\x. x + W2 relu(W1 x + b1) + b2)`.
+- `par(n, f)` makes n **fresh** copies of `f` (new parameters each, like
+  `f ** n`), applies them all to the same input and concatenates the results
+  on the last axis -- multi-head attention in one line:
+  `mha(dm, dk, h) = par(h, head(dm, dk)) >> lin(h * dm, dm)`.
+
+Bind a module pipeline to a name (`net = ...`) before using it in an
+objective; a constructor called inline in the objective body makes fresh
+parameters on every evaluation, which the selection cannot train.
+
 ---
 
 ## 7. Data and distributions
@@ -485,6 +499,7 @@ D : Data[(R[n], R)]
 | Learning | `softmax xent` (cross-entropy from logits and a label), `norm` (layer norm), `onehot(i, k)`, `flat`, `standard(X)`, `H` (entropy) |
 | Distributions | `N U draw KL` |
 | Calculus | `dx dy` (partial derivatives of a two-variable function; nest for higher order) |
+| Combinators | `map(f)` (apply f to every row), `par(n, f)` (n fresh copies, outputs concatenated) |
 | Arrays | `zeros ones linspace logspace` |
 | Data | `corpus text csv npz images data windows vocab train test inputs targets rows classes column` |
 | Constants | `inf pi` (a program definition of `pi` shadows the constant) |

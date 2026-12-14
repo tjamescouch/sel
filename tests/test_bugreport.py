@@ -300,3 +300,66 @@ game via extragradient(0.1, 3000)
 def test_small_matrices_print_inline():
     assert _short(np.eye(3)) == "[[1, 0, 0], [0, 1, 0], [0, 0, 1]]"
     assert _short(np.zeros((7, 7))) == "array(7, 7)"
+
+
+# ---------------------------------------------------------------- map / par
+
+def test_map_lifts_a_function_over_rows():
+    X = np.arange(12.0).reshape(4, 3)
+    s = np.array([1.0, -1.0, 2.0])
+    p = Program("""
+g = map(\\x. s . x)
+y = g X
+h = map (\\x. 2 * x) X
+""", data={"X": X, "s": s})
+    np.testing.assert_allclose(np.asarray(p.eval("y")), X @ s)
+    np.testing.assert_allclose(np.asarray(p.eval("h")), 2 * X)
+
+
+def test_map_module_trains_to_least_squares():
+    r = np.random.default_rng(0)
+    X = r.normal(size=(30, 3))
+    y = X @ np.array([1.0, -2.0, 0.5]) + 0.7
+    p = Program("""
+lin(n, m) ? W[m, n], b[m] = \\x. W x + b
+g = map(lin(3, 1))
+fit = @ ||y - flat(g X)||^2
+fit via lbfgs
+""", data={"X": X, "y": y})
+    w = p.run("fit")
+    ref = np.linalg.lstsq(np.c_[X, np.ones(30)], y, rcond=None)[0]
+    got = np.r_[np.ravel(w.values["lin0.W"]), np.ravel(w.values["lin0.b"])]
+    np.testing.assert_allclose(got, ref, atol=1e-6)
+
+
+def test_par_makes_fresh_parallel_copies():
+    p = Program("""
+lin(n, m) ? W[m, n], b[m] = \\x. W x + b
+g = par(2, lin(3, 2))
+fit = @ ||g x - t||^2
+fit via lbfgs
+""", data={"x": np.array([1.0, 2.0, 3.0]), "t": np.array([1.0, 2.0, 3.0, 4.0])})
+    w = p.run("fit")
+    assert {"lin0.W", "lin0.b", "lin1.W", "lin1.b"} <= set(w.values)
+    assert w.objective < 1e-12
+
+
+def test_par_compiles(tmp_path):
+    import importlib.util
+
+    from sel.compiler import compile_source
+    x, t = np.array([1.0, 2.0, 3.0]), np.array([1.0, 2.0, 3.0, 4.0])
+    src = """
+lin(n, m) ? W[m, n], b[m] = \\x. W x + b
+g = par(2, lin(3, 2))
+fit = @ ||g x - t||^2
+fit via lbfgs
+"""
+    out = tmp_path / "par_c.py"
+    out.write_text(compile_source(src, {"x": x, "t": t}, name="par_c", strict=True))
+    spec = importlib.util.spec_from_file_location("par_c", out)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    ns = m.program(x=x, t=t)
+    _, info = ns.fit_solve()
+    assert info["objective"] < 1e-12
