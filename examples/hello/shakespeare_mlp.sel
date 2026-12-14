@@ -1,0 +1,16 @@
+-- Step two: predict the next character from the previous 8 (embedding + MLP).
+
+C     = corpus("tinyshakespeare")
+V     = vocab(C)
+D     = windows(C, 8)                      -- x: 8 characters, y: the same window one step on
+Dtr   = train(D, 0.9)
+Dte   = test(D, 0.9)
+
+embed(v, d) ? Em[v, d] = \x. Em[x]          -- 8 ids -> an 8 x d matrix of embeddings
+lin(n, m) ? W[m, n], b[m] = \x. W x + b
+net   = embed(V, 16) >> flat >> lin(128, 256) >> tanh >> lin(256, V)
+
+fit   = @ E[(x, y) ~ Dtr] xent(net x, y[7])    -- the character after the window
+fit   via adam(0.003, 4000) batch 256
+
+loss  = E[(x, y) ~ Dte] xent(net x, y[7])

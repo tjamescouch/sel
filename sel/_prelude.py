@@ -1,0 +1,588 @@
+# ---------------------------------------------------------------------------
+# SEL runtime prelude: plain JAX helpers used by the generated code.
+# Randomness, solvers and reductions mirror the SEL interpreter exactly, so
+# compiled programs reproduce interpreted ones (tested differentially).
+# ---------------------------------------------------------------------------
+import contextlib
+import itertools
+import math
+import os
+
+import jax
+import jax.numpy as jnp
+import jax.scipy.optimize  # noqa: F401  (used by bfgs)
+import numpy as np
+from jax.flatten_util import ravel_pytree
+
+jax.config.update("jax_enable_x64", True)
+
+
+# ---- context: where randomness comes from --------------------------------
+
+class Ctx:
+    """seed + the indices of enclosing data rows / iterations, and (for stochastic
+    solvers) the step key and minibatch size."""
+
+    def __init__(self, seed=0, noise=(), step=None, batch=None):
+        self.seed, self.noise, self.step, self.batch = seed, tuple(noise), step, batch
+
+    def push(self, k):
+        return Ctx(self.seed, self.noise + (k,), self.step, self.batch)
+
+    def stochastic(self, step, batch):
+        return Ctx(self.seed, self.noise, step, batch)
+
+    def draw_key(self):
+        key = jax.random.fold_in(jax.random.PRNGKey(self.seed), 7919)
+        for k in self.noise:
+            key = jax.random.fold_in(key, k)
+        return key
+
+    def noise_key(self, tag):
+        key = self.step if self.step is not None else jax.random.PRNGKey(self.seed)
+        key = jax.random.fold_in(key, tag)
+        for k in self.noise:
+            key = jax.random.fold_in(key, k)
+        return key
+
+
+# ---- tensors ----------------------------------------------------------------
+
+def ap(a, b):
+    """Juxtaposition of tensors: scaling, or contraction of a's last axis with b's first."""
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return a * b
+    a, b = jnp.asarray(a), jnp.asarray(b)
+    if a.ndim == 0 or b.ndim == 0:
+        return a * b
+    return jnp.tensordot(a, b, axes=1)
+
+
+def contract(a, b):
+    """a . b: full contraction when shapes match, else last axis with first."""
+    a, b = jnp.asarray(a), jnp.asarray(b)
+    if a.ndim == 0 or b.ndim == 0:
+        return a * b
+    if a.shape == b.shape:
+        return jnp.sum(a * b)
+    return jnp.tensordot(a, b, axes=1)
+
+
+def norm2(x):
+    s = jnp.sum(jnp.asarray(x) ** 2)
+    return jnp.where(s > 0, jnp.sqrt(jnp.where(s > 0, s, 1.0)), 0.0)
+
+
+def xent(logits, label):
+    return -jax.nn.log_softmax(jnp.asarray(logits))[jnp.asarray(label).astype(jnp.int32)]
+
+
+def layer_norm(x):
+    x = jnp.asarray(x)
+    mu, var = jnp.mean(x, axis=-1, keepdims=True), jnp.var(x, axis=-1, keepdims=True)
+    return (x - mu) / jnp.sqrt(var + 1e-5)
+
+
+def entropy(p):
+    p = jnp.asarray(p)
+    return -jnp.sum(jnp.where(p > 0, p * jnp.log(jnp.where(p > 0, p, 1.0)), 0.0))
+
+
+def grid(f, ranges):
+    """f over the index grid [lo, hi) x ... (nested vmaps)."""
+    (lo, hi), rest = ranges[0], ranges[1:]
+    if not rest:
+        return jax.vmap(f)(jnp.arange(lo, hi))
+    return jax.vmap(lambda i: grid(lambda *js: f(i, *js), rest))(jnp.arange(lo, hi))
+
+
+def reduce_over(op, f, ranges):
+    return op(grid(f, ranges), axis=tuple(range(len(ranges))))
+
+
+def integrate(f, lo, hi, n=64):
+    x, w = np.polynomial.legendre.leggauss(n)
+    t = 0.5 * (hi - lo) * x + 0.5 * (hi + lo)
+    vals = jax.vmap(f)(jnp.asarray(t))
+    return jnp.tensordot(jnp.asarray(0.5 * (hi - lo) * w), vals, axes=(0, 0))
+
+
+def deriv(f):
+    def df(t):
+        t = jnp.asarray(t, dtype=jnp.float64)
+        g = jax.grad(lambda s: jnp.asarray(f(s), dtype=jnp.float64))
+        return g(t) if t.ndim == 0 else jax.vmap(g)(t)
+    return df
+
+
+# ---- functions and modules -----------------------------------------------------
+
+def compose(*fs):
+    """f >> g: apply f, then g."""
+    def run(x):
+        for f in fs:
+            x = f(x)
+        return x
+    run.parts = fs
+    return run
+
+
+def fanout(f, g):
+    out = lambda x: (f(x), g(x))
+    out.parts = (f, g)
+    return out
+
+
+def stack(make, n):
+    """f ** n: n fresh copies (new parameters each), composed."""
+    return compose(*[make() for _ in range(int(n))])
+
+
+_SCOPE = [{}]
+_IDS = itertools.count()
+
+
+@contextlib.contextmanager
+def use_params(params):
+    _SCOPE.append({**_SCOPE[-1], **params})
+    try:
+        yield
+    finally:
+        _SCOPE.pop()
+
+
+class Module:
+    """A layer with parameters; calling it reads them from the current parameter scope."""
+
+    def __init__(self, name, shapes, body):
+        self.id = f"{name}{next(_IDS)}"
+        self.shapes = {k: tuple(int(s) for s in v) for k, v in shapes.items()}
+        self.body = body                       # params -> function
+
+    def __call__(self, *args):
+        p = _SCOPE[-1].get(self.id)
+        if p is None:
+            raise RuntimeError(f"no parameters for {self.id}: call inside use_params(...)")
+        return self.body(p)(*args)
+
+    def init(self, key):
+        """Initial values, one key split per parameter (the interpreter's order)."""
+        out = {}
+        for k, shape in self.shapes.items():
+            key, sub = jax.random.split(key)
+            out[k] = (jax.random.normal(sub, shape) / math.sqrt(shape[-1]) if len(shape) >= 2
+                      else jnp.zeros(shape))
+        return out, key
+
+
+def modules_in(*objs):
+    seen, out = set(), []
+
+    def walk(o):
+        if isinstance(o, Module):
+            if o.id not in seen:
+                seen.add(o.id)
+                out.append(o)
+            return
+        for p in getattr(o, "parts", ()):
+            walk(p)
+        for p in getattr(o, "modules", ()):
+            walk(p)
+
+    for o in objs:
+        walk(o)
+    return out
+
+
+def init_modules(mods, key):
+    params = {}
+    for m in mods:
+        params[m.id], key = m.init(key)
+    return params
+
+
+# ---- data -------------------------------------------------------------------
+
+CHUNK_ROWS = 65536      # data sets larger than this are averaged in chunks of CHUNK rows
+CHUNK = 4096
+
+
+class Data:
+    """Rows of one or more arrays; drawing from it averages over rows (or minibatches)."""
+
+    def __init__(self, *arrays):
+        self.arrays = tuple(jnp.asarray(a) for a in arrays)
+        self.n = int(self.arrays[0].shape[0])
+
+    def take(self, idx):
+        return tuple(a[idx] for a in self.arrays)
+
+
+class Windows(Data):
+    """Every window of n tokens and the window one step on, cut on demand."""
+
+    def __init__(self, tokens, n):
+        self.tokens, self.width = jnp.asarray(tokens, dtype=jnp.int32), int(n)
+        self.n = int(self.tokens.shape[0] - n)
+
+    def take(self, idx):
+        n = self.width
+
+        def one(k):
+            x = jax.lax.dynamic_slice(self.tokens, (k,), (n,))
+            y = jax.lax.dynamic_slice(self.tokens, (k + 1,), (n,))
+            return (x[0], y[0]) if n == 1 else (x, y)
+
+        return jax.vmap(one)(jnp.asarray(idx))
+
+
+def expect_data(D, fn, cx, tag):
+    """E[row ~ D] fn(row): the mean over all rows, or over a fresh minibatch in stochastic solvers."""
+    if cx.step is not None and cx.batch and cx.batch < D.n:
+        idx = jax.random.randint(cx.noise_key(tag), (int(cx.batch),), 0, D.n)
+    else:
+        idx = jnp.arange(D.n)
+        if D.n > CHUNK_ROWS:      # bound memory: vectorise in chunks, recompute in the backward pass
+            return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: jnp.asarray(fn(cx.push(k), *D.take(k)))), idx,
+                                        batch_size=CHUNK), axis=0)
+    vals = jax.vmap(lambda k, *row: jnp.asarray(fn(cx.push(k), *row)))(idx, *D.take(idx))
+    return jnp.mean(vals, axis=0)
+
+
+# ---- distributions -------------------------------------------------------------
+
+class Cat:
+    """A distribution over a finite set of values (probabilities + optional support)."""
+
+    def __init__(self, probs, support=None):
+        self.probs, self.support = probs, support
+
+
+def probs_of(P):
+    return P.probs if isinstance(P, Cat) else P
+
+
+def softmin(f, lo, hi, temp=1.0):
+    """%[a; temp] f(a): the softmax of -f / temp over a in [lo, hi)."""
+    p = jax.nn.softmax(-jax.vmap(f)(jnp.arange(lo, hi)) / temp)
+    return Cat(p, jnp.arange(lo, hi)) if lo else p
+
+
+def expect_cat(P, fn):
+    p = probs_of(P)
+    support = P.support if isinstance(P, Cat) else None
+    js = jnp.arange(p.shape[0])
+    vals = jax.vmap(lambda j: jnp.asarray(fn(j if support is None else support[j])))(js)
+    return jnp.tensordot(p, vals, axes=(0, 0))
+
+
+def draw(P, G, cx):
+    """G samples from a discrete distribution, fixed for this context."""
+    idx = jax.random.categorical(cx.draw_key(), jnp.log(probs_of(P)), shape=(int(G),))
+    return idx if not isinstance(P, Cat) or P.support is None else P.support[idx]
+
+
+class Normal:
+    def __init__(self, mu=0.0, sigma=1.0):
+        self.mu, self.sigma = mu, sigma
+
+
+def N(mu=0.0, sigma=1.0):
+    return Normal(mu, sigma)
+
+
+def U(a, b):
+    if isinstance(a, int) and isinstance(b, int):
+        n = b - a + 1
+        return Cat(jnp.ones(n) / n, jnp.arange(a, b + 1))
+    raise NotImplementedError("continuous U(a, b) is not compiled yet")
+
+
+def logdensity(D, x):
+    if isinstance(D, Normal):
+        x, mu, s = jnp.asarray(x), jnp.asarray(D.mu), jnp.asarray(D.sigma)
+        z = (x - mu) / s
+        return jnp.sum(-0.5 * z * z - jnp.log(s) - 0.5 * jnp.log(2 * jnp.pi) * jnp.ones_like(z))
+    k = jnp.asarray(x)
+    if isinstance(D, Cat) and D.support is not None:
+        k = k - D.support[0]
+    return jnp.log(probs_of(D)[k.astype(jnp.int32)])
+
+
+def expect_normal(D, shape, fn, cx, tag, samples):
+    key = cx.noise_key(tag)
+    eps = jax.random.normal(key, (int(samples),) + tuple(shape))
+    draws = jnp.asarray(D.mu) + jnp.asarray(D.sigma) * eps
+    vals = jax.vmap(lambda k, z: jnp.asarray(fn(cx.push(k), z)))(jnp.arange(int(samples)), draws)
+    return jnp.mean(vals, axis=0)
+
+
+def KL(p, q):
+    mp, sp = jnp.asarray(p.mu), jnp.asarray(p.sigma)
+    mq, sq = jnp.asarray(q.mu), jnp.asarray(q.sigma)
+    shape = jnp.broadcast_shapes(mp.shape, sp.shape, mq.shape, sq.shape)
+    kl = jnp.log(sq / sp) + (sp ** 2 + (mp - mq) ** 2) / (2 * sq ** 2) - 0.5
+    return jnp.sum(jnp.broadcast_to(kl, shape))
+
+
+# ---- solvers ------------------------------------------------------------------
+
+def newton(f, x0, max_iter=100):
+    """Damped Newton with backtracking; exact in one step on quadratics."""
+    fj, gj, Hj = jax.jit(f), jax.jit(jax.grad(f)), jax.jit(jax.hessian(f))
+    x = jnp.asarray(x0, dtype=jnp.float64)
+    fx = fj(x)
+    reg, it, converged, gn = 0.0, 0, False, float("nan")
+    for it in range(1, max_iter + 1):
+        gx = gj(x)
+        gn = float(jnp.linalg.norm(gx))
+        if not np.isfinite(gn):
+            break
+        if gn <= 1e-9 * (1.0 + abs(float(fx))):
+            converged = True
+            break
+        Hx = Hj(x)
+        p, r = None, reg
+        for _ in range(16):
+            cand = jnp.linalg.solve(Hx + r * jnp.eye(x.size), -gx)
+            if bool(jnp.all(jnp.isfinite(cand))) and float(cand @ gx) < 0:
+                p = cand
+                break
+            r = 1e-8 if r == 0 else 10 * r
+        if p is None:
+            p = -gx
+        slope, t = float(p @ gx), 1.0
+        while t > 1e-14:
+            fn = fj(x + t * p)
+            if np.isfinite(float(fn)) and float(fn) <= float(fx) + 1e-4 * t * slope:
+                break
+            t *= 0.5
+        else:
+            converged = gn <= 1e-6 * (1.0 + abs(float(fx)))
+            break
+        small = float(fx) - float(fn) <= 1e-15 * (1.0 + abs(float(fx)))
+        x, fx = x + t * p, fn
+        reg = r / 10 if r > 1e-8 else 0.0
+        if small and t == 1.0:
+            gn = float(jnp.linalg.norm(gj(x)))
+            converged = True
+            break
+    return x, {"method": "newton", "iterations": it, "converged": converged, "grad_norm": gn}
+
+
+def lbfgs(f, x0, maxiter=5000):
+    """L-BFGS-B (SciPy) on a compiled value-and-gradient; BFGS in pure JAX if SciPy is absent."""
+    try:
+        import scipy.optimize as so
+    except ImportError:
+        return bfgs(f, x0, maxiter)
+    vg = jax.jit(jax.value_and_grad(f))
+
+    def fg(z):
+        v, g = vg(jnp.asarray(z))
+        return float(v), np.asarray(g, dtype=np.float64)
+
+    res = so.minimize(fg, np.asarray(x0, dtype=np.float64), jac=True, method="L-BFGS-B",
+                      options={"maxiter": int(maxiter), "maxcor": 30, "gtol": 1e-10, "ftol": 1e-15})
+    gn = float(np.linalg.norm(res.jac))
+    return jnp.asarray(res.x), {"method": "lbfgs", "iterations": int(res.nit),
+                                "converged": bool(res.success) or gn <= 1e-6 * (1.0 + abs(float(res.fun))),
+                                "grad_norm": gn}
+
+
+def bfgs(f, x0, maxiter=5000):
+    res = jax.scipy.optimize.minimize(f, jnp.asarray(x0, dtype=jnp.float64), method="BFGS",
+                                      options={"maxiter": maxiter, "gtol": 1e-10})
+    gn = float(jnp.linalg.norm(jax.grad(f)(res.x)))
+    return res.x, {"method": "bfgs", "iterations": int(res.nit),
+                   "converged": bool(res.success) or gn <= 1e-6 * (1 + abs(float(res.fun))),
+                   "grad_norm": gn}
+
+
+def first_order(rule, f, x0, lr, steps, seed=0):
+    """Adam or SGD (momentum 0.9) with a fresh step key each step: f(x, key)."""
+    vg = jax.grad(f)
+    b1, b2, eps = 0.9, 0.999, 1e-8
+    base = jax.random.PRNGKey(seed)
+
+    def body(i, carry):
+        x, m, v = carry
+        t = i + 1
+        gr = vg(x, jax.random.fold_in(base, t))
+        if rule == "sgd":
+            m = 0.9 * m + gr
+            return x - lr * m, m, v
+        m = b1 * m + (1 - b1) * gr
+        v = b2 * v + (1 - b2) * gr * gr
+        tf = jnp.asarray(t, dtype=jnp.float64)
+        return x - lr * (m / (1 - b1 ** tf)) / (jnp.sqrt(v / (1 - b2 ** tf)) + eps), m, v
+
+    x0 = jnp.asarray(x0, dtype=jnp.float64)
+    zeros = jnp.zeros_like(x0)
+    x, _, _ = jax.jit(lambda x0: jax.lax.fori_loop(0, int(steps), body, (x0, zeros, zeros)))(x0)
+    gn = float(jnp.linalg.norm(jax.jit(jax.grad(lambda z: f(z, None)))(x)))
+    return x, {"method": rule, "iterations": int(steps), "converged": None, "grad_norm": gn}
+
+
+def unrolled(rule, f, x0, lr, steps, base):
+    """Inside a compiled loop: a fixed number of Adam/SGD steps from x0 (traceable)."""
+    b1, b2, eps = 0.9, 0.999, 1e-8
+
+    def body(t, carry):
+        x, m, v = carry
+        g = jax.grad(lambda z: f(z, jax.random.fold_in(base, t)))(x)
+        if rule == "sgd":
+            m = 0.9 * m + g
+            return x - lr * m, m, v
+        m, v = b1 * m + (1 - b1) * g, b2 * v + (1 - b2) * g * g
+        tt = t + 1.0
+        return x - lr * (m / (1 - b1 ** tt)) / (jnp.sqrt(v / (1 - b2 ** tt)) + eps), m, v
+
+    zeros = jnp.zeros_like(x0)
+    x, _, _ = jax.lax.fori_loop(0, int(steps), body, (x0, zeros, zeros))
+    return x
+
+
+def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, cx=None):
+    """Minimise sign * objective(params, cx) with the named method; returns (params, info).
+
+    `seed` drives the solver's own step keys; the context `cx` carries the program's noise."""
+    cx = cx or Ctx(0)
+    x0, unravel = ravel_pytree(params)
+    if method in ("adam", "sgd"):
+        lr = float(args[0]) if args else 1e-2
+        steps = int(args[1]) if len(args) > 1 else 2000
+        f = lambda x, key: sign * objective(unravel(x), cx if key is None else cx.stochastic(key, batch))
+        x, info = first_order(method, f, x0, lr, steps, seed)
+    else:
+        f = lambda x: sign * objective(unravel(x), cx)
+        x, info = {"newton": newton, "lsq": newton, "lbfgs": lbfgs, "bfgs": bfgs}[method](f, x0)
+    info["objective"] = float(objective(unravel(x), cx))
+    return unravel(x), info
+
+
+def cached(f):
+    """A global value computed once (outside any trace)."""
+    box = []
+
+    def get():
+        if not box:
+            with jax.ensure_compile_time_eval():
+                box.append(f())
+        return box[0]
+
+    return get
+
+
+# ---- small helpers ---------------------------------------------------------------
+
+def app(f, x):
+    """Juxtaposition when the kinds are only known at run time."""
+    if f is jnp.log and isinstance(x, (Cat, Normal)):
+        return lambda v: logdensity(x, v)
+    if isinstance(f, (Cat, Normal)):
+        return jnp.exp(logdensity(f, x))
+    if callable(f):
+        if callable(x):
+            return compose(x, f)
+        return f(*x) if isinstance(x, tuple) else f(x)
+    return ap(f, x)
+
+
+def top(v):
+    return jnp.argmax(jnp.asarray(v), axis=-1)
+
+
+def standard(x):
+    x = jnp.asarray(x, dtype=jnp.float64)
+    sd = jnp.std(x, axis=0)
+    return (x - jnp.mean(x, axis=0)) / jnp.where(sd > 0, sd, 1.0)
+
+
+def split(d, frac, part, seed=0):
+    n = d.n if isinstance(d, Data) else int(np.shape(d)[0])
+    order = np.random.default_rng(seed).permutation(n)
+    cut = int(round(float(frac) * n))
+    idx = order[:cut] if part == "train" else order[cut:]
+    if isinstance(d, Data):
+        return Data(*d.take(jnp.asarray(idx)))
+    return jnp.asarray(np.asarray(d)[idx])
+
+
+# ---- loaders (paths relative to base_dir) ------------------------------------------
+
+class Corpus:
+    def __init__(self, tokens, level):
+        self.level, self.vocab = level, sorted(set(tokens))
+        index = {t: i for i, t in enumerate(self.vocab)}
+        self.ids = np.array([index[t] for t in tokens], dtype=np.int32)
+
+
+def read_text(path, level="char"):
+    import re
+    with open(path, encoding="utf-8") as fh:
+        raw = fh.read()
+    return Corpus(list(raw) if level == "char" else re.findall(r"\w+|[^\w\s]", raw), level)
+
+
+CORPORA = {"tinyshakespeare": (
+    "https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt",
+    "86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed")}
+
+
+def read_corpus(name, level="char"):
+    """A standard corpus, downloaded once to $SEL_CACHE (default ~/.cache/sel) and checked."""
+    import hashlib
+    import urllib.request
+    from pathlib import Path
+    url, digest = CORPORA[name]
+    path = Path(os.environ.get("SEL_CACHE", Path.home() / ".cache" / "sel")) / f"{name}.txt"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with urllib.request.urlopen(url, timeout=60) as r:
+            raw = r.read()
+        if hashlib.sha256(raw).hexdigest() != digest:
+            raise RuntimeError(f"checksum mismatch for {name}")
+        path.write_bytes(raw)
+    return read_text(path, level)
+
+
+def read_npz(path, key=None):
+    with np.load(path) as z:
+        return z[key] if key is not None else z[z.files[0]]
+
+
+def read_csv(path):
+    import csv
+    with open(path, newline="", encoding="utf-8") as fh:
+        rows = list(csv.reader(fh))[1:]
+    cols = list(zip(*rows))
+    out = []
+    for col in cols:
+        try:
+            out.append(np.array([float(v) for v in col]))
+        except ValueError:
+            cats = sorted(set(col))
+            out.append(np.array([float(cats.index(v)) for v in col]))
+    return np.stack(out, axis=1)
+
+
+def read_images(path, size=None, mode=None):
+    from pathlib import Path
+    from PIL import Image
+    root = Path(path)
+    subdirs = sorted(d for d in root.iterdir() if d.is_dir())
+    groups = list(enumerate(subdirs)) if subdirs else [(0, root)]
+    exts = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp"}
+    files = [(lab, f) for lab, d in groups for f in sorted(d.iterdir()) if f.suffix.lower() in exts]
+    imgs = [Image.open(f) for _, f in files]
+    if mode is None:
+        mode = "gray" if all(im.mode in ("L", "1", "I", "I;16") for im in imgs) else "rgb"
+    size = imgs[0].size if size is None else ((int(size), int(size)) if np.ndim(size) == 0 else tuple(size))
+    out = []
+    for im in imgs:
+        im = im.convert("L" if mode == "gray" else "RGB")
+        if im.size != tuple(size):
+            im = im.resize(tuple(size), Image.BILINEAR)
+        out.append(np.asarray(im, dtype=np.float64) / 255.0)
+    return Data(np.stack(out), np.array([lab for lab, _ in files], dtype=np.int32))

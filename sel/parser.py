@@ -1,0 +1,538 @@
+"""Pratt parser for the Selection Calculus surface language.
+
+Every token is read in one of two positions:
+
+  prefix (nud)  - it starts an expression
+  infix  (led)  - it follows a complete expression
+
+The awkward parts of the syntax are all resolved by that position:
+
+  token           prefix                     infix
+  ----------      -------------------------  ---------------------------------
+  ||              open a norm                close the innermost open norm, or
+                                             (none open) start a juxtaposed norm
+  -               unary minus                subtraction
+  +[ *[ ^[ _[ %[  sum/prod/max/min/soft      juxtaposition with that binder
+  '               gradient binder '[x]       postfix derivative (when glued)
+  ( with space    group / tuple              juxtaposition
+  ( glued         group / tuple              call
+  name, number    atom                       juxtaposition (application)
+
+Binding powers (higher binds tighter):
+   10 >>      20 &      30 or     32 and    34 not (prefix)
+   40 = != < <= > >=   (non-associative)    45 ..
+   50 + -     60 * /    65 .      70 juxtaposition
+   80 ^ ** (right)      90 postfix ' [ ] ( )
+
+Binder bodies are parsed at 49: they take in + and -, and stop at
+comparisons, `..`, `>>`, `,`, `st` and closing brackets. Lambda bodies are
+parsed at 0. Selection binders (argmin, argmax, min, max, soft) accept a
+trailing `st c1, c2`.
+"""
+from __future__ import annotations
+
+from . import nodes as N
+from .lexer import Token, format_error, tokenize
+
+
+class ParseError(Exception):
+    def __init__(self, msg: str, tok: Token, src_lines: list[str]):
+        super().__init__(msg)
+        self.msg, self.tok = msg, tok
+        self.src_line = src_lines[tok.line - 1] if 0 < tok.line <= len(src_lines) else ""
+
+    def __str__(self) -> str:
+        return format_error(self.msg, self.tok.line, self.tok.col, self.src_line)
+
+
+OP_BINDERS = {"@": "argmin", "@+": "argmax", "_": "min", "^": "max", "%": "soft",
+              "+": "sum", "*": "prod", "'": "grad"}
+KW_BINDERS = frozenset({"int", "all", "any"})
+BINARY = {">>": 10, "&": 20, "=": 40, "!=": 40, "<": 40, "<=": 40, ">": 40,
+          ">=": 40, "..": 45, "+": 50, "-": 50, "*": 60, "/": 60, ".": 65,
+          "^": 80, "**": 80}
+LOGIC = {"or": 30, "and": 32}
+NONASSOC = frozenset({"=", "!=", "<", "<=", ">", ">=", ".."})
+RELOPS = frozenset({"=", "!=", "<", "<=", ">", ">="})
+RIGHT_ASSOC = frozenset({"^", "**"})
+TYPE_NAMES = frozenset({"R", "Z", "B"})
+
+NOT_BP = 34
+BODY_BP = 49
+NEG_BP = 60
+JUXT_BP = 70
+POSTFIX_BP = 90
+
+
+class Parser:
+    def __init__(self, src: str):
+        self.src_lines = src.split("\n")
+        self.toks = tokenize(src)
+        self.i = 0
+        self.norm = 0            # how many norms are open at this nesting level
+        self.in_where = False    # inside a where block, a new line "name = ..." starts a new definition
+
+    # -------------------------------------------------------------- utilities
+
+    def peek(self, k: int = 0) -> Token:
+        return self.toks[min(self.i + k, len(self.toks) - 1)]
+
+    def prev(self) -> Token:
+        return self.toks[self.i - 1]
+
+    def advance(self) -> Token:
+        t = self.toks[self.i]
+        if t.kind != "EOF":
+            self.i += 1
+        return t
+
+    def error(self, msg: str, tok: Token | None = None) -> ParseError:
+        tok = tok or self.peek()
+        if tok.kind in ("EOF", "NEWLINE") and self.i > 0:
+            # Point just past the last real token rather than at an empty line.
+            last = self.toks[self.i - 1]
+            tok = Token(tok.kind, tok.value, last.line, last.end, 0)
+        return ParseError(msg, tok, self.src_lines)
+
+    def expect_op(self, v: str, what: str | None = None) -> Token:
+        t = self.peek()
+        if not t.is_op(v):
+            raise self.error(f"expected '{v}'{' ' + what if what else ''}, found {t.describe()}")
+        return self.advance()
+
+    def expect_name(self) -> str:
+        t = self.peek()
+        if t.kind != "NAME":
+            raise self.error(f"expected a name, found {t.describe()}")
+        return self.advance().value
+
+    def delimited(self, fn):
+        """Brackets start a fresh norm context: `||a (||b||)||` works."""
+        saved, self.norm = self.norm, 0
+        try:
+            return fn()
+        finally:
+            self.norm = saved
+
+    def binder_kind(self, k: int = 0) -> str | None:
+        t, nxt = self.peek(k), self.peek(k + 1)
+        glued = t.glued_next and nxt.is_op("[")
+        if t.kind == "OP":
+            if t.value in ("@", "@+"):
+                return OP_BINDERS[t.value]
+            if t.value in OP_BINDERS and glued:
+                return OP_BINDERS[t.value]
+        elif t.kind == "KW" and t.value in KW_BINDERS and glued:
+            return t.value
+        elif t.kind == "NAME" and t.value == "E" and glued:
+            return "E"
+        return None
+
+    # -------------------------------------------------------------- program
+
+    def program(self) -> list:
+        stmts = []
+        while True:
+            while self.peek().kind == "NEWLINE":
+                self.advance()
+            if self.peek().kind == "EOF":
+                return stmts
+            stmts.append(self.statement())
+            t = self.peek()
+            if t.kind not in ("NEWLINE", "EOF"):
+                raise self.error(f"unexpected {t.describe()}; expected end of statement")
+
+    def statement(self):
+        t = self.peek()
+        if t.kind == "NAME" and self.peek(1).is_kw("via"):
+            return self.strategy()
+        if t.kind == "NAME" and t.value != "E" and self.peek(1).is_op(":"):
+            name = self.advance().value
+            self.advance()
+            return N.TypeDecl(name, self.type_())
+
+        start = self.i
+        lhs = self.try_lhs()
+        if lhs is not None and self.peek().is_op("=", "?"):
+            name, params, index = lhs
+            if self.peek().is_op("?"):
+                if params is None or index is not None:
+                    raise self.error("a module needs a parameter list: name(args) ? W[m, n] = ...")
+                self.advance()
+                decls = self.decls()
+                self.expect_op("=", "after the module's parameters")
+                body = self.expr(0)
+                return N.Module(name, params, decls, body, self.where())
+            self.advance()
+            body = self.expr(0)
+            return N.Def(name, params, index, body, self.where())
+        self.i = start
+        return N.ExprStmt(self.expr(0))
+
+    def try_lhs(self):
+        """name, name(a, b), name[i], name(a)[i] -- or None, without consuming."""
+        t = self.peek()
+        if t.kind != "NAME" or t.value == "E":
+            return None
+        save = self.i
+        self.advance()
+        params = index = None
+        if self.peek().is_op("(") and t.glued_next:
+            params = self.name_list(")")
+            if params is None:
+                self.i = save
+                return None
+        if self.peek().is_op("[") and self.prev().glued_next:
+            # Indices are usually names (y[i]) but base cases use values (s[0]).
+            self.advance()
+            try:
+                index = self.delimited(lambda: self.expr_list("]"))
+            except ParseError:
+                self.i = save
+                return None
+        return t.value, params, index
+
+    def name_list(self, close: str):
+        self.advance()
+        if self.peek().is_op(close):
+            self.advance()
+            return ()
+        names = []
+        while True:
+            if self.peek().kind != "NAME":
+                return None
+            names.append(self.advance().value)
+            if self.peek().is_op(","):
+                self.advance()
+                continue
+            if self.peek().is_op(close):
+                self.advance()
+                return tuple(names)
+            return None
+
+    def decls(self) -> tuple:
+        decls = []
+        while True:
+            name = self.expect_name()
+            if not self.peek().is_op("["):
+                raise self.error(f"parameter '{name}' needs a shape, e.g. {name}[m, n]")
+            decls.append(N.Decl(name, self.shape()))
+            if not self.peek().is_op(","):
+                return tuple(decls)
+            self.advance()
+
+    def where(self) -> tuple:
+        if not self.peek().is_kw("where"):
+            return ()
+        self.advance()
+        saved, self.in_where = self.in_where, True
+        try:
+            defs = [self.where_def()]
+            while True:
+                if self.peek().is_op(","):
+                    self.advance()
+                elif not self.starts_definition_line():
+                    break
+                defs.append(self.where_def())
+        finally:
+            self.in_where = saved
+        return tuple(defs)
+
+    def starts_definition_line(self) -> bool:
+        """Is the next token the first on its line and the start of `name ... =`?"""
+        t = self.peek()
+        if t.kind != "NAME" or self.i == 0 or self.toks[self.i - 1].line >= t.line:
+            return False
+        save = self.i
+        try:
+            lhs = self.try_lhs()
+            return lhs is not None and self.peek().is_op("=")
+        finally:
+            self.i = save
+
+    def where_def(self):
+        lhs = self.try_lhs()
+        if lhs is None or not self.peek().is_op("="):
+            raise self.error("expected a definition (name = ...) after 'where'")
+        self.advance()
+        name, params, index = lhs
+        return N.Def(name, params, index, self.expr(0))
+
+    def strategy(self):
+        target = self.advance().value
+        self.advance()                                   # via
+        solver = self.value()
+        opts = []
+        while self.peek().kind == "NAME":
+            key = self.advance().value
+            tgt = None
+            if self.peek().kind == "NAME" and self.peek(1).is_op(":"):
+                tgt = self.advance().value
+                self.advance()
+            opts.append(N.Option(key, tgt, self.value()))
+        return N.Strategy(target, solver, tuple(opts))
+
+    def value(self):
+        """Strategy option values: atoms with calls/indexing, or a range."""
+        v = self.expr(POSTFIX_BP - 1)
+        if self.peek().is_op(".."):
+            self.advance()
+            v = N.BinOp("..", v, self.expr(POSTFIX_BP - 1))
+        return v
+
+    # -------------------------------------------------------------- types
+
+    def type_(self):
+        t = self.peek()
+        if t.is_op("["):
+            base = N.TShape(self.shape())
+        elif t.is_op("("):
+            self.advance()
+            items = [self.type_()]
+            while self.peek().is_op(","):
+                self.advance()
+                items.append(self.type_())
+            self.expect_op(")", "to close the tuple type")
+            base = N.TTuple(tuple(items))
+        elif t.kind == "NAME" and t.value in TYPE_NAMES:
+            self.advance()
+            shape = self.shape() if (self.peek().is_op("[") and t.glued_next) else None
+            base = N.TBase(t.value, shape)
+        elif t.kind == "NAME" and t.glued_next and self.peek(1).is_op("["):
+            self.advance()
+            self.advance()
+            args = [self.type_()]
+            while self.peek().is_op(","):
+                self.advance()
+                args.append(self.type_())
+            self.expect_op("]", "to close the type arguments")
+            base = N.TGeneric(t.value, tuple(args))
+        else:
+            raise self.error(f"expected a type (R, R[n], [m, n], R -> R), found {t.describe()}")
+        if self.peek().is_op("->"):
+            self.advance()
+            return N.TFun(base, self.type_())
+        return base
+
+    def shape(self) -> tuple:
+        self.expect_op("[")
+        return self.delimited(lambda: self.expr_list("]"))
+
+    # -------------------------------------------------------------- expressions
+
+    def expr(self, rbp: int):
+        left = self.nud()
+        while True:
+            lbp, action = self.led_info()
+            if lbp <= rbp:
+                return left
+            left = self.led(left, lbp, action)
+
+    def expr_list(self, close: str) -> tuple:
+        """Comma-separated expressions; consumes the closing bracket."""
+        if self.peek().is_op(close):
+            self.advance()
+            return ()
+        items = [self.expr(0)]
+        while self.peek().is_op(","):
+            self.advance()
+            items.append(self.expr(0))
+        self.expect_op(close)
+        return tuple(items)
+
+    def led_info(self):
+        t = self.peek()
+        if t.kind in ("NEWLINE", "EOF"):
+            return 0, None
+        if self.in_where and self.starts_definition_line():
+            return 0, None
+        if t.kind in ("NAME", "NUM", "STR"):
+            return JUXT_BP, "juxt"
+        if t.kind == "KW":
+            if t.value in LOGIC:
+                return LOGIC[t.value], "binary"
+            if self.binder_kind():
+                return JUXT_BP, "juxt"
+            return 0, None
+        v = t.value
+        if v == "'" and not t.space_before:
+            return POSTFIX_BP, "deriv"
+        if v == "[":
+            return POSTFIX_BP, "index"
+        if v == "(":
+            return (JUXT_BP, "juxt") if t.space_before else (POSTFIX_BP, "call")
+        if v == "||":
+            return (0, None) if self.norm > 0 else (JUXT_BP, "juxt")
+        if self.binder_kind():
+            return JUXT_BP, "juxt"
+        if v in BINARY:
+            return BINARY[v], "binary"
+        if v in ("?", "\\"):
+            return JUXT_BP, "juxt"
+        return 0, None
+
+    def led(self, left, lbp: int, action: str):
+        if action == "juxt":
+            return N.App(left, self.expr(JUXT_BP))
+        t = self.advance()
+        if action == "binary":
+            op = t.value
+            right = self.expr(lbp - 1 if op in RIGHT_ASSOC else lbp)
+            if op in NONASSOC:
+                nxt = self.peek()
+                if nxt.kind == "OP" and nxt.value in NONASSOC and BINARY[nxt.value] == lbp:
+                    raise self.error(f"'{op}' and '{nxt.value}' cannot be chained; add parentheses", nxt)
+            return N.BinOp(op, left, right)
+        if action == "deriv":
+            return N.Deriv(left)
+        if action == "index":
+            return N.Index(left, self.delimited(lambda: self.expr_list("]")))
+        if action == "call":
+            return N.Call(left, self.delimited(lambda: self.expr_list(")")))
+        raise AssertionError(action)
+
+    def nud(self):
+        kind = self.binder_kind()
+        if kind:
+            return self.binder(kind)
+        t = self.advance()
+        if t.kind == "NUM":
+            return N.Num(t.value)
+        if t.kind == "STR":
+            return N.Str(t.value)
+        if t.kind == "NAME":
+            if t.value == "E":
+                raise self.error("'E' is reserved for expectation: write E[x ~ D] f", t)
+            return N.Name(t.value)
+        if t.kind == "KW":
+            if t.value == "not":
+                return N.Not(self.expr(NOT_BP))
+            raise self.error(f"unexpected keyword '{t.value}'", t)
+        if t.kind == "OP":
+            v = t.value
+            if v == "?":
+                return N.Param(self.expect_name())
+            if v == "(":
+                return self.delimited(self.paren)
+            if v == "||":
+                return self.norm_expr(t)
+            if v == "-":
+                return N.Neg(self.expr(NEG_BP))
+            if v == "\\":
+                return self.lambda_()
+        raise self.error(f"expected an expression, found {t.describe()}", t)
+
+    def paren(self):
+        if self.peek().is_op(")"):
+            self.advance()
+            return N.Tup(())
+        first = self.expr(0)
+        if not self.peek().is_op(","):
+            self.expect_op(")")
+            return first
+        items = [first]
+        while self.peek().is_op(","):
+            self.advance()
+            items.append(self.expr(0))
+        self.expect_op(")")
+        return N.Tup(tuple(items))
+
+    def norm_expr(self, open_tok: Token):
+        self.norm += 1
+        inner = self.expr(0)
+        self.norm -= 1
+        close = self.peek()
+        if not close.is_op("||"):
+            raise self.error(f"norm opened here is not closed (found {close.describe()})", open_tok)
+        self.advance()
+        sub = None
+        if close.glued_next and self.peek().is_op("_") and self.peek().glued_next \
+                and self.peek(1).kind == "NUM":
+            self.advance()
+            sub = self.advance().value
+        return N.Norm(inner, sub)
+
+    def lambda_(self):
+        params = []
+        while self.peek().kind == "NAME":
+            params.append(self.advance().value)
+        if not params:
+            raise self.error("a lambda needs at least one parameter: \\x. body")
+        self.expect_op(".", "after the lambda's parameters")
+        return N.Lambda(tuple(params), self.expr(0))
+
+    def binder(self, kind: str):
+        opener = self.advance()
+        binds, temp, bare = (), None, True
+        if opener.glued_next and self.peek().is_op("["):
+            self.advance()
+            bare = False
+            binds, temp = self.delimited(self.binds)
+            self.expect_op("]", "to close the binder")
+        body = self.expr(BODY_BP)
+        cons = ()
+        if kind in N.SELECTION_KINDS and self.peek().is_kw("st"):
+            self.advance()
+            items = [self.expr(0)]
+            while self.peek().is_op(","):
+                self.advance()
+                items.append(self.expr(0))
+            cons = tuple(items)
+        return N.Binder(kind, binds, body, temp, cons, bare)
+
+    def binds(self):
+        if self.peek().is_op("]"):
+            return (), None
+        binds = [self.bind()]
+        temp = None
+        while True:
+            if self.peek().is_op(","):
+                self.advance()
+                binds.append(self.bind())
+                continue
+            if self.peek().is_op(";"):
+                self.advance()
+                temp = self.expr(0)
+            return tuple(binds), temp
+
+    def bind(self):
+        if self.peek().is_op("("):
+            self.advance()
+            names = [self.expect_name()]
+            while self.peek().is_op(","):
+                self.advance()
+                names.append(self.expect_name())
+            self.expect_op(")")
+            self.expect_op("~", "after a tuple pattern")
+            return N.BindDraw(tuple(names), self.expr(0), True)
+        name = self.expect_name()
+        t = self.peek()
+        if t.is_op("~"):
+            self.advance()
+            return N.BindDraw((name,), self.expr(0), False)
+        if t.is_op(":"):
+            self.advance()
+            nxt = self.peek()
+            if nxt.is_op("[") or (nxt.kind == "NAME" and nxt.value in TYPE_NAMES):
+                return N.BindType(name, self.type_())
+            return N.BindIn(name, self.expr(0))
+        if t.kind == "OP" and t.value in RELOPS:
+            self.advance()
+            return N.BindRel(name, t.value, self.expr(0))
+        return N.BindVar(name)
+
+
+# ------------------------------------------------------------------ entry points
+
+def parse(src: str) -> list:
+    """Parse a whole program into a list of statements."""
+    return Parser(src).program()
+
+
+def parse_expr(src: str):
+    """Parse a single expression (handy in tests and the REPL)."""
+    p = Parser(src)
+    e = p.expr(0)
+    if p.peek().kind not in ("NEWLINE", "EOF"):
+        raise p.error(f"unexpected {p.peek().describe()} after expression")
+    return e

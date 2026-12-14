@@ -1,0 +1,164 @@
+"""Command line and REPL.
+
+    python -m sel                     interactive REPL
+    python -m sel FILE                check a file, print it back in canonical ASCII
+    python -m sel FILE --unicode      print it in Unicode
+    python -m sel FILE --tree         print the syntax tree
+    python -m sel run FILE [NAME ...] [--data D.npz] [--via "adam(0.01, 500)"]
+                                      solve selections (all of them if no NAME)
+    python -m sel compile FILE [-o OUT.py] [--data D.npz] [--strict]
+                                      generate standalone JAX code
+
+In the REPL a line is submitted when it is complete; end it with an operator
+or keyword (+, >>, st, where, ...) to continue on the next line. Commands:
+:tree, :unicode, :ascii (toggle what is shown), :quit.
+"""
+from __future__ import annotations
+
+import sys
+
+from .lexer import LexError, _continues, lex_line
+from .parser import ParseError, parse
+from .printer import to_ascii, to_unicode
+from .tree import dump
+
+
+def continues(line: str) -> bool:
+    """Does this REPL line need another line (ends in an operator or keyword)?"""
+    toks = lex_line(line, 1)
+    return bool(toks) and _continues(toks[-1])
+
+
+def show(stmts, mode: set[str]) -> None:
+    if "ascii" in mode:
+        print(to_ascii(stmts))
+    if "unicode" in mode:
+        print(to_unicode(stmts))
+    if "tree" in mode:
+        print(dump(stmts))
+
+
+def repl() -> None:
+    mode = {"unicode"}
+    print("Selection Calculus REPL. End a line with an operator to continue it; "
+          ":tree :unicode :ascii toggle output; :quit exits.")
+    buf: list[str] = []
+    while True:
+        try:
+            line = input("... " if buf else ">>> ")
+        except EOFError:
+            print()
+            return
+        cmd = line.strip()
+        if not buf and cmd.startswith(":"):
+            if cmd in (":q", ":quit"):
+                return
+            flag = cmd[1:]
+            if flag in ("tree", "unicode", "ascii"):
+                mode ^= {flag}
+                print("showing: " + (", ".join(sorted(mode)) or "nothing"))
+            else:
+                print(f"unknown command {cmd}")
+            continue
+        if cmd:
+            buf.append(line)
+            if continues(cmd):
+                continue
+        if not buf:
+            continue
+        src = "\n".join(buf)
+        buf = []
+        try:
+            show(parse(src), mode)
+        except (LexError, ParseError) as err:
+            print(err)
+
+
+def run(argv: list[str]) -> int:
+    import numpy as np
+
+    from .program import load
+    from .values import SelError
+
+    data, via, names = {}, None, []
+    it = iter(argv)
+    for a in it:
+        if a == "--data":
+            with np.load(next(it)) as z:
+                data = {k: z[k] for k in z.files}
+        elif a == "--via":
+            via = next(it)
+        else:
+            names.append(a)
+    if not names:
+        print("usage: python -m sel run FILE [NAME ...] [--data D.npz] [--via STRATEGY]", file=sys.stderr)
+        return 2
+    path, names = names[0], names[1:]
+    try:
+        prog = load(path, data)
+        for name in names or prog.selections():
+            print(prog.run(name, via=via))
+    except (LexError, ParseError, SelError) as err:
+        print(f"{path}: {err}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def compile_cmd(argv: list[str]) -> int:
+    import numpy as np
+
+    from .compiler import CompileError, compile_file
+
+    data, out, strict, files = {}, None, False, []
+    it = iter(argv)
+    for a in it:
+        if a == "--data":
+            with np.load(next(it)) as z:
+                data = {k: (z[k].item() if z[k].ndim == 0 else z[k]) for k in z.files}
+        elif a in ("-o", "--out"):
+            out = next(it)
+        elif a == "--strict":
+            strict = True
+        else:
+            files.append(a)
+    if len(files) != 1:
+        print("usage: python -m sel compile FILE [-o OUT.py] [--data D.npz] [--strict]", file=sys.stderr)
+        return 2
+    try:
+        code = compile_file(files[0], data, out=out, strict=strict)
+    except (LexError, ParseError, CompileError) as err:
+        print(f"{files[0]}: {err}", file=sys.stderr)
+        return 1
+    if out is None:
+        print(code)
+    else:
+        doc = code[: code.index('"""', 3) + 3]
+        print(f"wrote {out}" + ("\n" + doc.split("\n", 2)[2].rstrip('"') if "Not compiled" in doc else ""))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv and argv[0] == "run":
+        return run(argv[1:])
+    if argv and argv[0] == "compile":
+        return compile_cmd(argv[1:])
+    args = [a for a in argv if not a.startswith("--")]
+    flags = {a[2:] for a in argv if a.startswith("--")}
+    if not args:
+        repl()
+        return 0
+    with open(args[0], encoding="utf-8") as fh:
+        src = fh.read()
+    try:
+        stmts = parse(src)
+    except (LexError, ParseError) as err:
+        print(f"{args[0]}: {err}", file=sys.stderr)
+        return 1
+    show(stmts, flags & {"unicode", "tree"} or {"ascii"})
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,623 @@
+"""Runtime values.
+
+Tensors are plain JAX arrays (or Python numbers). Everything else that a
+program can produce is one of the classes below.
+"""
+from __future__ import annotations
+
+import itertools
+import math
+from dataclasses import dataclass, field
+
+import jax
+import jax.numpy as jnp
+
+jax.config.update("jax_enable_x64", True)
+
+
+class SelError(Exception):
+    """A runtime error in a Selection Calculus program."""
+
+
+# ---------------------------------------------------------------- discovery markers
+
+class _Unknown:
+    """Poison value used while discovering shapes: anything touching it is unknown."""
+
+    def __repr__(self) -> str:
+        return "<unknown>"
+
+
+UNKNOWN = _Unknown()
+
+
+class Uninit:
+    """A decision variable whose shape has not been inferred yet."""
+
+    def __init__(self, slot: "Slot"):
+        self.slot = slot
+
+
+class Probe:
+    """Stand-in for a bound index while its range is being discovered.
+
+    Indexing a tensor of length n with `i + k` requires 0 <= i + k < n, so the
+    probe narrows its range to [lo, hi): `x[t+1]` lowers hi, `s[t-1]` raises lo.
+    """
+
+    def __init__(self, name: str):
+        self.name = name
+        self.lo = 0
+        self.hi: int | None = None
+        self.plain: set = set()           # lengths seen through a plain x[i]
+        self.offsets = False              # was i ever shifted (x[i+1], s[i-1])?
+
+    def record(self, size: int, offset: int):
+        if offset == 0:
+            self.plain.add(size)
+        else:
+            self.offsets = True
+        self.lo = max(self.lo, -offset)
+        hi = size - offset
+        self.hi = hi if self.hi is None else min(self.hi, hi)
+
+    def check(self, where: str):
+        """Unequal lengths are a mistake unless shifts show the ranges are meant to overlap."""
+        if len(self.plain) > 1 and not self.offsets:
+            a, b = sorted(self.plain)[:2]
+            raise SelError(f"index '{self.name}' ranges over {a} in one place and {b} in another "
+                           f"in {where}")
+
+    @property
+    def size(self):
+        return self.hi
+
+
+class ProbeOffset:
+    """A probe plus a constant: the t+1 in x[t+1]."""
+
+    def __init__(self, probe: Probe, k: int):
+        self.probe, self.k = probe, k
+
+
+# ---------------------------------------------------------------- decision variables
+
+class Slot:
+    """Storage for one decision variable or module parameter."""
+
+    _ids = itertools.count()
+
+    def __init__(self, name: str, shape=None, init: str = "zeros", owner: str | None = None):
+        self.id = next(Slot._ids)
+        self.name = name
+        self.shape = None if shape is None else tuple(int(s) for s in shape)
+        self.init = init          # zeros | glorot | normal
+        self.owner = owner        # module name for module parameters
+        self.fallback = None      # shape to use if nothing else determines one
+
+    def initial(self, key, randomize: bool = False):
+        shape = self.shape
+        mode = "normal" if (randomize and self.init == "zeros") else self.init
+        if mode == "zeros":
+            return jnp.zeros(shape)
+        if mode == "glorot":
+            if len(shape) >= 2:
+                return jax.random.normal(key, shape) / math.sqrt(shape[-1])
+            return jnp.zeros(shape)
+        return jax.random.normal(key, shape)
+
+    def __repr__(self) -> str:
+        return f"Slot({self.name}, shape={self.shape})"
+
+
+class SlotRef:
+    """Environment entry for a decision variable; reading it gives its current value."""
+
+    def __init__(self, slot: Slot):
+        self.slot = slot
+
+
+class Store:
+    """Current values of every slot: the session's parameter memory."""
+
+    def __init__(self, seed: int = 0):
+        self.values: dict[int, object] = {}
+        self.seed = seed
+        self.key = jax.random.PRNGKey(seed)
+
+    def next_key(self):
+        with jax.ensure_compile_time_eval():
+            self.key, k = jax.random.split(self.key)
+        return k
+
+    def get(self, slot: Slot):
+        return self.values.get(slot.id)
+
+    def init(self, slot: Slot, key=None, randomize: bool = False):
+        # Initial values never depend on traced inputs; keep them concrete even
+        # when a variable is first met inside a function JAX is compiling.
+        with jax.ensure_compile_time_eval():
+            v = slot.initial(key if key is not None else self.next_key(), randomize)
+        self.values[slot.id] = v
+        return v
+
+
+# ---------------------------------------------------------------- environments
+
+class Thunk:
+    """A lazily evaluated definition."""
+
+    def __init__(self, compute, name: str):
+        self.compute = compute
+        self.name = name
+        self.running = False
+
+
+class Env:
+    def __init__(self, vars: dict | None = None, parent: "Env | None" = None):
+        self.vars = dict(vars or {})
+        self.parent = parent
+
+    def child(self, vars: dict | None = None) -> "Env":
+        return Env(vars, self)
+
+    def has(self, name: str) -> bool:
+        e = self
+        while e is not None:
+            if name in e.vars:
+                return True
+            e = e.parent
+        return False
+
+
+# ---------------------------------------------------------------- functions
+
+class Fn:
+    """Anything that can be applied."""
+
+    name = "function"
+
+    def call(self, ev, args: tuple):
+        raise NotImplementedError
+
+    def slots(self, ev) -> list:
+        return []
+
+
+class Builtin(Fn):
+    def __init__(self, name: str, fn, raw: bool = False):
+        self.name, self.fn, self.raw = name, fn, raw
+
+    def call(self, ev, args):
+        if not self.raw:
+            args = tuple(ev.value(a) for a in args)
+            if any(a is UNKNOWN or isinstance(a, Uninit) for a in args):
+                return UNKNOWN
+        return self.fn(*args)
+
+    def __repr__(self) -> str:
+        return f"<builtin {self.name}>"
+
+
+class Closure(Fn):
+    def __init__(self, params: tuple, body, env: Env, name: str = "lambda", index=None):
+        self.params, self.body, self.env, self.name = params, body, env, name
+        self.index = index        # for f(x)[i] = ...: the index names
+        self._slots_busy = False
+
+    def call(self, ev, args):
+        if len(args) > len(self.params):
+            raise SelError(f"'{self.name}' takes {len(self.params)} argument(s), got {len(args)}")
+        bound = dict(zip(self.params, args))
+        if len(args) < len(self.params):
+            rest = self.params[len(args):]
+            return Closure(rest, self.body, self.env.child(bound), self.name, self.index)
+        env = self.env.child(bound)
+        if self.index is not None:
+            return ev.pointwise(self.index, self.body, env, self.name)
+        v = ev.eval(self.body, env)
+        return ev.label(v, self.name)
+
+    def slots(self, ev):
+        if self._slots_busy:
+            return []
+        self._slots_busy = True
+        try:
+            return ev.slots_in_env(self.body, self.env, exclude=set(self.params))
+        finally:
+            self._slots_busy = False
+
+    def __repr__(self) -> str:
+        return f"<function {self.name}({', '.join(self.params)})>"
+
+
+class Compose(Fn):
+    """f >> g >> h"""
+
+    def __init__(self, parts: list):
+        self.parts = parts
+        self.name = " >> ".join(getattr(p, "name", "?") for p in parts)
+
+    def call(self, ev, args):
+        x = args if len(args) != 1 else args[0]
+        for k, p in enumerate(self.parts):
+            x = ev.apply(p, x)
+        return x
+
+    def slots(self, ev):
+        out = []
+        for p in self.parts:
+            out += p.slots(ev) if isinstance(p, Fn) else []
+        return _unique(out)
+
+    def __repr__(self) -> str:
+        return f"<pipeline {self.name}>"
+
+
+class FanOut(Fn):
+    def __init__(self, f, g):
+        self.f, self.g = f, g
+        self.name = "fanout"
+
+    def call(self, ev, args):
+        x = args if len(args) != 1 else args[0]
+        return (ev.apply(self.f, x), ev.apply(self.g, x))
+
+    def slots(self, ev):
+        return _unique(self.f.slots(ev) + self.g.slots(ev))
+
+
+class ModuleCtor(Fn):
+    """lin(n, m) ? W[m, n], b[m] = \\x. W x + b"""
+
+    def __init__(self, stmt, env: Env):
+        self.stmt, self.env = stmt, env
+        self.name = stmt.name
+        self.count = itertools.count()
+
+    def call(self, ev, args):
+        return ev.instantiate(self, args)
+
+    def __repr__(self) -> str:
+        return f"<module constructor {self.name}>"
+
+
+class ModuleInstance(Fn):
+    def __init__(self, name: str, own: list, inner: Fn):
+        self.name, self.own, self.inner = name, own, inner
+
+    def call(self, ev, args):
+        return self.inner.call(ev, args)
+
+    def slots(self, ev):
+        return _unique(self.own + self.inner.slots(ev))
+
+    def __repr__(self) -> str:
+        shapes = ", ".join(f"{s.name}{list(s.shape)}" for s in self.own)
+        return f"<module {self.name}: {shapes}>"
+
+
+class ChebFn(Fn):
+    """A function variable u: R -> R discretised as a Chebyshev series on [a, b]."""
+
+    def __init__(self, name: str, slot: Slot, a: float, b: float):
+        self.name, self.slot, self.a, self.b = name, slot, float(a), float(b)
+
+    def call(self, ev, args):
+        (t,) = args
+        c = ev.read(self.slot)
+        if isinstance(c, Uninit):
+            return UNKNOWN
+        t = jnp.asarray(ev.value(t), dtype=jnp.float64)
+        x = (2.0 * t - self.a - self.b) / (self.b - self.a)
+        return clenshaw(c, x)
+
+    def slots(self, ev):
+        return [self.slot]
+
+    def __repr__(self) -> str:
+        return f"<function variable {self.name}: Chebyshev degree {self.slot.shape[0] - 1} on [{self.a:g}, {self.b:g}]>"
+
+
+def clenshaw(c, x):
+    """Sum of c[k] T_k(x) by Clenshaw's recurrence, as one scan (small graph, cheap derivatives)."""
+    if c.shape[0] == 1:
+        return c[0] * jnp.ones_like(x)
+
+    def step(carry, ck):
+        b1, b2 = carry
+        return (ck + 2.0 * x * b1 - b2, b1), None
+
+    zero = jnp.zeros_like(x)
+    (b1, b2), _ = jax.lax.scan(step, (zero, zero), c[:0:-1])
+    return c[0] + x * b1 - b2
+
+
+class ChebConst(Fn):
+    """A Chebyshev series with fixed (possibly traced) coefficients."""
+
+    def __init__(self, name, coef, a, b):
+        self.name, self.coef, self.a, self.b = name, coef, a, b
+
+    def call(self, ev, args):
+        (t,) = args
+        t = jnp.asarray(ev.value(t), dtype=jnp.float64)
+        return clenshaw(self.coef, (2.0 * t - self.a - self.b) / (self.b - self.a))
+
+
+class RecView:
+    """The value of s inside its own recurrence s[t] = f(s[t-1], ...): the last K values."""
+
+    def __init__(self, name: str, carry, K: int):
+        self.name, self.carry, self.K = name, carry, K
+
+
+class DerivFn(Fn):
+    def __init__(self, f: Fn):
+        self.f = f
+        self.name = getattr(f, "name", "f") + "'"
+
+    def call(self, ev, args):
+        (t,) = args
+        t = jnp.asarray(ev.value(t), dtype=jnp.float64)
+        scalar = lambda s: jnp.asarray(ev.value(self.f.call(ev, (s,))), dtype=jnp.float64)
+        if t.shape == ():
+            return jax.grad(scalar)(t)
+        return jax.vmap(jax.grad(scalar))(t)
+
+    def slots(self, ev):
+        return self.f.slots(ev)
+
+
+# ---------------------------------------------------------------- distributions
+
+class DataSet:
+    """A finite data set; drawing from it means averaging over its rows."""
+
+    def __init__(self, *arrays):
+        self.arrays = tuple(jnp.asarray(a) for a in arrays)
+        n = {a.shape[0] for a in self.arrays}
+        if len(n) != 1:
+            raise SelError(f"data columns have different lengths: {sorted(n)}")
+        self.n = n.pop()
+
+    def take(self, idx):
+        """The rows at idx, one array per column."""
+        return tuple(a[idx] for a in self.arrays)
+
+    def first(self):
+        return tuple(a[0] for a in self.arrays)
+
+    def __repr__(self) -> str:
+        cols = ", ".join(str(tuple(a.shape[1:])) for a in self.arrays)
+        return f"<data: {self.n} rows of {cols}>"
+
+
+class Distribution:
+    """Base class: something you can draw from (x ~ D) and evaluate densities of."""
+
+
+class Discrete(Distribution):
+    """A distribution over finitely many values (soft selection, integer uniform)."""
+
+    def __init__(self, probs, support=None):
+        self.probs = probs
+        self.support = support          # None means 0..n-1
+
+    def value_at(self, j):
+        return j if self.support is None else self.support[j]
+
+    def logpdf(self, k):
+        k = jnp.asarray(k)
+        if self.support is not None:
+            k = k - self.support[0]
+        return jnp.log(self.probs[k.astype(jnp.int32)])
+
+    def __repr__(self) -> str:
+        return f"<distribution over {jnp.shape(self.probs)[0]} outcomes>"
+
+
+class Normal(Distribution):
+    """N(mu, sigma), elementwise independent. Shape None means: infer it from use."""
+
+    def __init__(self, mu=0.0, sigma=1.0, shape=None):
+        self.mu, self.sigma = mu, sigma
+        self.shape = shape
+
+    def logpdf(self, x):
+        x, mu, s = jnp.asarray(x), jnp.asarray(self.mu), jnp.asarray(self.sigma)
+        z = (x - mu) / s
+        return jnp.sum(-0.5 * z * z - jnp.log(s) - 0.5 * jnp.log(2 * jnp.pi) * jnp.ones_like(z))
+
+    def __repr__(self) -> str:
+        return "<standard normal>" if self.shape is None else "<normal distribution>"
+
+
+class Uniform(Distribution):
+    """Continuous U(a, b), elementwise."""
+
+    def __init__(self, lo, hi):
+        self.lo, self.hi = lo, hi
+        self.shape = jnp.broadcast_shapes(jnp.shape(lo), jnp.shape(hi))
+
+    def logpdf(self, x):
+        x = jnp.asarray(x)
+        inside = (x >= self.lo) & (x <= self.hi)
+        return jnp.sum(jnp.where(inside, -jnp.log(jnp.asarray(self.hi) - self.lo), -jnp.inf))
+
+    def __repr__(self) -> str:
+        return "<uniform distribution>"
+
+
+class NormalFamily(Fn):
+    """`N` on its own is the standard normal; `N(mu, s)` builds one."""
+
+    name = "N"
+
+    def call(self, ev, args):
+        args = tuple(ev.value(a) for a in args)
+        if any(a is UNKNOWN or isinstance(a, Uninit) for a in args):
+            return UNKNOWN
+        mu = args[0] if args else 0.0
+        s = args[1] if len(args) > 1 else 1.0
+        return Normal(mu, s, jnp.broadcast_shapes(jnp.shape(mu), jnp.shape(s)))
+
+    def __repr__(self) -> str:
+        return "<standard normal N>"
+
+
+class UniformFamily(Fn):
+    """U(a, b): integers give a discrete uniform over a..b, otherwise continuous."""
+
+    name = "U"
+
+    def call(self, ev, args):
+        a, b = (ev.value(x) for x in args)
+        if isinstance(a, int) and isinstance(b, int):
+            n = b - a + 1
+            return Discrete(jnp.ones(n) / n, jnp.arange(a, b + 1))
+        return Uniform(a, b)
+
+
+class LogDensity(Fn):
+    """`log D` for a distribution D: applying it to x gives log p(x), computed stably."""
+
+    def __init__(self, dist: Distribution):
+        self.dist = dist
+        self.name = "log density"
+
+    def call(self, ev, args):
+        (x,) = args
+        x = ev.value(x)
+        if x is UNKNOWN or isinstance(x, Uninit):
+            return UNKNOWN
+        return self.dist.logpdf(x)
+
+
+@dataclass
+class Range:
+    lo: object
+    hi: object
+
+
+# ---------------------------------------------------------------- selections
+
+class Selection:
+    """A lazily solved selection: argmin / argmax / min / max over continuous variables."""
+
+    def __init__(self, node, env: Env, label: str | None = None):
+        self.node, self.env, self.label = node, env, label
+        self.witness = None
+
+    def __repr__(self) -> str:
+        return f"<selection {self.label or self.node.kind} (unsolved)>" if self.witness is None \
+            else f"<selection {self.label or self.node.kind}: solved>"
+
+
+@dataclass
+class Witness:
+    """The result of solving a selection, with the evidence for it."""
+
+    label: str
+    kind: str
+    values: dict
+    value: object
+    objective: float
+    violation: float
+    method: str
+    iterations: int
+    converged: bool
+    grad_norm: float | None = None
+    starts: list = field(default_factory=list)
+    note: str = ""
+
+    def __getitem__(self, name):
+        return self.values[name]
+
+    def __repr__(self) -> str:
+        lines = [f"{self.kind} {self.label}: objective {self.objective:.6g} via {self.method}"]
+        if self.converged is None:          # stochastic: a fixed budget, no convergence claim
+            detail = f"ran {self.iterations} steps"
+        else:
+            status = "converged" if self.converged else "NOT converged"
+            detail = f"{status} in {self.iterations} iterations"
+        if self.grad_norm is not None:
+            detail += f", gradient norm {self.grad_norm:.2e}"
+        if self.violation:
+            detail += f", constraint violation {self.violation:.2e}"
+        lines.append("  " + detail)
+        if len(self.starts) > 1:
+            lo, hi = min(self.starts), max(self.starts)
+            lines.append(f"  {len(self.starts)} starts: objectives {lo:.6g} .. {hi:.6g}"
+                         + (" (agree)" if abs(hi - lo) <= 1e-6 * (1 + abs(lo)) else " (DISAGREE)"))
+        for k, v in self.values.items():
+            lines.append(f"  {k} = {_short(v)}")
+        if self.note:
+            lines.append("  note: " + self.note)
+        return "\n".join(lines)
+
+
+def _short(v) -> str:
+    try:
+        a = jnp.asarray(v)
+    except TypeError:
+        return repr(v)
+    if a.size > 8:
+        return f"array{tuple(a.shape)}"
+    fmt = lambda x: f"{x:.6g}"
+    if a.ndim == 0:
+        return fmt(float(a))
+    rows = a.reshape(-1, a.shape[-1]) if a.ndim > 1 else a[None, :]
+    body = ["[" + ", ".join(fmt(float(x)) for x in r) + "]" for r in rows]
+    return body[0] if a.ndim == 1 else "[" + ", ".join(body) + "]"
+
+
+def _unique(slots: list) -> list:
+    seen, out = set(), []
+    for s in slots:
+        if s.id not in seen:
+            seen.add(s.id)
+            out.append(s)
+    return out
+
+
+class PathBuiltin(Fn):
+    """A loader whose first argument is a file path, resolved against the program's folder."""
+
+    def __init__(self, name: str, fn):
+        self.name, self.fn = name, fn
+        self.cache = {}
+
+    def call(self, ev, args):
+        from .data import resolve
+        args = tuple(ev.value(a) for a in args)
+        if not args or not isinstance(args[0], str):
+            raise SelError(f'{self.name}(path, ...) needs a path in quotes, e.g. {self.name}("file")')
+        path = resolve(ev, args[0])
+        key = (path,) + tuple(a if isinstance(a, (str, int, float)) else id(a) for a in args[1:])
+        if key not in self.cache:
+            try:
+                self.cache[key] = self.fn(path, *args[1:])
+            except FileNotFoundError:
+                raise SelError(f"{self.name}: no such file: {path}") from None
+        return self.cache[key]
+
+    def __repr__(self) -> str:
+        return f"<loader {self.name}>"
+
+
+class DrawFn(Fn):
+    """draw(P, G): G samples from a discrete distribution P (e.g. a policy).
+
+    The samples are fixed for a given context (data row, outer iteration),
+    so an inner solver sees the same group every step, as in PPO/GRPO.
+    """
+
+    name = "draw"
+
+    def call(self, ev, args):
+        P, G = (ev.value(a) for a in args)
+        if not isinstance(P, Discrete):
+            raise SelError("draw(P, G) samples from a discrete distribution, e.g. a soft selection %[a] ...")
+        idx = jax.random.categorical(ev.draw_key(), jnp.log(P.probs), shape=(int(G),))
+        return idx if P.support is None else P.support[idx]

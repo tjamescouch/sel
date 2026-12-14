@@ -1,0 +1,930 @@
+"""Evaluator: syntax tree -> runtime values.
+
+Three things make this more than a tree walk:
+
+* Shape discovery. A decision variable such as `?w` starts with no shape.
+  Before solving, the objective is evaluated in *discovery mode*: the first
+  operation that pairs the variable with a tensor fixes its shape (`X ?w`
+  gives w the shape of X's columns), the way lazily initialised layers work.
+  Anything that cannot be computed yet is the poison value UNKNOWN, and
+  evaluation is repeated until every variable has a shape.
+
+* Index binders. `+[i] f(i)` gets the range of i from how i is used: the body
+  is first evaluated with a Probe for i, which records the length of every
+  axis it indexes; then the body is vectorised over that range with jax.vmap.
+
+* Laziness. Selections are values that are solved only when something needs
+  their witness; global definitions are evaluated on first use.
+"""
+from __future__ import annotations
+
+import contextlib
+import zlib
+from dataclasses import dataclass, fields, is_dataclass
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+
+from . import nodes as N
+from .printer import to_ascii
+from .values import (UNKNOWN, Builtin, ChebFn, Closure, Compose, DataSet, DerivFn, Discrete,
+                     Distribution, Env, FanOut, Fn, LogDensity, ModuleCtor, ModuleInstance,
+                     Normal, NormalFamily, Probe, ProbeOffset, Range, RecView, SelError,
+                     Selection, Slot, SlotRef, Store, Thunk, Uniform, Uninit, _unique)
+
+
+@dataclass(frozen=True)
+class Let:
+    """Internal node: `body where defs`, scoped so defs can see lambda parameters."""
+    defs: tuple
+    body: object
+
+
+def src(node) -> str:
+    try:
+        return to_ascii(node)
+    except Exception:
+        return type(node).__name__
+
+
+def push_where(body, where):
+    """`(\\x. e) where d` means `\\x. (e where d)`: the defs may use x."""
+    if not where:
+        return body
+    if isinstance(body, N.Lambda):
+        return N.Lambda(body.params, push_where(body.body, where))
+    if isinstance(body, N.Binder) and body.kind in N.SELECTION_KINDS:
+        # the defs may mention the selection's variables, e.g. a trajectory x[t] driven by u
+        return N.Binder(body.kind, body.binds, push_where(body.body, where), body.temp,
+                        tuple(Let(tuple(where), c) for c in body.constraints), body.bare)
+    return Let(tuple(where), body)
+
+
+def poison(v) -> bool:
+    return v is UNKNOWN or isinstance(v, Uninit)
+
+
+def is_number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def walk(node):
+    """Yield every syntax node under `node` (including itself)."""
+    yield node
+    if is_dataclass(node):
+        for f in fields(node):
+            v = getattr(node, f.name)
+            items = v if isinstance(v, tuple) else (v,)
+            for x in items:
+                if is_dataclass(x):
+                    yield from walk(x)
+
+
+def grid_vmap(f, ranges: list):
+    """Evaluate f(i, j, ...) over the full index grid [lo, hi) x ... with nested vmaps."""
+    lo, hi = ranges[0]
+    if len(ranges) == 1:
+        return jax.vmap(f)(jnp.arange(lo, hi))
+    return jax.vmap(lambda i: grid_vmap(lambda *rest: f(i, *rest), ranges[1:]))(jnp.arange(lo, hi))
+
+
+def unprobe(v):
+    if isinstance(v, Probe):
+        return 0
+    if isinstance(v, ProbeOffset):
+        return v.k
+    return v
+
+
+def lag_of(arg, t: str):
+    """t - k -> k (for s[t-k] inside a recurrence), else None."""
+    if isinstance(arg, N.BinOp) and arg.op == "-" and arg.left == N.Name(t) \
+            and isinstance(arg.right, N.Num) and arg.right.text.isdigit():
+        return int(arg.right.text)
+    return None
+
+
+CHUNK_ROWS = 65536      # data sets larger than this are averaged in chunks
+CHUNK = 4096
+
+
+def group_defs(defs) -> dict:
+    """name -> one Def, or a tuple of Defs (a recurrence with base cases)."""
+    groups: dict = {}
+    for d in defs:
+        groups.setdefault(d.name, []).append(d)
+    return {k: (v[0] if len(v) == 1 else tuple(v)) for k, v in groups.items()}
+
+
+ELEMENTWISE = {"relu", "tanh", "exp", "log", "sqrt", "sigmoid", "softplus", "abs", "sin", "cos", "sign"}
+
+
+PY_OPS = {"+": lambda a, b: a + b, "-": lambda a, b: a - b, "*": lambda a, b: a * b,
+          "/": lambda a, b: a / b, "^": lambda a, b: a ** b, "**": lambda a, b: a ** b,
+          "=": lambda a, b: a == b, "!=": lambda a, b: a != b, "<": lambda a, b: a < b,
+          "<=": lambda a, b: a <= b, ">": lambda a, b: a > b, ">=": lambda a, b: a >= b}
+JNP_OPS = {"+": jnp.add, "-": jnp.subtract, "*": jnp.multiply, "/": jnp.divide,
+           "^": jnp.power, "**": jnp.power, "=": jnp.equal, "!=": jnp.not_equal,
+           "<": jnp.less, "<=": jnp.less_equal, ">": jnp.greater, ">=": jnp.greater_equal}
+REDUCE = {"sum": jnp.sum, "prod": jnp.prod, "min": jnp.min, "max": jnp.max,
+          "all": jnp.all, "any": jnp.any}
+
+
+def contract(a, b):
+    a, b = jnp.asarray(a), jnp.asarray(b)
+    if a.ndim == 0 or b.ndim == 0:
+        return a * b
+    if a.shape == b.shape:
+        return jnp.sum(a * b)
+    return jnp.tensordot(a, b, axes=1)
+
+
+def juxtapose(a, b):
+    if is_number(a) and is_number(b):
+        return a * b
+    a, b = jnp.asarray(a), jnp.asarray(b)
+    if a.ndim == 0 or b.ndim == 0:
+        return a * b
+    if a.shape[-1] != b.shape[0]:
+        raise SelError(f"cannot apply a tensor of shape {a.shape} to one of shape {b.shape}: "
+                       f"{a.shape[-1]} != {b.shape[0]}")
+    return jnp.tensordot(a, b, axes=1)
+
+
+def safe_norm(x):
+    s = jnp.sum(x * x)
+    return jnp.where(s > 0, jnp.sqrt(jnp.where(s > 0, s, 1.0)), 0.0)
+
+
+class Evaluator:
+    def __init__(self, program, seed: int = 0):
+        self.prog = program
+        self.store = Store(seed)
+        self.overrides: dict = {}
+        self.discovery = False      # evaluating only to learn shapes
+        self.tracing = False        # inside a function JAX is differentiating
+        self.touched = None         # dict of slots read during discovery
+        self.uninit = None          # dict of slots seen without a shape
+        self.inferred = False
+        self.nested_seen = False    # did the objective force an inner selection?
+        self.nested_constrained = False
+        self.slot_reads = 0
+        self.noise_ctx: tuple = ()  # indices of enclosing data rows, for per-row randomness
+        self.noise_slots: dict = {}
+        self.samples = 64           # Monte Carlo samples per expectation
+        self.step_key = None        # set by stochastic solvers: fresh noise and batches each step
+        self.batch = None           # minibatch size for data expectations (stochastic solvers only)
+        self.warm_start = None      # previous iterate, for a selection inside its own recurrence
+        self.warm_label = None
+
+    # ---------------------------------------------------------------- state helpers
+
+    @contextlib.contextmanager
+    def mode(self, **kw):
+        old = {k: getattr(self, k) for k in kw}
+        for k, v in kw.items():
+            setattr(self, k, v)
+        try:
+            yield
+        finally:
+            for k, v in old.items():
+                setattr(self, k, v)
+
+    @contextlib.contextmanager
+    def override(self, mapping: dict):
+        old = self.overrides
+        self.overrides = {**old, **{s.id: v for s, v in mapping.items()}}
+        try:
+            yield
+        finally:
+            self.overrides = old
+
+    def read(self, slot: Slot):
+        self.slot_reads += 1
+        if self.touched is not None:
+            self.touched[slot.id] = slot
+        if slot.id in self.overrides:
+            return self.overrides[slot.id]
+        v = self.store.get(slot)
+        if v is not None:
+            return v
+        if slot.shape is None:
+            if not self.discovery:
+                raise SelError(f"cannot infer the shape of '{slot.name}'; "
+                               f"give it a type, e.g. @[{slot.name}: [n]]")
+            self.uninit[slot.id] = slot
+            return Uninit(slot)
+        return self.store.init(slot)
+
+    def infer(self, u: Uninit, shape):
+        slot = u.slot
+        if slot.shape is None:
+            slot.shape = tuple(int(s) for s in shape)
+            self.inferred = True
+            self.uninit.pop(slot.id, None)
+            return self.store.init(slot)
+        return self.read(slot)
+
+    def discover(self, fn, max_passes: int = 8) -> dict:
+        """Evaluate fn in discovery mode until every decision variable has a shape."""
+        for _ in range(max_passes):
+            touched, uninit = {}, {}
+            with self.mode(discovery=True, touched=touched, uninit=uninit, inferred=False):
+                fn()
+                inferred = self.inferred
+            # an inner selection may have fixed a shape the outer pass saw as unknown
+            resolved = [k for k, s in uninit.items() if s.shape is not None]
+            for k in resolved:
+                del uninit[k]
+            inferred = inferred or bool(resolved)
+            if not uninit:
+                return touched
+            if not inferred:
+                # no new evidence: fall back to default shapes (a bounded scalar, @[l >= 0])
+                defaulted = [s for s in uninit.values() if s.fallback is not None]
+                if not defaulted:
+                    break
+                for s in defaulted:
+                    s.shape = tuple(s.fallback)
+                    self.store.init(s)
+        names = ", ".join(sorted({s.name for s in uninit.values()}))
+        first = next(iter(uninit.values())).name
+        raise SelError(f"cannot infer the shape of {names}; give it a type, e.g. @[{first}: [n]]")
+
+    # ---------------------------------------------------------------- names
+
+    def lookup(self, env: Env, name: str):
+        e = env
+        while e is not None:
+            if name in e.vars:
+                v = e.vars[name]
+                if isinstance(v, Thunk):
+                    v = self.force_thunk(e, name, v)
+                return v
+            e = e.parent
+        raise SelError(f"unknown name '{name}'")
+
+    def force_thunk(self, env: Env, name: str, t: Thunk):
+        if t.running:
+            raise SelError(f"'{name}' is defined in terms of itself")
+        t.running = True
+        reads = self.slot_reads
+        try:
+            v = t.compute()
+        finally:
+            t.running = False
+        structural = isinstance(v, (Fn, Selection, DataSet))
+        plain = (not self.discovery and self.slot_reads == reads
+                 and not isinstance(v, jax.core.Tracer) and not poison(v))
+        if structural or plain:
+            env.vars[name] = v
+        return v
+
+    def value(self, v, keep_probe: bool = False):
+        """Coerce to something usable as data: selections become their witness."""
+        if isinstance(v, Selection):
+            self.nested_seen = True
+            if v.node.constraints or any(isinstance(b, N.BindRel) for b in v.node.binds):
+                self.nested_constrained = True
+            if self.tracing:
+                from .solvers import solve_differentiable
+                return solve_differentiable(self, v)
+            if self.discovery:
+                try:
+                    return self.solve(v).value
+                except SelError:
+                    return UNKNOWN
+            return self.solve(v).value
+        if not keep_probe:
+            return unprobe(v)
+        return v
+
+    def noise_key(self, tag: str):
+        """A key for one source of randomness: fixed, unless a stochastic solver supplied a step key."""
+        key = self.step_key if self.step_key is not None else jax.random.PRNGKey(int(self.store.seed))
+        key = jax.random.fold_in(key, zlib.crc32(tag.encode()) % (2 ** 31))
+        for k in self.noise_ctx:
+            key = jax.random.fold_in(key, k)
+        return key
+
+    def solve(self, sel: Selection, via=None, fresh: bool = False):
+        from .solvers import solve
+        return solve(self, sel, via=via, fresh=fresh)
+
+    def scalar(self, v, label: str):
+        v = self.value(v)
+        if poison(v):
+            raise SelError(f"the objective of '{label}' could not be evaluated")
+        a = jnp.asarray(v, dtype=jnp.float64)
+        if a.shape != ():
+            raise SelError(f"the objective of '{label}' has shape {a.shape}; a selection needs a scalar")
+        return a
+
+    def label(self, v, name: str):
+        if isinstance(v, Selection) and v.label is None:
+            v.label = name
+        return v
+
+    # ---------------------------------------------------------------- definitions
+
+    def def_value(self, d, env: Env):
+        if isinstance(d, tuple):                      # several equations for one name
+            return self.recurrence(d, env)
+        body = push_where(d.body, d.where)
+        if d.index is not None:
+            if not all(isinstance(i, N.Name) for i in d.index):
+                raise SelError(f"'{d.name}': recurrences with base cases (s[0] = ...) are not supported yet")
+            names = tuple(i.id for i in d.index)
+            if d.params is not None:
+                return Closure(d.params, body, env, d.name, index=names)
+            return self.pointwise(names, body, env, d.name)
+        if d.params is not None:
+            return Closure(d.params, body, env, d.name)
+        return self.label(self.eval(body, env), d.name)
+
+    def pointwise(self, names: tuple, body, env: Env, name: str):
+        """y[i] = ... : build the tensor by evaluating the body for every i."""
+        body = self.einstein(body, set(names), env)
+        rep, ranges, vals = self.index_grid(names, body, env)
+        for (lo, _), n in zip(ranges, names):
+            if lo != 0:
+                raise SelError(f"'{name}[{n}]' refers below index 0 (e.g. {n}-1); "
+                               f"give a base case such as {name}[0] = ... to make it a recurrence")
+        if vals is None:
+            sizes = tuple(hi - lo for lo, hi in ranges)
+            return UNKNOWN if poison(rep) else jnp.broadcast_to(jnp.asarray(rep), sizes + jnp.shape(rep))
+        return vals
+
+    def recurrence(self, defs: tuple, env: Env):
+        """s[t] = f(s[t-1], ..., t) with base cases s[0] = ..., run as a scan."""
+        general = [d for d in defs if d.index and all(isinstance(i, N.Name) for i in d.index)]
+        bases = [d for d in defs if d not in general]
+        name = defs[0].name
+        if len(general) != 1 or len(general[0].index) != 1 or any(d.params is not None for d in defs):
+            raise SelError(f"'{name}': a recurrence is one equation {name}[t] = ... plus base cases {name}[0] = ...")
+        g = general[0]
+        t = g.index[0].id
+        body = push_where(g.body, g.where)
+        lags = [lag_of(n.args[0], t) for n in walk(body)
+                if isinstance(n, N.Index) and n.base == N.Name(name) and len(n.args) == 1]
+        if not lags or any(k is None or k < 1 for k in lags):
+            raise SelError(f"'{name}': inside its own equation, {name} may only appear as {name}[{t}-k] with k >= 1")
+        K = max(lags)
+        base_vals = {}
+        for d in bases:
+            if len(d.index) != 1 or not isinstance(d.index[0], N.Num) or not d.index[0].text.isdigit():
+                raise SelError(f"'{name}': base cases look like {name}[0] = ...")
+            base_vals[int(d.index[0].text)] = self.value(self.eval(push_where(d.body, d.where), env))
+        missing = [k for k in range(K) if k not in base_vals]
+        if missing:
+            raise SelError(f"'{name}' looks back {K} step(s), so it needs base cases for "
+                           + ", ".join(f"{name}[{k}]" for k in range(K)))
+        if any(poison(base_vals[k]) for k in range(K)):
+            return UNKNOWN
+        carry0 = jnp.stack([jnp.asarray(base_vals[k], dtype=jnp.float64) for k in range(K)])
+
+        if any(isinstance(n, N.Binder) and n.kind in N.SELECTION_KINDS for n in walk(body)):
+            return self.selection_recurrence(name, t, body, env, carry0, K)
+
+        probe = Probe(t)
+        rep = self.value(self.eval(body, env.child({t: probe, name: RecView(name, carry0, K)})))
+        if probe.hi is None:
+            raise SelError(f"cannot tell how long '{name}' is: index something with {t} in its equation")
+        T = probe.hi
+        if self.discovery or poison(rep):
+            return UNKNOWN if poison(rep) else jnp.broadcast_to(jnp.asarray(rep), (T,) + jnp.shape(rep))
+
+        def step(carry, ti):
+            v = jnp.asarray(self.value(self.eval(body, env.child({t: ti, name: RecView(name, carry, K)}))),
+                            dtype=jnp.float64)
+            return jnp.concatenate([carry[1:], v[None]]), v
+
+        _, rest = jax.lax.scan(step, carry0, jnp.arange(K, T))
+        return jnp.concatenate([carry0, rest])
+
+    def selection_recurrence(self, name, t, body, env, carry0, K):
+        """th[k] = @ J(?W, th[k-1]): an iterated selection, e.g. a policy-improvement loop.
+
+        Each step's selection is solved by its strategy (a fixed number of Adam
+        or SGD steps, or Newton) warm-started from the previous iterate, and
+        the whole loop compiles to one lax.scan. Randomness drawn with draw(...)
+        is fixed within a step and fresh across steps.
+        """
+        from .solvers import strategy_plan
+        plan = strategy_plan(self, name, None)
+        if not plan.iterations:
+            raise SelError(f"'{name}' is a recurrence of selections; say how many steps with a "
+                           f"strategy line such as:  {name} via adam(0.1, 20) iterations 30")
+        T = K + int(plan.iterations)
+        if self.discovery:
+            return jnp.broadcast_to(carry0[-1], (T,) + carry0.shape[1:])
+
+        def step(carry, ti):
+            with self.mode(tracing=True, warm_start=carry[-1], warm_label=name,
+                           noise_ctx=self.noise_ctx + (ti,)):
+                v = self.eval(body, env.child({t: ti, name: RecView(name, carry, K)}))
+                if isinstance(v, Selection) and v.label is None:
+                    v.label = name
+                v = jnp.asarray(self.value(v), dtype=jnp.float64)
+            return jnp.concatenate([carry[1:], v[None]]), v
+
+        _, rest = jax.lax.scan(step, carry0, jnp.arange(K, T))
+        return jnp.concatenate([carry0, rest])
+
+    def draw_key(self):
+        """Randomness for draw(...): fixed within a solver run, varying by context (prompt, iteration)."""
+        key = jax.random.fold_in(jax.random.PRNGKey(int(self.store.seed)), 7919)
+        for k in self.noise_ctx:
+            key = jax.random.fold_in(key, k)
+        return key
+
+    def einstein(self, body, bound: set, env: Env):
+        """Sum each additive term over its free indices (Einstein convention)."""
+        terms = []
+
+        def split(e, sign):
+            if isinstance(e, N.BinOp) and e.op in ("+", "-"):
+                split(e.left, sign)
+                split(e.right, sign if e.op == "+" else -sign)
+            else:
+                terms.append((sign, e))
+
+        split(body, 1)
+        changed, out = False, None
+        for sign, t in terms:
+            free = sorted({n for n in self.index_names(t) if n not in bound and not env.has(n)})
+            if free:
+                changed = True
+                t = N.Binder("sum", tuple(N.BindVar(n) for n in free), t)
+            if out is None:
+                out = t if sign > 0 else N.Neg(t)
+            else:
+                out = N.BinOp("+" if sign > 0 else "-", out, t)
+        return out if changed else body
+
+    @staticmethod
+    def index_names(expr) -> set:
+        names, bound = set(), set()
+        for node in walk(expr):
+            if isinstance(node, N.Index):
+                names |= {a.id for a in node.args if isinstance(a, N.Name)}
+            elif isinstance(node, N.Binder):
+                bound |= {getattr(b, "name", None) for b in node.binds}
+        return names - bound
+
+    def instantiate(self, ctor: ModuleCtor, args: tuple):
+        s = ctor.stmt
+        if len(args) != len(s.params):
+            raise SelError(f"module '{s.name}' takes {len(s.params)} argument(s), got {len(args)}")
+        env_c = ctor.env.child(dict(zip(s.params, (self.value(a) for a in args))))
+        k = next(ctor.count)
+        own, refs = [], {}
+        for d in s.decls:
+            shape = tuple(int(np.asarray(self.value(self.eval(e, env_c)))) for e in d.shape)
+            slot = Slot(f"{s.name}{k}.{d.name}", shape, init="glorot", owner=f"{s.name}{k}")
+            own.append(slot)
+            refs[d.name] = SlotRef(slot)
+        inner = self.eval(push_where(s.body, s.where), env_c.child(refs))
+        if not isinstance(inner, Fn):
+            raise SelError(f"module '{s.name}' must evaluate to a function, e.g. \\x. W x + b")
+        return ModuleInstance(f"{s.name}{k}", own, inner)
+
+    def slots_in_env(self, body, env: Env, exclude: set) -> list:
+        out = []
+        for name in sorted({n.id for n in walk(body) if isinstance(n, N.Name)} - exclude):
+            if not env.has(name):
+                continue
+            try:
+                v = self.lookup(env, name)
+            except SelError:
+                continue
+            if isinstance(v, SlotRef):
+                out.append(v.slot)
+            elif isinstance(v, Fn):
+                out += v.slots(self)
+        return _unique(out)
+
+    # ---------------------------------------------------------------- application
+
+    def apply(self, f, x):
+        if isinstance(f, Selection):
+            f = self.value(f)
+        x = self.value(x)
+        if isinstance(f, Builtin) and f.name == "log" and isinstance(x, Distribution):
+            return LogDensity(x)                       # log D x = log-density of D at x
+        if isinstance(f, Fn):
+            if isinstance(x, Fn) and not isinstance(x, NormalFamily):
+                return Compose([x, f])                 # f g = f after g
+            if isinstance(x, Uninit) and isinstance(f, Builtin) and f.name in ELEMENTWISE:
+                return x                               # shape-preserving: keep inferring
+            if poison(x) and isinstance(f, Builtin):
+                return UNKNOWN
+            return f.call(self, x if isinstance(x, tuple) else (x,))
+        if isinstance(f, Distribution):
+            return jnp.exp(f.logpdf(x)) if not poison(x) else UNKNOWN
+        if poison(f) or x is UNKNOWN:
+            return UNKNOWN
+        if isinstance(x, Uninit):
+            fa = jnp.asarray(f)
+            if fa.ndim == 0:
+                return x                               # scaling keeps the shape
+            x = self.infer(x, (fa.shape[-1],))
+        if isinstance(f, tuple) or isinstance(x, tuple):
+            raise SelError("cannot juxtapose a tuple with a tensor")
+        return juxtapose(f, x)
+
+    def arith(self, op: str, a, b):
+        pa, pb = isinstance(a, (Probe, ProbeOffset)), isinstance(b, (Probe, ProbeOffset))
+        if pa or pb:
+            if op in ("+", "-") and pa and isinstance(b, int):
+                base, k = (a, 0) if isinstance(a, Probe) else (a.probe, a.k)
+                return ProbeOffset(base, k + b if op == "+" else k - b)
+            if op == "+" and pb and isinstance(a, int):
+                base, k = (b, 0) if isinstance(b, Probe) else (b.probe, b.k)
+                return ProbeOffset(base, k + a)
+            a, b = unprobe(a), unprobe(b)
+        if a is UNKNOWN or b is UNKNOWN:
+            return UNKNOWN
+        if op in ("*", "/") and isinstance(a, Uninit) and jnp.ndim(b) == 0 and not isinstance(b, Uninit):
+            return a                                   # scaling keeps the shape
+        if op == "*" and isinstance(b, Uninit) and jnp.ndim(a) == 0 and not isinstance(a, Uninit):
+            return b
+        ua, ub = isinstance(a, Uninit), isinstance(b, Uninit)
+        if ua and ub:
+            return UNKNOWN
+        if ua:
+            a = self.infer(a, jnp.shape(b))
+        if ub:
+            b = self.infer(b, jnp.shape(a))
+        if isinstance(a, (Fn, tuple)) or isinstance(b, (Fn, tuple)):
+            raise SelError(f"'{op}' needs tensors on both sides")
+        if op == ".":
+            return contract(a, b)
+        if is_number(a) and is_number(b):
+            return PY_OPS[op](a, b)
+        return JNP_OPS[op](a, b)
+
+    # ---------------------------------------------------------------- expressions
+
+    def eval(self, node, env: Env):
+        method = getattr(self, "eval_" + type(node).__name__, None)
+        if method is None:
+            raise SelError(f"cannot evaluate {src(node)}")
+        return method(node, env)
+
+    def eval_Name(self, node, env):
+        v = self.lookup(env, node.id)
+        return self.read(v.slot) if isinstance(v, SlotRef) else v
+
+    def eval_Param(self, node, env):
+        if not env.has(node.name):
+            raise SelError(f"?{node.name} is a decision variable, so it must appear inside a selection (@ ...)")
+        return self.eval_Name(N.Name(node.name), env)
+
+    def eval_Num(self, node, env):
+        t = node.text
+        return int(t) if t.isdigit() else float(t)
+
+    def eval_Str(self, node, env):
+        return node.value
+
+    def eval_Tup(self, node, env):
+        return tuple(self.eval(x, env) for x in node.items)
+
+    def eval_Norm(self, node, env):
+        x = self.value(self.eval(node.expr, env))
+        if poison(x):
+            return UNKNOWN
+        x = jnp.asarray(x)
+        if node.sub is None:
+            return safe_norm(x)
+        p = float(node.sub)
+        if p == 1:
+            return jnp.sum(jnp.abs(x))
+        return jnp.sum(jnp.abs(x) ** p) ** (1.0 / p)
+
+    def eval_BinOp(self, node, env):
+        op = node.op
+        if op == "^" and isinstance(node.left, N.Norm) and node.left.sub is None \
+                and node.right == N.Num("2"):
+            x = self.value(self.eval(node.left.expr, env))      # ||x||^2: no square root
+            return UNKNOWN if poison(x) else jnp.sum(jnp.asarray(x) ** 2)
+        if op == ">>":
+            a, b = self.eval(node.left, env), self.eval(node.right, env)
+            if not (isinstance(a, Fn) and isinstance(b, Fn)):
+                raise SelError(f"'>>' composes functions: {src(node)}")
+            parts = (a.parts if isinstance(a, Compose) else [a]) + (b.parts if isinstance(b, Compose) else [b])
+            return Compose(parts)
+        if op == "&":
+            return FanOut(self.eval(node.left, env), self.eval(node.right, env))
+        if op == "..":
+            return Range(self.value(self.eval(node.left, env)), self.value(self.eval(node.right, env)))
+        if op in ("and", "or"):
+            a, b = self.value(self.eval(node.left, env)), self.value(self.eval(node.right, env))
+            if poison(a) or poison(b):
+                return UNKNOWN
+            return (jnp.logical_and if op == "and" else jnp.logical_or)(a, b)
+        left = self.eval(node.left, env)
+        if op in ("**", "^") and isinstance(left, Fn):
+            n = int(np.asarray(self.value(self.eval(node.right, env))))
+            if op == "**":                      # n fresh copies: re-evaluate the constructor call
+                parts = [left] + [self.eval(node.left, env) for _ in range(n - 1)]
+            else:                               # the same function n times (tied)
+                parts = [left] * n
+            return Compose(parts)
+        keep = op in ("+", "-")
+        a = self.value(left, keep_probe=keep)
+        b = self.value(self.eval(node.right, env), keep_probe=keep)
+        return self.arith(op, a, b)
+
+    def eval_Neg(self, node, env):
+        v = self.value(self.eval(node.expr, env))
+        if isinstance(v, Uninit):
+            return v
+        return UNKNOWN if poison(v) else -v if is_number(v) else jnp.negative(v)
+
+    def eval_Not(self, node, env):
+        v = self.value(self.eval(node.expr, env))
+        return UNKNOWN if poison(v) else jnp.logical_not(v)
+
+    def eval_App(self, node, env):
+        return self.apply(self.eval(node.fn, env), self.eval(node.arg, env))
+
+    def eval_Call(self, node, env):
+        f = self.eval(node.fn, env)
+        if isinstance(f, Selection):
+            f = self.value(f)
+        args = tuple(self.eval(a, env) for a in node.args)
+        if isinstance(f, Builtin) and f.name == "log" and len(args) == 1 \
+                and isinstance(self.value(args[0]), Distribution):
+            return LogDensity(self.value(args[0]))
+        if isinstance(f, Distribution) and len(args) == 1:
+            return self.apply(f, args[0])
+        if not isinstance(f, Fn):
+            raise SelError(f"{src(node.fn)} is not a function")
+        return f.call(self, args)
+
+    def eval_Index(self, node, env):
+        raw = self.eval(node.base, env)
+        if isinstance(raw, RecView):
+            t = next((n.left.id for n in node.args if isinstance(n, N.BinOp)
+                      and isinstance(n.left, N.Name)), None)
+            k = lag_of(node.args[0], t) if len(node.args) == 1 and t else None
+            if k is None or k > raw.K:
+                raise SelError(f"inside its own equation, '{raw.name}' may only be read as {raw.name}[t-k]")
+            off = self.eval(node.args[0], env)          # registers t >= k on a probe
+            if isinstance(off, ProbeOffset):
+                off.probe.lo = max(off.probe.lo, -off.k)
+            return raw.carry[raw.K - k]
+        b = self.value(raw)
+        idx = [self.eval(a, env) for a in node.args]
+        if poison(b):
+            return UNKNOWN
+        if isinstance(b, (Fn, tuple)):
+            raise SelError(f"{src(node.base)} cannot be indexed")
+        b = jnp.asarray(b)
+        if len(idx) > b.ndim:
+            raise SelError(f"{src(node)}: {len(idx)} indices for a tensor of shape {b.shape}")
+        out = []
+        for k, v in enumerate(idx):
+            if isinstance(v, (Probe, ProbeOffset)):
+                probe, off = (v, 0) if isinstance(v, Probe) else (v.probe, v.k)
+                probe.record(b.shape[k], off)
+                out.append(0)
+                continue
+            v = self.value(v)
+            if poison(v):
+                return UNKNOWN
+            if isinstance(v, Range):                 # A[0..3]: rows 0 to 3 inclusive
+                out.append(slice(int(np.asarray(v.lo)), int(np.asarray(v.hi)) + 1))
+                continue
+            out.append(v if is_number(v) else jnp.asarray(v).astype(jnp.int32))
+        return b[tuple(out)]
+
+    def eval_Deriv(self, node, env):
+        f = self.eval(node.expr, env)
+        if not isinstance(f, Fn):
+            raise SelError(f"' takes the derivative of a function; for a gradient write '[x] f: {src(node)}")
+        return DerivFn(f)
+
+    def eval_Lambda(self, node, env):
+        return Closure(node.params, node.body, env)
+
+    def eval_Let(self, node, env):
+        env2 = env.child()
+        for name, group in group_defs(node.defs).items():
+            env2.vars[name] = Thunk(lambda g=group: self.def_value(g, env2), name)
+        return self.eval(node.body, env2)
+
+    # ---------------------------------------------------------------- binders
+
+    def eval_Binder(self, node, env):
+        k = node.kind
+        if k in ("argmin", "argmax"):
+            return Selection(node, env)
+        if k in ("min", "max") and self.is_continuous(node, env):
+            return Selection(node, env)
+        if k == "soft":
+            return self.soft(node, env)
+        if k in REDUCE:
+            return self.reduce(node, env)
+        if k == "E":
+            return self.expect(node.binds, node.body, env)
+        if k == "int":
+            return self.integrate(node, env)
+        if k == "grad":
+            return self.gradient(node, env)
+        raise SelError(f"unsupported binder {k}")
+
+    def is_continuous(self, node, env) -> bool:
+        for b in node.binds:
+            if isinstance(b, (N.BindType, N.BindRel)):
+                return True
+            if isinstance(b, N.BindVar) and env.has(b.name):
+                v = self.lookup(env, b.name)
+                if isinstance(v, Fn) and v.slots(self):
+                    return True
+        return False
+
+    def index_vars(self, node) -> tuple:
+        names = []
+        for b in node.binds:
+            if not isinstance(b, N.BindVar):
+                raise SelError(f"{src(node)}: '{src(b)}' -- index binders take plain names whose "
+                               "range comes from what they index")
+            names.append(b.name)
+        return tuple(names)
+
+    def index_grid(self, names: tuple, body, env: Env):
+        """(value at a representative index, [(lo, hi)] per index, full grid or None in discovery)."""
+        probes = {n: Probe(n) for n in names}
+        rep = self.value(self.eval(body, env.child(probes)))
+        if self.discovery and poison(rep) and any(p.hi is None for p in probes.values()):
+            return rep, None, None              # e.g. indexing a variable whose shape is not known yet
+        for p in probes.values():
+            p.check(src(body))
+            if p.hi is None:
+                raise SelError(f"cannot tell the range of index '{p.name}' in {src(body)}: "
+                               "use it to index a tensor")
+            if p.hi <= p.lo:
+                raise SelError(f"index '{p.name}' has an empty range in {src(body)}")
+        sizes = [(probes[n].lo, probes[n].hi) for n in names]
+        if self.discovery or poison(rep):
+            return rep, sizes, None
+
+        def f(*idx):
+            v = self.value(self.eval(body, env.child(dict(zip(names, idx)))))
+            if isinstance(v, (Fn, tuple)) or poison(v):
+                raise SelError(f"{src(body)} must be a tensor for every index")
+            return jnp.asarray(v)
+
+        return rep, sizes, grid_vmap(f, sizes)
+
+    def free_indices(self, expr, env: Env) -> tuple:
+        """Names used only as indices and bound nowhere: the 'for all' indices of a constraint."""
+        return tuple(sorted(n for n in self.index_names(expr) if not env.has(n)))
+
+    def reduce(self, node, env):
+        names = self.index_vars(node)
+        rep, sizes, vals = self.index_grid(names, node.body, env)
+        if vals is None:
+            return rep
+        return REDUCE[node.kind](vals, axis=tuple(range(len(names))))
+
+    def soft(self, node, env):
+        names = self.index_vars(node)
+        if len(names) != 1:
+            raise SelError(f"soft selection over one index at a time: {src(node)}")
+        temp = 1.0 if node.temp is None else self.value(self.eval(node.temp, env))
+        rep, sizes, vals = self.index_grid(names, node.body, env)
+        if vals is None:
+            n = sizes[0][1] - sizes[0][0]
+            return Discrete(jnp.ones(n) / n)
+        if vals.ndim != 1:
+            raise SelError(f"soft selection needs a scalar score for each outcome: {src(node)}")
+        lo, hi = sizes[0]
+        return Discrete(jax.nn.softmax(-vals / temp), jnp.arange(lo, hi) if lo else None)
+
+    def expect(self, binds: tuple, body, env: Env):
+        if not binds:
+            return self.value(self.eval(body, env))
+        b, rest = binds[0], binds[1:]
+        if not isinstance(b, N.BindDraw):
+            raise SelError(f"E[...] takes draws such as x ~ D, not '{src(b)}'")
+        dist = self.value(self.eval(b.dist, env))
+        if isinstance(dist, NormalFamily):
+            dist = Normal(0.0, 1.0, None)              # bare N: standard normal, shape from use
+        if poison(dist):
+            return UNKNOWN
+
+        def inner(bound: dict):
+            return self.expect(rest, body, env.child(bound))
+
+        def one(value):
+            if b.tupled:
+                if not isinstance(value, tuple) or len(value) != len(b.names):
+                    raise SelError(f"pattern ({', '.join(b.names)}) does not match what is drawn")
+                return dict(zip(b.names, value))
+            return {b.names[0]: value}
+
+        if isinstance(dist, DataSet):
+            def bind_row(rows):
+                if b.tupled:
+                    if len(b.names) != len(rows):
+                        raise SelError(f"pattern ({', '.join(b.names)}) does not match "
+                                       f"{len(rows)} data column(s)")
+                    return dict(zip(b.names, rows))
+                return {b.names[0]: rows[0] if len(rows) == 1 else tuple(rows)}
+
+            if self.discovery:
+                return inner(bind_row(dist.first()))
+
+            def per_row(k, *rows):
+                with self.mode(noise_ctx=self.noise_ctx + (k,)):
+                    return jnp.asarray(self.value(inner(bind_row(rows))))
+
+            if self.step_key is not None and self.batch and self.batch < dist.n:
+                # stochastic solvers: a fresh minibatch each step
+                idx = jax.random.randint(self.noise_key(f"batch|{src(body)}"), (int(self.batch),), 0, dist.n)
+            else:
+                idx = jnp.arange(dist.n)
+                if dist.n > CHUNK_ROWS:      # bound memory: chunks, recomputed in the backward pass
+                    return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: per_row(k, *dist.take(k))), idx,
+                                                batch_size=CHUNK), axis=0)
+            return jnp.mean(jax.vmap(per_row)(idx, *dist.take(idx)), axis=0)
+
+        if isinstance(dist, Discrete):
+            n = jnp.shape(dist.probs)[0]
+            if self.discovery:
+                return inner(one(dist.value_at(0)))
+            vals = jax.vmap(lambda j: jnp.asarray(self.value(inner(one(dist.value_at(j))))))(jnp.arange(n))
+            return jnp.tensordot(dist.probs, vals, axes=(0, 0))
+
+        if isinstance(dist, (Normal, Uniform)):
+            if b.tupled:
+                raise SelError("draw a continuous variable into a single name")
+            shape = dist.shape
+            if shape is None:                           # bare N: learn the shape from use
+                key = (src(body), b.names[0], src(b.dist))
+                slot = self.noise_slots.setdefault(key, Slot(b.names[0]))
+                if slot.shape is None and not self.discovery:
+                    # evaluated outside any selection: learn the shape now
+                    self.discover(lambda: self.expect(binds, body, env))
+                if slot.shape is None:
+                    self.uninit[slot.id] = slot
+                    return inner({b.names[0]: Uninit(slot)})
+                shape = slot.shape
+            if self.discovery:
+                centre = dist.mu if isinstance(dist, Normal) else 0.5 * (jnp.asarray(dist.lo) + dist.hi)
+                return inner({b.names[0]: jnp.broadcast_to(jnp.asarray(centre, dtype=jnp.float64), shape)})
+            key = self.noise_key(f"{b.names[0]}|{src(body)}")
+            S = int(self.samples)
+            if isinstance(dist, Normal):
+                eps = jax.random.normal(key, (S,) + tuple(shape))
+                draws = jnp.asarray(dist.mu) + jnp.asarray(dist.sigma) * eps     # reparameterised
+            else:
+                u = jax.random.uniform(key, (S,) + tuple(shape))
+                draws = jnp.asarray(dist.lo) + (jnp.asarray(dist.hi) - dist.lo) * u
+
+            def per_draw(k, z):
+                with self.mode(noise_ctx=self.noise_ctx + (k,)):
+                    return jnp.asarray(self.value(inner({b.names[0]: z})))
+
+            return jnp.mean(jax.vmap(per_draw)(jnp.arange(S), draws), axis=0)
+
+        raise SelError(f"cannot draw from {dist!r}")
+
+    def integrate(self, node, env):
+        if len(node.binds) != 1 or not isinstance(node.binds[0], N.BindIn):
+            raise SelError(f"write integrals as int[t: a..b] f: {src(node)}")
+        b = node.binds[0]
+        dom = self.eval(b.domain, env)
+        if not isinstance(dom, Range):
+            raise SelError(f"the domain of '{b.name}' must be a range a..b")
+        lo, hi = float(np.asarray(dom.lo)), float(np.asarray(dom.hi))
+        if self.discovery:
+            return self.value(self.eval(node.body, env.child({b.name: 0.5 * (lo + hi)})))
+        x, w = np.polynomial.legendre.leggauss(64)
+        t = 0.5 * (hi - lo) * x + 0.5 * (hi + lo)
+        w = 0.5 * (hi - lo) * w
+        vals = jax.vmap(lambda ti: jnp.asarray(self.value(self.eval(node.body, env.child({b.name: ti})))))(
+            jnp.asarray(t))
+        return jnp.tensordot(jnp.asarray(w), vals, axes=(0, 0))
+
+    def gradient(self, node, env):
+        names = self.index_vars(node)
+        if len(names) != 1:
+            raise SelError(f"take gradients with respect to one variable at a time: {src(node)}")
+        name = names[0]
+        x0 = self.value(self.eval(N.Name(name), env))
+        if poison(x0):
+            return UNKNOWN
+        if self.discovery:
+            return jnp.zeros_like(jnp.asarray(x0, dtype=jnp.float64))
+
+        def f(v):
+            out = self.value(self.eval(node.body, env.child({name: v})))
+            return jnp.asarray(out, dtype=jnp.float64)
+
+        return jax.grad(f)(jnp.asarray(x0, dtype=jnp.float64))

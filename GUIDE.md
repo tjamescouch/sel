@@ -1,0 +1,572 @@
+# SEL language guide
+
+SEL (Selection Calculus) is a small language for writing optimization and
+machine-learning programs the way they are written on paper. Tensors are
+values, functions read like math, and `argmin` is one keystroke. A program
+states **what** is chosen and what it should minimise; a separate `via` line
+states **how** to solve it. It runs on JAX and compiles to standalone JAX.
+
+```sel
+fit = @ ||y - X ?w||^2            -- least squares: choose w to minimise the residual
+fit via lbfgs                     -- optional: how to solve it
+```
+
+---
+
+## 1. Install and run
+
+```
+pip install -e ".[test]"          # jax, numpy, scipy (+ pytest, pandas, pillow)
+pytest -m "not network"           # offline test suite
+python examples/hello/run.py      # hello world: Tiny Shakespeare
+```
+
+| Command | Does |
+| --- | --- |
+| `python -m sel` | REPL (`:tree`, `:ascii` toggle the display) |
+| `python -m sel FILE` | check a file, print it in canonical ASCII (`--unicode`, `--tree`) |
+| `sel run FILE [NAME] [--data D.npz] [--via "adam(0.01, 500)"]` | solve one selection, or all of them |
+| `sel compile FILE -o OUT.py [--data D.npz] [--strict]` | compile to standalone JAX |
+
+From Python:
+
+```python
+import sel
+p = sel.load("model.sel", data={"X": X, "y": y})   # or sel.Program(source, data=...)
+w = p.run("fit")                  # solve; returns a Witness
+w["w"], w.objective               # solution values, objective
+p.eval("X w")                     # evaluate any expression in the program
+p["C"]                            # any definition's value
+model = p.fn("model")             # a trained SEL function as a Python callable
+p.run("fit", via="adam(0.01, 500) batch 64")   # try another solver without editing the file
+```
+
+`Program(source, data=None, seed=0, samples=64, base_dir=None)`; `load` sets
+`base_dir` to the file's folder so relative paths in `text("...")` work.
+
+---
+
+## 2. Programs
+
+A program is a list of statements, one per line.
+
+```sel
+-- a comment runs to the end of the line
+f(x)    = x^2 + 1                 -- a function
+g       = \x. x^2 + 1             -- the same, as a lambda
+y[i]    = W[i, j] x[j] + b[i]     -- a pointwise definition (Einstein sum over j)
+fit     = @ ||y - X ?w||^2        -- a selection
+fit via lbfgs                     -- a strategy for it
+x : R[n]                          -- a type declaration (optional, documentation)
+```
+
+* **Definitions** are `name = expr`, `name(args) = expr` or `name[indices] = expr`.
+* **Line continuation**: an indented line continues the statement above.
+* **Order does not matter**: definitions are lazy and can refer to later ones.
+* **Data** passed from Python (`data={"X": X}`) is just a name in scope.
+
+### `where` blocks
+
+Local definitions, after the expression. Separate them with commas or put one
+per line.
+
+```sel
+ppo = @+ E[(s, a, A) ~ buf] min(r A, clip(r, 1 - e, 1 + e) A)
+        where r = pi(s)[a] / pold(s)[a]
+
+surrogate(W, Wo, c) = +[g] min(rho[g] A[g], clip(rho[g], 1 - e, 1 + e) A[g]) / G
+  where s      = draw(pi(Wo, c), G)
+        R[g]   = r[c, s[g]]
+        A[g]   = (R[g] - mean(R)) / (std(R) + 1e-6)
+        rho[g] = exp(logp(W, c, s[g]) - logp(Wo, c, s[g]))
+```
+
+---
+
+## 3. Expressions
+
+| Form | Meaning |
+| --- | --- |
+| `f x`, `f(x)`, `f(x, y)` | application; juxtaposition is application |
+| `W x` | matrix × vector (a tensor applied to a tensor) |
+| `f g` | composition, when both are functions |
+| `a . b` | contraction (dot product / tensor contraction) |
+| `+ - * / ^` | arithmetic, elementwise; `^` is power |
+| `-x` | negation |
+| `T[i]`, `T[i, j]`, `T[0..9]` | indexing; slices are **inclusive** |
+| `\|\|x\|\|`, `\|\|x\|\|_1` | norm (2-norm by default), subscripted norm |
+| `\x. body`, `\x y. body` | lambda |
+| `(a, b)` | tuple |
+| `= != < <= > >=` | comparisons; in an expression `=` is equality |
+| `and or not` | logic |
+| `f >> g` | pipeline: `g` after `f` |
+| `f & g` | fan-out: `x -> (f x, g x)` |
+| `f ** n` | n fresh copies of `f` (own parameters each), composed |
+| `"text"` | a string (file names) |
+| `a..b` | an inclusive integer range |
+
+### Index notation
+
+Indices that appear on the right but not the left are summed (Einstein
+convention). Index ranges are inferred from the axes they index.
+
+```sel
+C[i, k] = A[i, j] B[j, k]         -- matrix product
+y[i]    = W[i, j] x[j] + b[i]     -- affine map
+```
+
+### Recurrences
+
+A definition indexed by itself is a recurrence; base cases are separate
+statements (or comma-separated inside `where`). It runs as `lax.scan`. A lag
+of `k` needs `k` base cases.
+
+```sel
+s[t] = s[t-1] + y[t]
+s[0] = 0
+
+rnn(n, h) ? Wh[h, h], Wx[h, n] = \xs. s
+  where s[t] = tanh(Wh s[t-1] + Wx xs[t]),  s[0] = 0
+```
+
+Offsets (`x[t+1]`, `s[t-1]`) narrow an index's range to where they are defined.
+
+---
+
+## 4. Binders
+
+A binder names variables and takes everything to its right as its body.
+
+| ASCII | Word form | Unicode | Meaning |
+| --- | --- | --- | --- |
+| `@ body`, `@[x] body` | `argmin` | | the x minimising body (a selection) |
+| `@+ body`, `@+[x] body` | `argmax` | | the x maximising body |
+| `_[c] body` | `min[c]` | | min over c (the value, not the argument) |
+| `^[c] body` | `max[c]` | | max over c |
+| `+[i] body` | `sum[i]` | `Σ` `∑` | sum over i |
+| `*[i] body` | `prod[i]` | `∏` | product over i |
+| `%[a] body`, `%[a; t] body` | `softmin[a; t]` | | distribution over a, ∝ exp(−body / t) |
+| `E[x ~ D] body` | | `𝔼` | expectation; several draws: `E[(x, y) ~ D, z ~ N]` |
+| `'[w] body` | | `∇` | gradient of body with respect to w |
+| `int[t: a..b] body` | `$int` | `∫` | integral over t |
+| `all[i] body` | `$a` | `∀` | for all i |
+| `any[i] body` | `$e` | `∃` | there exists i |
+
+**Bodies stop before comparisons.** `all[i] y[i] > 0` parses as
+`(all[i] y[i]) > 0`. Write `all[i] (y[i] > 0)`.
+
+`min`, `max`, `sum`, `prod`, `softmin` are binders only when glued to `[`;
+`min(a, b)` is the ordinary function.
+
+### Softmin distributions
+
+`%[a] e` is a distribution, so it can be sampled, averaged over, applied, or
+logged:
+
+```sel
+pi(W, c)      = %[a] -W[c, a]                 -- a softmax policy over answers a
+logp(W, c, a) = log pi(W, c) a                -- log-probability of a
+attn(Q, K, V)[i] = E[j ~ %[j; sqrt(4)] -Q[i] . K[j]] V[j]   -- attention
+```
+
+---
+
+## 5. Selections
+
+A selection is a value: the solution of an optimisation problem. It is solved
+lazily, the first time its value is needed.
+
+### Decision variables
+
+| Form | Meaning |
+| --- | --- |
+| `@ ... ?w ...` | `?w` marks an unknown inline; later uses are plain `w` |
+| `@[w] body` | unknown `w`, shape inferred from use |
+| `@[mu: [k, d]] body` | unknown with an explicit shape |
+| `@[l >= 0] body` | a bound on the unknown |
+| `@[u: R -> R] body` | the unknown is a function (needs a `disc` strategy) |
+| `@[u: [H, 1], x: [H+1, 2]] body` | several unknowns |
+| `@[gen] body` | the unknown is a module's parameters |
+
+**Shape inference.** `?w` starts shapeless; the first operation that pairs it
+with a tensor fixes its shape (`X ?w` gives `w` the length of `X`'s rows).
+
+### Constraints
+
+`st` takes a comma-separated list of equalities and inequalities. A constraint
+with free indices holds for every index value. Solved by an augmented
+Lagrangian.
+
+```sel
+proj = @[x] ||x - p||^2 st A x <= b, x >= 0
+
+osc  = @[u: R -> R] int[t: 0..10] (u''(t) + c u'(t) + k u(t))^2
+         st  u(0) = 1, u'(0) = 0
+
+mpc2 = @[u: [H, 1], x: [H+1, 2]] +[t] ||x[t+1]||^2 + 0.1 ||u[t]||^2
+         st  x[t+1] = Am x[t] + Bm u[t],  x[0] = x0
+```
+
+Inside a call or tuple, parenthesise a constrained selection:
+`f((@ x st a), b)`, because `st` takes every following comma item.
+
+### Nested selections
+
+A selection can appear inside another. Gradients pass through the inner one
+by implicit differentiation.
+
+```sel
+R(l)  = @ ||y - X ?w||^2 + l ||w||^2          -- ridge, for a given penalty
+tune  = @[l >= 0] ||yv - Xv R(l)||^2           -- penalty chosen on validation data
+
+adapt(th, T) = @ L(T, ?p) + ||p - th||^2 / (2 * 0.25)
+meta         = @ E[T ~ tasks] L(T, adapt(?th, T))   -- implicit MAML
+```
+
+### Games
+
+Mix a min and a max binder for a saddle point, solved by gradient
+descent–ascent:
+
+```sel
+game = @[x: [3]] ^[y: [2]] ||x||^2 / 2 + x . (Bg y) - ||y||^2 / 2
+gan  = @[gen] ^[disc] E[x ~ real] log disc x + E[z ~ N] log(1 - disc(gen z))
+```
+
+### Iterated selections
+
+A recurrence whose step is a selection: GRPO, PPO, proximal point, EM. Each
+step runs its strategy warm-started from the previous iterate; the whole loop
+compiles to one `lax.scan`.
+
+```sel
+th[k] = @+[W: [C, K]] E[c ~ prompts] surrogate(W, th[k-1], c) - b kl(W, c)
+th[0] = W0
+th via adam(0.05, 4) iterations 40
+curve[k] = score(th[k])
+```
+
+---
+
+## 6. Modules (layers with parameters)
+
+`name(args) ? params = body` declares a constructor. Each call makes fresh
+parameters (normal init scaled by 1/sqrt(fan-in) for matrices, zeros for
+vectors).
+
+```sel
+lin(n, m) ? W[m, n], b[m] = \x. W x + b
+embed(v, d) ? Em[v, d]    = \x. Em[x]
+mlp(n, h, m) = lin(n, h) >> tanh >> lin(h, m)
+res(f)       = \x. x + f x
+
+net   = embed(65, 16) >> flat >> lin(128, 256) >> tanh >> lin(256, 65)
+tower = res(norm >> mlp(d, 4*d, d)) ** 12      -- 12 independent residual blocks
+clf   = @ E[(x, y) ~ D] xent(net x, y)          -- the selection trains every module inside
+```
+
+---
+
+## 7. Data and distributions
+
+### Loading data
+
+Strings name files, relative to the program file.
+
+| Call | Gives |
+| --- | --- |
+| `corpus("tinyshakespeare")` | a standard corpus, downloaded once to `$SEL_CACHE` (default `~/.cache/sel`), SHA-256 checked |
+| `text("file.txt")`, `text("file.txt", "word")` | a character (or word) corpus |
+| `vocab(C)` | vocabulary size |
+| `windows(C, n)` | rows `(x, y)`: n tokens and the same window one step on |
+| `images("folder", size)` | rows `(x, y)`: pixels in [0, 1]; subfolders are classes |
+| `csv("t.csv")` | a numeric table; text columns become category codes |
+| `npz("a.npz", "X")` | an array from an `.npz` file |
+| `data(X, Y)` | a data set from arrays (rows are samples) |
+| `train(D, 0.9)`, `test(D, 0.9)` | deterministic split: first 90% / the rest |
+| `inputs(D)`, `targets(D)`, `rows(D)`, `classes(D)`, `column(T, j)` | parts of a data set |
+
+### Expectations
+
+`E[x ~ D] body` averages over:
+
+* a **data set**: every row (or a minibatch, with `batch B`)
+* a **distribution**: `N` (standard normal, shape inferred from use),
+  `N(mu, s)`, `U(a, b)` (integers: exact discrete uniform)
+* a **softmin** `%[a] ...` or anything discrete: an exact sum
+
+```sel
+clf  = @ E[(x, y) ~ D] xent(net x, y)
+ml   = @[mu: [2], ls: [2]] -E[x ~ G2] log N(mu, exp(ls)) x
+vae  = @+ E[x ~ data] E[z ~ enc x] log (dec z) x - KL(enc x, N)
+ddpm = @ E[x ~ data, t ~ U(1, T), n ~ N] ||n - eps(sqrt(a[t]) x + sqrt(1 - a[t]) n, t)||^2
+```
+
+Continuous draws are reparameterised, so gradients flow through samples.
+Deterministic solvers see fixed noise (`samples` draws per expectation, set
+with `Program(..., samples=S)` or the `samples S` option); stochastic solvers
+draw fresh noise every step.
+
+| Distribution helper | Meaning |
+| --- | --- |
+| `log D x` | log-density of `D` at `x` |
+| `D x` | density / probability of `x` |
+| `draw(P, G)` | G samples from a discrete distribution |
+| `KL(p, q)` | KL divergence (closed form for normals) |
+
+Large data sets (over 65,536 rows) are averaged in chunks with activations
+recomputed in the backward pass, so memory stays bounded.
+
+---
+
+## 8. Strategies: `via`
+
+A strategy line chooses the solver, separately from the model. It can also be
+given from Python or the command line (`p.run("fit", via="...")`).
+
+```sel
+fit  via adam(0.05, 3000) batch 1024
+km   via lbfgs seeds 0..9
+osc  via lsq disc u: cheb(32)
+tune via grid(logspace(-4, 2, 30))
+th   via adam(0.05, 4) iterations 40
+```
+
+| Solver | Use |
+| --- | --- |
+| `newton` (alias `lsq`) | small smooth problems; exact |
+| `lbfgs` | larger smooth problems, networks with full-batch data |
+| `adam(lr, steps)` | stochastic: fresh noise and minibatches every step |
+| `sgd(lr, steps)` | stochastic |
+| `gda(lr, steps)` | games (default for min-max) |
+| `grid(values)` | one scalar unknown, over a list of values |
+| `nelder` | derivative-free (Nelder–Mead) |
+
+| Option | Meaning |
+| --- | --- |
+| `batch B` | minibatches of B rows from every data set (stochastic solvers) |
+| `seeds a..b` | restart from each seed, keep the best; the witness reports the spread |
+| `disc u: cheb(n)` | discretise a function unknown with n Chebyshev coefficients |
+| `samples S` | draws per expectation of a continuous distribution |
+| `iterations N` | number of steps of an iterated selection |
+
+**Defaults** with no `via`: Newton for small smooth problems; L-BFGS for
+networks or more than 400 unknowns; grid or Nelder–Mead when the objective
+contains a constrained inner selection; gradient descent–ascent for games.
+
+---
+
+## 9. Witnesses
+
+`run` returns a witness: the solution plus evidence of how far to trust it.
+
+```
+argmin km: objective 12.5351 via lbfgs
+  converged in 9 iterations, gradient norm 1.46e-08
+  10 starts: objectives 12.5351 .. 487.563 (DISAGREE)
+  mu = [[-0.05, 4.00], [3.85, -0.07], [-0.01, -0.05]]
+  note: the objective is not smooth (min[...]), so the gradient test of
+        convergence is unreliable -- check the solution directly
+```
+
+Stochastic runs report a step budget ("ran 3000 steps"), with the objective
+and gradient norm measured on the full data. Notes flag non-smooth objectives,
+optima on the edge of a grid, and constraint violation.
+
+---
+
+## 10. Compiling to JAX
+
+```
+sel compile model.sel -o model.py                  # data shapes from the file's own loaders
+sel compile model.sel -o model.py --data data.npz  # or from example data
+```
+
+The output is one readable Python file needing only `jax`, `numpy` (and
+`scipy`, `PIL` where used). `program(**data)` returns a namespace; a selection
+`fit` becomes `fit_objective(params)`, `fit_init()`, `fit_solve()` and a cached
+`fit()`. Tensor values that read trained parameters are functions
+(`ns.loss()`). The output reproduces the interpreter, including random
+initialisation, and exports through `jax.export` to StableHLO.
+
+Not compiled yet (they become stubs raising `NotImplementedError` with the
+reason, or an error with `--strict`): constrained selections, nested
+selections, min-max games, function unknowns (`u: R -> R`).
+
+---
+
+## 11. Typing it
+
+Everything has an ASCII spelling. Unicode input is accepted and normalised;
+`python -m sel FILE --unicode` prints the pretty form.
+
+| Type | Means | Unicode |
+| --- | --- | --- |
+| `@` / `argmin` | argmin | |
+| `@+` / `argmax` | argmax | |
+| `\|\|x\|\|` | norm | `‖x‖` |
+| `\` | lambda | `λ` |
+| `<=` `>=` `!=` | comparisons | `≤` `≥` `≠` |
+| `~` | "drawn from" | `∼` |
+| `->` | function type | `→` |
+| `.` | contraction | `·` |
+| `*` | times | `×` |
+| `'` | derivative / gradient | `∇` |
+| `+[` / `sum[` | sum binder | `Σ` `∑` |
+| `*[` / `prod[` | product binder | `∏` |
+| `$a` / `all` | for all | `∀` |
+| `$e` / `any` | exists | `∃` |
+| `int` / `$int` | integral | `∫` |
+| `E` | expectation | `𝔼` |
+| `inf` / `$inf` | infinity | `∞` |
+| `R` `Z` `B` (after `:`) | reals, integers, booleans | `ℝ` `ℤ` `𝔹` |
+| `alpha`, `theta`, ... | Greek names | `α`, `θ`, ... |
+
+### Types (optional)
+
+```sel
+x : R[n]
+W : R[m, n]
+u : R -> R
+D : Data[(R[n], R)]
+```
+
+---
+
+## 12. Built-in functions
+
+| Group | Names |
+| --- | --- |
+| Elementwise | `exp log sqrt abs sign sin cos tanh sigmoid relu softplus clip` |
+| Reductions | `sum prod mean min max std var logsumexp top` (`top`: index of the largest) |
+| Learning | `softmax xent` (cross-entropy from logits and a label), `norm` (layer norm), `onehot(i, k)`, `flat`, `standard(X)`, `H` (entropy) |
+| Distributions | `N U draw KL` |
+| Arrays | `zeros ones linspace logspace` |
+| Data | `corpus text csv npz images data windows vocab train test inputs targets rows classes column` |
+| Constants | `inf` |
+
+---
+
+## 13. Rules that catch people
+
+* **Binder bodies stop before comparisons**: `all[i] (y[i] > 0)`, not `all[i] y[i] > 0`.
+* **`.` binds looser than juxtaposition**: `f x . f y` is `(f x) . (f y)`.
+* **`f -x` is subtraction.** Write `f (-x)` to apply `f` to `-x`.
+* **`--` always starts a comment**, so `a--b` is `a` then a comment.
+* **Slices are inclusive**: `T[0..9]` has 10 rows.
+* **`=` inside an expression is equality**: `acc = E[(x, y) ~ Dte] (top(clf x) = y)`.
+* **`E` is reserved.** `R`, `Z`, `B` are type names only after `:`, so `R(l)` is an ordinary function.
+* **Constrained selections inside calls need parentheses**: `f((@ x st a), b)`.
+* **Top-level recurrence base cases go on their own line** (`s[0] = 0`); inside `where`, commas are fine.
+* **`batch` only affects stochastic solvers** (`adam`, `sgd`, `gda`); `lbfgs` and `newton` always use all the data.
+
+---
+
+## 14. Cookbook
+
+**Hello world: next character in Shakespeare**
+
+```sel
+C     = corpus("tinyshakespeare")
+V     = vocab(C)
+D     = windows(C, 1)
+Dtr   = train(D, 0.9)
+Dte   = test(D, 0.9)
+
+bigram(v) ? Wt[v, v] = \c. Wt[c]
+model = bigram(V)
+
+fit   = @ E[(x, y) ~ Dtr] xent(model x, y)
+fit   via adam(0.05, 3000) batch 1024
+
+loss  = E[(x, y) ~ Dte] xent(model x, y)
+```
+
+**Step up: 8 characters of context**
+
+```sel
+C     = corpus("tinyshakespeare")
+V     = vocab(C)
+D     = windows(C, 8)
+Dtr   = train(D, 0.9)
+Dte   = test(D, 0.9)
+
+embed(v, d) ? Em[v, d] = \x. Em[x]
+lin(n, m) ? W[m, n], b[m] = \x. W x + b
+net   = embed(V, 16) >> flat >> lin(128, 256) >> tanh >> lin(256, V)
+
+fit   = @ E[(x, y) ~ Dtr] xent(net x, y[7])
+fit   via adam(0.003, 4000) batch 256
+
+loss  = E[(x, y) ~ Dte] xent(net x, y[7])
+```
+
+**Image classifier from a folder**
+
+```sel
+lin(n, m) ? W[m, n], b[m] = \x. W x + b
+I   = images("imgs", 8)
+Dtr = train(I, 0.75)
+Dte = test(I, 0.75)
+clf = flat >> lin(64, 2)
+fit = @ E[(x, y) ~ Dtr] xent(clf x, y)
+fit via adam(0.05, 300) batch 16
+acc = E[(x, y) ~ Dte] (top(clf x) = y)
+```
+
+**k-means with restarts**
+
+```sel
+km = @[mu: [k, 2]] +[i] _[c] ||xk[i] - mu[c]||^2
+km via lbfgs seeds 0..9
+```
+
+**A differential equation, solved for a function**
+
+```sel
+osc = @[u: R -> R] int[t: 0..10] (u''(t) + c u'(t) + kk u(t))^2
+        st  u(0) = 1, u'(0) = 0
+osc via lsq disc u: cheb(32)
+```
+
+**Model predictive control**
+
+```sel
+mpc = @[u: [H, 1]] +[t] ||x[t+1]||^2 + 0.1 ||u[t]||^2
+  where x[t] = Am x[t-1] + Bm u[t-1], x[0] = x0
+```
+
+**GRPO** (the whole algorithm; `examples/grpo/grpo.sel`)
+
+```sel
+pi(W, c)      = %[a] -W[c, a]
+logp(W, c, a) = log pi(W, c) a
+
+surrogate(W, Wo, c) = +[g] min(rho[g] A[g], clip(rho[g], 1 - e, 1 + e) A[g]) / G
+  where s      = draw(pi(Wo, c), G)
+        R[g]   = r[c, s[g]]
+        A[g]   = (R[g] - mean(R)) / (std(R) + 1e-6)
+        rho[g] = exp(logp(W, c, s[g]) - logp(Wo, c, s[g]))
+
+kl(W, c)  = E[a ~ pi(W, c)] (logp(W, c, a) - logp(W0, c, a))
+
+prompts   = data(cs)
+th[k]     = @+[W: [C, K]] E[c ~ prompts] surrogate(W, th[k-1], c) - b kl(W, c)
+th[0]     = W0
+th via adam(0.05, 4) iterations 40
+
+score(W)  = E[c ~ prompts] E[a ~ pi(W, c)] r[c, a]
+curve[k]  = score(th[k])
+```
+
+Variants are one-line edits, e.g. Dr. GRPO: `A[g] = R[g] - mean(R)`;
+clip-higher: `clip(rho[g], 1 - e, 1 + 0.28)`.
+
+---
+
+## 15. Not supported yet
+
+Constraints in min-max games; differentiating through constrained inner
+selections or inner selections over network parameters; neural
+discretisation of function unknowns (`disc u: mlp(...)` parses but does not
+run); the `inner R: closed` strategy option (parsed, ignored).

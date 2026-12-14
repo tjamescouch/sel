@@ -1,0 +1,108 @@
+"""Loading and running programs.
+
+    prog = Program(source, data={"X": X, "y": y})
+    w = prog.run("fit")              # solve a selection -> Witness
+    prog.eval("net x_test")          # evaluate any expression (uses solved parameters)
+"""
+from __future__ import annotations
+
+import jax.numpy as jnp
+import numpy as np
+
+from . import nodes as N
+from .builtins import make_builtins
+from .evaluator import Evaluator, group_defs
+from .parser import parse, parse_expr
+from .values import (Builtin, DataSet, Fn, ModuleCtor, SelError, Selection, Thunk, Witness)
+
+
+def to_value(v):
+    from .data import Corpus
+    if isinstance(v, (DataSet, Fn, Corpus, str)):
+        return v
+    if callable(v):
+        return Builtin(getattr(v, "__name__", "function"), v)
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return v
+    return jnp.asarray(v)
+
+
+def to_python(v):
+    if isinstance(v, tuple):
+        return tuple(to_python(x) for x in v)
+    if isinstance(v, (Fn, DataSet, Selection, Witness)):
+        return v
+    return np.asarray(v)
+
+
+class Program:
+    def __init__(self, source: str, data: dict | None = None, seed: int = 0, samples: int = 64,
+                 base_dir: str | None = None):
+        self.source = source
+        self.base_dir = base_dir          # where relative paths in csv("..."), images("...") start
+        self.stmts = parse(source)
+        self.ev = Evaluator(self, seed)
+        self.ev.samples = samples
+        self.globals = make_builtins().child()
+        self.strategies: dict[str, list] = {}
+        self.types: dict[str, object] = {}
+        self.exprs: list = []
+        for name, v in (data or {}).items():
+            self.globals.vars[name] = to_value(v)
+        defs = group_defs([s for s in self.stmts if isinstance(s, N.Def)])
+        for name, group in defs.items():
+            self.globals.vars[name] = Thunk(lambda g=group: self.ev.def_value(g, self.globals), name)
+        for s in self.stmts:
+            if isinstance(s, N.Def):
+                continue
+            elif isinstance(s, N.Module):
+                self.globals.vars[s.name] = ModuleCtor(s, self.globals)
+            elif isinstance(s, N.Strategy):
+                self.strategies.setdefault(s.target, []).append(s)
+            elif isinstance(s, N.TypeDecl):
+                self.types[s.name] = s.type
+            else:
+                self.exprs.append(s.expr)
+
+    def __getitem__(self, name: str):
+        return self.ev.lookup(self.globals, name)
+
+    def selections(self) -> list[str]:
+        """Names of top-level definitions that are selections."""
+        out = []
+        for s in self.stmts:
+            if isinstance(s, N.Def) and s.params is None and s.index is None \
+                    and isinstance(s.body, N.Binder) and s.body.kind in ("argmin", "argmax", "min", "max"):
+                out.append(s.name)
+        return out
+
+    def run(self, name: str, via: str | None = None) -> Witness:
+        """Solve the selection called `name` (optionally with a strategy, e.g. "adam(0.01, 500)")."""
+        v = self[name]
+        if not isinstance(v, Selection):
+            raise SelError(f"'{name}' is not a selection")
+        return self.ev.solve(v, via=via, fresh=True)
+
+    def fn(self, name: str):
+        """A SEL function as a Python callable, using the current (trained) parameters:
+        model = p.fn("model"); logits = model(3)."""
+        f = self[name]
+
+        def call(*args):
+            v = f
+            for a in args:
+                v = self.ev.apply(v, to_value(a))
+            return to_python(self.ev.value(v))
+        call.__name__ = name
+        return call
+
+    def eval(self, expr):
+        """Evaluate an expression (source text or syntax node) in the program's scope."""
+        node = parse_expr(expr) if isinstance(expr, str) else expr
+        return to_python(self.ev.value(self.ev.eval(node, self.globals)))
+
+
+def load(path, data: dict | None = None, seed: int = 0, samples: int = 64) -> Program:
+    import os
+    with open(path, encoding="utf-8") as fh:
+        return Program(fh.read(), data, seed, samples, base_dir=os.path.dirname(os.path.abspath(path)))

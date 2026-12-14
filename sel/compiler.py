@@ -1,0 +1,1097 @@
+"""Compile SEL programs to readable, standalone JAX source.
+
+    python -m sel compile prog.sel -o prog.py --data data.npz
+
+The output is one Python file: the runtime prelude (plain JAX helpers), then
+`program(**data)`, which builds every definition as a JAX function and
+returns them in a namespace. Selections become `<name>_objective`,
+`<name>_init` and `<name>_solve`; iterated selections become one
+`lax.scan`. Nothing from the SEL interpreter runs at run time.
+
+The interpreter is used once, at compile time, for what the source leaves
+implicit: shapes of untyped variables such as ?w, and strategy arguments.
+The output is therefore specialised to the example data's shapes, the way
+jax.jit specialises to its arguments' shapes.
+"""
+from __future__ import annotations
+
+import itertools
+import keyword
+import zlib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from . import nodes as N
+from .evaluator import Let, group_defs, lag_of, push_where, src, walk
+from .parser import parse
+from .values import SelError
+
+
+class CompileError(Exception):
+    """A construct the compiler does not handle (yet)."""
+
+
+def crc(tag: str) -> int:
+    return zlib.crc32(tag.encode()) % (2 ** 31)
+
+
+# python expression for each built-in function, and the kind of what it returns
+BUILTINS = {
+    "relu": ("jax.nn.relu", "tensor"), "tanh": ("jnp.tanh", "tensor"), "exp": ("jnp.exp", "tensor"),
+    "log": ("jnp.log", "tensor"), "sqrt": ("jnp.sqrt", "tensor"), "sigmoid": ("jax.nn.sigmoid", "tensor"),
+    "softplus": ("jax.nn.softplus", "tensor"), "abs": ("jnp.abs", "tensor"), "sin": ("jnp.sin", "tensor"),
+    "cos": ("jnp.cos", "tensor"), "sign": ("jnp.sign", "tensor"), "min": ("jnp.minimum", "tensor"),
+    "max": ("jnp.maximum", "tensor"), "clip": ("jnp.clip", "tensor"), "sum": ("jnp.sum", "tensor"),
+    "prod": ("jnp.prod", "tensor"), "mean": ("jnp.mean", "tensor"), "std": ("jnp.std", "tensor"),
+    "var": ("jnp.var", "tensor"), "softmax": ("jax.nn.softmax", "tensor"),
+    "logsumexp": ("jax.scipy.special.logsumexp", "tensor"), "H": ("entropy", "tensor"),
+    "xent": ("xent", "tensor"), "norm": ("layer_norm", "tensor"), "top": ("top", "tensor"),
+    "onehot": ("jax.nn.one_hot", "tensor"), "flat": ("jnp.ravel", "tensor"),
+    "standard": ("standard", "tensor"), "KL": ("KL", "tensor"), "N": ("N", "normal"),
+    "U": ("U", "dist"), "data": ("Data", "data"),
+}
+SPECIAL_CALLS = {"zeros", "ones", "logspace", "linspace", "windows", "vocab", "train", "test",
+                 "inputs", "targets", "rows", "classes", "column", "draw", "text", "csv", "npz", "images",
+                 "corpus"}
+PRELUDE_NAMES = {"jax", "jnp", "np", "math", "itertools", "contextlib", "ravel_pytree", "Ctx", "ap",
+                 "contract", "norm2", "xent", "layer_norm", "entropy", "grid", "reduce_over",
+                 "integrate", "deriv", "compose", "fanout", "stack", "use_params", "Module",
+                 "modules_in", "init_modules", "CHUNK_ROWS", "CHUNK", "Data", "Windows", "expect_data", "Cat", "probs_of",
+                 "softmin", "expect_cat", "draw", "Normal", "N", "U", "logdensity", "expect_normal",
+                 "KL", "newton", "lbfgs", "bfgs", "first_order", "unrolled", "solve", "cached", "app", "top",
+                 "standard", "split", "Corpus", "read_corpus", "CORPORA", "read_text", "read_npz", "read_csv", "read_images",
+                 "program", "CX", "cx", "params", "base_dir", "seed", "samples", "_SCOPE", "_IDS"}
+REDUCERS = {"sum": "jnp.sum", "prod": "jnp.prod", "min": "jnp.min", "max": "jnp.max",
+            "all": "jnp.all", "any": "jnp.any"}
+
+
+@dataclass
+class Sym:
+    py: str                  # python expression for the value
+    kind: str                # tensor fn dist normal data corpus str index rec selection unknown
+    rank: int | None = None  # tensor rank when known
+    extra: dict = field(default_factory=dict)
+
+
+class Scope:
+    def __init__(self, parent=None, syms=None):
+        self.parent, self.syms = parent, dict(syms or {})
+
+    def get(self, name):
+        s = self
+        while s is not None:
+            if name in s.syms:
+                return s.syms[name]
+            s = s.parent
+        return None
+
+    def child(self, syms=None):
+        return Scope(self, syms)
+
+
+class Block:
+    """Lines of python at one indentation level, with hoisted statements."""
+
+    def __init__(self, indent: int):
+        self.indent, self.lines = indent, []
+
+    def emit(self, line: str):
+        self.lines.append("    " * self.indent + line)
+
+
+class Compiler:
+    def __init__(self, source: str, data: dict | None = None, base_dir: str | None = None,
+                 seed: int = 0, samples: int = 64, name: str = "program", strict: bool = False):
+        from .program import Program
+        self.source, self.name, self.strict = source, name, strict
+        self.data = dict(data or {})
+        for k, v in self.data.items():
+            if callable(v):
+                raise CompileError(f"'{k}' is a Python function passed as data; express it in SEL to compile it")
+            if k in PRELUDE_NAMES or keyword.iskeyword(k):
+                raise CompileError(f"the data name '{k}' clashes with a name the generated code uses; rename it")
+        self.prog = Program(source, self.data, seed=seed, samples=samples, base_dir=base_dir)
+        self.samples = samples
+        self.stmts = parse(source)
+        self.defs = group_defs([s for s in self.stmts if isinstance(s, N.Def)])
+        self.modules = {s.name: s for s in self.stmts if isinstance(s, N.Module)}
+        self.counter = itertools.count()
+        self.block: Block | None = None
+        self.kinds: dict = {}
+        self.needs_cx: set = set()
+        self.selections: list = []
+        self.iterated: list = []
+
+    # ------------------------------------------------------------------ helpers
+
+    def tmp(self, stem: str) -> str:
+        return f"_{stem}{next(self.counter)}"
+
+    def py(self, name: str) -> str:
+        if keyword.iskeyword(name) or name in PRELUDE_NAMES:
+            return name + "_"
+        return name
+
+    def emit(self, line: str):
+        self.block.emit(line)
+
+    def in_block(self, indent: int):
+        outer = self.block
+        self.block = Block(indent)
+        return outer
+
+    # ------------------------------------------------------------------ static kinds
+
+    def def_kind(self, name: str) -> str:
+        if name in self.kinds:
+            return self.kinds[name]
+        self.kinds[name] = "unknown"           # recursion guard
+        d = self.defs[name]
+        if isinstance(d, tuple):
+            k = "iterated" if self.is_iterated(d) else "tensor"
+        elif d.params is not None:
+            k = "fn"
+        elif d.index is not None:
+            k = "tensor"
+        elif isinstance(d.body, N.Binder) and d.body.kind in ("argmin", "argmax"):
+            k = "selection"
+        else:
+            k = self.kind(push_where(d.body, d.where), Scope())
+        self.kinds[name] = k
+        return k
+
+    def fn_return_kind(self, name: str) -> str:
+        d = self.defs.get(name)
+        if isinstance(d, N.Def) and d.params is not None:
+            if d.index is not None:
+                return "tensor"
+            sc = Scope(None, {p: Sym(p, "unknown") for p in d.params})
+            return self.kind(push_where(d.body, d.where), sc)
+        if name in self.modules:
+            return "fn"
+        if name in BUILTINS:
+            return BUILTINS[name][1]
+        return {"windows": "data", "train": "data", "test": "data", "images": "data",
+                "text": "corpus", "corpus": "corpus", "draw": "tensor"}.get(name, "tensor")
+
+    def kind(self, e, sc: Scope) -> str:
+        if isinstance(e, (N.Num, N.Norm, N.Neg, N.Not, N.Deriv)):
+            return "fn" if isinstance(e, N.Deriv) else "tensor"
+        if isinstance(e, N.Str):
+            return "str"
+        if isinstance(e, (N.Name, N.Param)):
+            name = e.id if isinstance(e, N.Name) else e.name
+            s = sc.get(name)
+            if s is not None:
+                return s.kind
+            return self.global_kind(name)
+        if isinstance(e, N.Lambda):
+            return "fn"
+        if isinstance(e, Let):
+            inner = sc.child({d.name: Sym(d.name, "unknown") for d in e.defs})
+            return self.kind(e.body, inner)
+        if isinstance(e, N.BinOp):
+            if e.op in (">>", "&"):
+                return "fn"
+            if e.op in ("^", "**") and self.kind(e.left, sc) == "fn":
+                return "fn"
+            return "tensor"
+        if isinstance(e, N.Binder):
+            if e.kind == "soft":
+                return "dist"
+            if e.kind in ("argmin", "argmax"):
+                return "selection"
+            return "tensor"
+        if isinstance(e, N.Call):
+            if isinstance(e.fn, N.Name) and sc.get(e.fn.id) is None:
+                if e.fn.id in ("train", "test") and e.args:
+                    return self.kind(e.args[0], sc)
+                return self.fn_return_kind(e.fn.id)
+            return "unknown"
+        if isinstance(e, N.App):
+            fk = self.kind(e.fn, sc)
+            if fk == "fn":
+                if isinstance(e.fn, N.Name) and sc.get(e.fn.id) is None:
+                    return self.fn_return_kind(e.fn.id)
+                return "unknown"
+            if fk in ("dist", "normal", "tensor"):
+                return "tensor"
+            return "unknown"
+        if isinstance(e, N.Index):
+            return "tensor"
+        if isinstance(e, N.Tup):
+            return "tuple"
+        return "unknown"
+
+    def global_kind(self, name: str) -> str:
+        if name in self.data:
+            v = self.data[name]
+            from .data import Corpus
+            from .values import DataSet
+            if isinstance(v, DataSet):
+                return "data"
+            if isinstance(v, Corpus):
+                return "corpus"
+            if isinstance(v, str):
+                return "str"
+            return "tensor"
+        if name in self.defs:
+            return self.def_kind(name)
+        if name in self.modules:
+            return "ctor"
+        if name in BUILTINS or name in SPECIAL_CALLS:
+            return "fn"
+        if name == "inf":
+            return "tensor"
+        raise CompileError(f"unknown name '{name}'")
+
+    def rank(self, e, sc: Scope):
+        if isinstance(e, N.Num):
+            return 0
+        if isinstance(e, N.Norm):
+            return 0
+        if isinstance(e, (N.Name, N.Param)):
+            name = e.id if isinstance(e, N.Name) else e.name
+            s = sc.get(name)
+            if s is not None:
+                return s.rank
+            if name in self.data and not callable(self.data[name]):
+                v = self.data[name]
+                return int(np.ndim(v)) if isinstance(v, (np.ndarray, int, float, np.generic)) else None
+            return None
+        if isinstance(e, N.Index):
+            r = self.rank(e.base, sc)
+            if r is None or any(isinstance(a, N.BinOp) and a.op == ".." for a in e.args):
+                return None
+            return r - len(e.args) if r - len(e.args) >= 0 else None
+        if isinstance(e, N.Neg):
+            return self.rank(e.expr, sc)
+        return None
+
+    def is_iterated(self, defs) -> bool:
+        return any(isinstance(n, N.Binder) and n.kind in N.SELECTION_KINDS
+                   for d in defs for n in walk(push_where(d.body, d.where)))
+
+    # ------------------------------------------------------------------ randomness
+
+    def compute_needs_cx(self):
+        """Global functions whose results depend on the random context."""
+        random_nodes = lambda body: any(
+            (isinstance(n, N.Name) and n.id == "draw") or (isinstance(n, N.Binder) and n.kind == "E")
+            for n in walk(body))
+        bodies = {}
+        for name, d in self.defs.items():
+            if isinstance(d, N.Def) and d.params is not None:
+                bodies[name] = push_where(d.body, d.where)
+        changed = True
+        while changed:
+            changed = False
+            for name, body in bodies.items():
+                if name in self.needs_cx:
+                    continue
+                calls = {n.id for n in walk(body) if isinstance(n, N.Name)}
+                if random_nodes(body) or calls & self.needs_cx:
+                    self.needs_cx.add(name)
+                    changed = True
+
+    # ------------------------------------------------------------------ expressions
+
+    def expr(self, e, sc: Scope) -> str:
+        m = getattr(self, "x_" + type(e).__name__, None)
+        if m is None:
+            raise CompileError(f"cannot compile {src(e)}")
+        return m(e, sc)
+
+    def x_Num(self, e, sc):
+        return e.text
+
+    def x_Str(self, e, sc):
+        return repr(e.value)
+
+    def x_Tup(self, e, sc):
+        items = [self.expr(x, sc) for x in e.items]
+        return "(" + ", ".join(items) + ("," if len(items) == 1 else "") + ")"
+
+    def x_Name(self, e, sc):
+        s = sc.get(e.id)
+        if s is not None:
+            if s.kind == "rec":
+                raise CompileError(f"'{e.id}' can only be read as {e.id}[t-k] inside its own equation")
+            return s.py
+        return self.global_ref(e.id)
+
+    def x_Param(self, e, sc):
+        s = sc.get(e.name)
+        if s is None:
+            raise CompileError(f"?{e.name} must appear inside a selection")
+        return s.py
+
+    def global_ref(self, name: str) -> str:
+        if name in self.data:
+            return self.py(name)
+        if name in self.defs:
+            k = self.def_kind(name)
+            d = self.defs[name]
+            if isinstance(d, N.Def) and d.params is not None:
+                return self.py(name)
+            if k == "selection":
+                return f"{self.py(name)}()"
+            return f"{self.py(name)}()"
+        if name in self.modules:
+            return self.py(name)
+        if name in BUILTINS:
+            return BUILTINS[name][0]
+        if name == "inf":
+            return "jnp.inf"
+        raise CompileError(f"'{name}' cannot be used as a value here")
+
+    def x_Norm(self, e, sc):
+        x = self.expr(e.expr, sc)
+        if e.sub is None:
+            return f"norm2({x})"
+        if e.sub == "1":
+            return f"jnp.sum(jnp.abs({x}))"
+        return f"jnp.sum(jnp.abs({x}) ** {e.sub}) ** (1 / {e.sub})"
+
+    def x_Neg(self, e, sc):
+        return f"-({self.expr(e.expr, sc)})" if not isinstance(e.expr, (N.Name, N.Num, N.Index, N.Call)) \
+            else f"-{self.expr(e.expr, sc)}"
+
+    def x_Not(self, e, sc):
+        return f"jnp.logical_not({self.expr(e.expr, sc)})"
+
+    def x_BinOp(self, e, sc):
+        op = e.op
+        if op == "^" and isinstance(e.left, N.Norm) and e.left.sub is None and e.right == N.Num("2"):
+            inner = self.expr(e.left.expr, sc)
+            return f"jnp.sum({self.paren(e.left.expr, inner)} ** 2)"
+        if op == ">>":
+            parts = []
+
+            def flat(x):
+                if isinstance(x, N.BinOp) and x.op == ">>":
+                    flat(x.left)
+                    flat(x.right)
+                else:
+                    parts.append(self.expr(x, sc))
+            flat(e)
+            return f"compose({', '.join(parts)})"
+        if op == "&":
+            return f"fanout({self.expr(e.left, sc)}, {self.expr(e.right, sc)})"
+        if op in ("**", "^") and self.kind(e.left, sc) == "fn":
+            if op == "**":
+                return f"stack(lambda: {self.expr(e.left, sc)}, {self.expr(e.right, sc)})"
+            return f"compose(*[{self.expr(e.left, sc)}] * int({self.expr(e.right, sc)}))"
+        if op == "..":
+            raise CompileError(f"a range {src(e)} can only appear in a binder domain or a slice")
+        a, b = self.expr(e.left, sc), self.expr(e.right, sc)
+        if op == ".":
+            return f"contract({a}, {b})"
+        if op in ("and", "or"):
+            return f"jnp.logical_{op}({a}, {b})"
+        pyop = {"^": "**", "**": "**", "=": "==", "!=": "!="}.get(op, op)
+        a = self.paren(e.left, a)
+        b = self.paren(e.right, b)
+        return f"{a} {pyop} {b}"
+
+    @staticmethod
+    def paren(node, code):
+        simple = isinstance(node, (N.Name, N.Num, N.Index, N.Call, N.Norm, N.Param, N.Tup))
+        return code if simple else f"({code})"
+
+    def x_App(self, e, sc):
+        # log D x: the log-density of distribution D at x
+        if isinstance(e.fn, N.App) and isinstance(e.fn.fn, N.Name) and e.fn.fn.id == "log" \
+                and sc.get("log") is None and self.kind(e.fn.arg, sc) in ("dist", "normal"):
+            return f"logdensity({self.expr(e.fn.arg, sc)}, {self.expr(e.arg, sc)})"
+        fk, xk = self.kind(e.fn, sc), self.kind(e.arg, sc)
+        f, x = self.expr(e.fn, sc), self.expr(e.arg, sc)
+        if fk in ("dist", "normal"):
+            return f"jnp.exp(logdensity({f}, {x}))"
+        if fk in ("fn", "ctor") or (isinstance(e.fn, N.Name) and e.fn.id in BUILTINS and sc.get(e.fn.id) is None):
+            if xk == "fn":
+                return f"compose({x}, {f})"
+            if xk == "tuple":
+                return f"{f}(*{x})"
+            return f"{f}({x})"
+        if fk == "tensor" and xk == "tensor":
+            ra, rb = self.rank(e.fn, sc), self.rank(e.arg, sc)
+            if ra == 0 or rb == 0:
+                return f"{self.paren(e.fn, f)} * {self.paren(e.arg, x)}"
+            if ra in (1, 2) and rb in (1, 2):
+                return f"{self.paren(e.fn, f)} @ {self.paren(e.arg, x)}"
+            return f"ap({f}, {x})"
+        return f"app({f}, {x})"
+
+    def x_Call(self, e, sc):
+        args = [self.expr(a, sc) for a in e.args]
+        if isinstance(e.fn, N.Name) and sc.get(e.fn.id) is None:
+            name = e.fn.id
+            special = self.special_call(name, e, args, sc)
+            if special is not None:
+                return special
+            if name == "log" and len(e.args) == 1 and self.kind(e.args[0], sc) in ("dist", "normal"):
+                return f"(lambda v: logdensity({args[0]}, v))"
+            if name in self.defs and name in self.needs_cx:
+                return f"{self.py(name)}({', '.join(args + ['cx=cx'])})"
+        fk = self.kind(e.fn, sc)
+        f = self.expr(e.fn, sc)
+        if fk in ("dist", "normal") and len(args) == 1:
+            return f"jnp.exp(logdensity({f}, {args[0]}))"
+        return f"{f}({', '.join(args)})"
+
+    def special_call(self, name, e, args, sc):
+        if name in ("zeros", "ones"):
+            return f"jnp.{name}(({', '.join(args)},))"
+        if name in ("logspace", "linspace"):
+            return f"jnp.{name}({args[0]}, {args[1]}, int({args[2]}))"
+        if name == "windows":
+            ids = args[0] + ".ids" if self.kind(e.args[0], sc) == "corpus" else args[0]
+            return f"Windows({ids}, {args[1]})"
+        if name == "vocab":
+            return f"len({args[0]}.vocab)"
+        if name in ("train", "test"):
+            return f"split({args[0]}, {args[1]}, {name!r})"
+        if name in ("inputs", "targets"):
+            return f"{args[0]}.arrays[{0 if name == 'inputs' else -1}]"
+        if name == "rows":
+            return f"{args[0]}.n"
+        if name == "classes":
+            return f"(int(jnp.max({args[0]}.arrays[-1])) + 1)"
+        if name == "column":
+            return f"jnp.asarray({args[0]})[:, int({args[1]})]"
+        if name == "draw":
+            return f"draw({args[0]}, {args[1]}, cx)"
+        if name == "corpus":
+            return f"read_corpus({', '.join(args)})"
+        loaders = {"text": "read_text", "csv": "read_csv", "npz": "read_npz", "images": "read_images"}
+        if name in loaders:
+            path = f"os.path.join(base_dir, {args[0]})"
+            return f"{loaders[name]}({', '.join([path] + args[1:])})"
+        return None
+
+    def x_Index(self, e, sc):
+        if isinstance(e.base, N.Name):
+            s = sc.get(e.base.id)
+            if s is not None and s.kind == "rec":
+                t, K, carry = s.extra["t"], s.extra["K"], s.py
+                k = lag_of(e.args[0], t) if len(e.args) == 1 else None
+                if k is None or k > K:
+                    raise CompileError(f"inside its own equation, {e.base.id} is read as {e.base.id}[{t}-k]")
+                return f"{carry}[{K - k}]"
+        base = self.expr(e.base, sc)
+        parts = []
+        for a in e.args:
+            if isinstance(a, N.BinOp) and a.op == "..":
+                parts.append(f"{self.expr(a.left, sc)}:{self.expr(a.right, sc)} + 1")
+            else:
+                parts.append(self.expr(a, sc))
+        return f"{self.paren(e.base, base)}[{', '.join(parts)}]"
+
+    def x_Deriv(self, e, sc):
+        return f"deriv({self.expr(e.expr, sc)})"
+
+    def x_Lambda(self, e, sc):
+        inner = sc.child({p: Sym(self.py(p), "unknown") for p in e.params})
+        return self.function(tuple(self.py(p) for p in e.params), e.body, inner, "fn")
+
+    def x_Let(self, e, sc):
+        inner = sc.child()
+        for name, d in group_defs(e.defs).items():
+            self.local_def(name, d, inner)
+        return self.expr(e.body, inner)
+
+    # a function: a lambda when the body is one expression, otherwise a hoisted def
+    def function(self, params: tuple, body, sc: Scope, stem: str) -> str:
+        outer = self.in_block(self.block.indent + 1)
+        code = self.expr(body, sc)
+        inner = self.block
+        self.block = outer
+        if not inner.lines:
+            return f"(lambda {', '.join(params)}: {code})"
+        name = self.tmp(stem)
+        self.emit(f"def {name}({', '.join(params)}):")
+        for line in inner.lines:
+            self.block.lines.append(line)
+        self.emit(f"    return {code}")
+        return name
+
+    # ------------------------------------------------------------------ ranges
+
+    def ranges(self, names: tuple, body, sc: Scope, exclude: str | None = None):
+        """[(lo, hi_code)] per index: how far each index can run given what it indexes."""
+        bound_inside = set()
+        for n in walk(body):
+            if isinstance(n, N.Binder):
+                bound_inside |= {getattr(b, "name", None) for b in n.binds}
+                for b in n.binds:
+                    if isinstance(b, N.BindDraw):
+                        bound_inside |= set(b.names)
+            elif isinstance(n, N.Lambda):
+                bound_inside |= set(n.params)
+            elif isinstance(n, Let):
+                bound_inside |= {d.name for d in n.defs}
+        out = []
+        for var in names:
+            lo, his = 0, []
+            for n in walk(body):
+                if not isinstance(n, N.Index) or not isinstance(n.base, N.Name):
+                    continue
+                if n.base.id == exclude or n.base.id in bound_inside or n.base.id in names:
+                    continue
+                for axis, a in enumerate(n.args):
+                    off = None
+                    if a == N.Name(var):
+                        off = 0
+                    elif isinstance(a, N.BinOp) and a.op in ("+", "-") and a.left == N.Name(var) \
+                            and isinstance(a.right, N.Num) and a.right.text.isdigit():
+                        off = int(a.right.text) * (1 if a.op == "+" else -1)
+                    if off is None:
+                        continue
+                    base = self.expr(n.base, sc)
+                    lo = max(lo, -off)
+                    his.append(f"{base}.shape[{axis}]" + (f" - {off}" if off > 0 else
+                                                           f" + {-off}" if off < 0 else ""))
+            if not his:
+                raise CompileError(f"cannot tell the range of index '{var}' in {src(body)}")
+            uniq = list(dict.fromkeys(his))
+            out.append((lo, uniq[0] if len(uniq) == 1 else f"min({', '.join(uniq)})"))
+        return out
+
+    @staticmethod
+    def range_list(rs) -> str:
+        return "[" + ", ".join(f"({lo}, {hi})" for lo, hi in rs) + "]"
+
+    # ------------------------------------------------------------------ binders
+
+    def x_Binder(self, e, sc):
+        k = e.kind
+        if k in ("argmin", "argmax"):
+            raise CompileError("a selection inside an expression (a nested selection) is not compiled yet; "
+                               "iterated selections th[k] = @ ... are")
+        if k in ("min", "max") and any(isinstance(b, (N.BindType, N.BindRel)) or
+                                       (isinstance(b, N.BindVar) and (b.name in self.defs or b.name in self.modules))
+                                       for b in e.binds):
+            raise CompileError("min-max games and continuous min/max inside an expression are not compiled yet")
+        if k == "E":
+            return self.expectation(list(e.binds), e.body, e, sc)
+        if k == "int":
+            b = e.binds[0]
+            if not (isinstance(b, N.BindIn) and isinstance(b.domain, N.BinOp) and b.domain.op == ".."):
+                raise CompileError("write integrals as int[t: a..b] f")
+            f = self.function((self.py(b.name),), e.body, sc.child({b.name: Sym(self.py(b.name), "tensor", 0)}), "f")
+            return f"integrate({f}, {self.expr(b.domain.left, sc)}, {self.expr(b.domain.right, sc)})"
+        if k == "grad":
+            (b,) = e.binds
+            w = self.expr(N.Name(b.name), sc)
+            f = self.function((self.py(b.name),), e.body, sc.child({b.name: Sym(self.py(b.name), "tensor")}), "f")
+            return f"jax.grad({f})(jnp.asarray({w}, dtype=jnp.float64))"
+        names = tuple(b.name for b in e.binds if isinstance(b, N.BindVar))
+        if len(names) != len(e.binds):
+            raise CompileError(f"index binders take plain names: {src(e)}")
+        rs = self.ranges(names, e.body, sc)
+        inner = sc.child({n: Sym(self.py(n), "index", 0) for n in names})
+        f = self.function(tuple(self.py(n) for n in names), e.body, inner, "f")
+        if k == "soft":
+            if len(names) != 1:
+                raise CompileError("soft selection over one index")
+            temp = self.expr(e.temp, sc) if e.temp is not None else "1.0"
+            body = e.body
+            if isinstance(body, N.Neg):            # %[a] -f(a) is softmax(f)
+                g = self.function((self.py(names[0]),), body.expr, inner, "f")
+                lo, hi = rs[0]
+                if lo == 0:
+                    return f"jax.nn.softmax(jax.vmap({g})(jnp.arange({hi})) / {temp})"
+            return f"softmin({f}, {rs[0][0]}, {rs[0][1]}, {temp})"
+        return f"reduce_over({REDUCERS[k]}, {f}, {self.range_list(rs)})"
+
+    def expectation(self, binds: list, body, node, sc: Scope) -> str:
+        if not binds:
+            return self.expr(body, sc)
+        b, rest = binds[0], binds[1:]
+        if not isinstance(b, N.BindDraw):
+            raise CompileError(f"E[...] takes draws x ~ D: {src(node)}")
+        dk = self.kind(b.dist, sc)
+        dist = self.expr(b.dist, sc)
+        if dk == "fn" and b.dist == N.Name("N"):
+            dk, dist = "normal", "N()"
+        if dk == "data":
+            params = ("cx",) + (tuple(self.py(n) for n in b.names) if b.tupled else
+                                (f"*{self.py(b.names[0])}_cols",))
+            syms = {n: Sym(self.py(n), "tensor") for n in b.names}
+            inner = sc.child(syms)
+            if not b.tupled:
+                # a single name: the row itself if one column, else the tuple of columns
+                outer = self.in_block(self.block.indent + 1)
+                v = self.py(b.names[0])
+                self.emit(f"{v} = {v}_cols[0] if len({v}_cols) == 1 else {v}_cols")
+                code = self.expectation(rest, body, node, inner)
+                fb = self.block
+                self.block = outer
+                name = self.tmp("row")
+                self.emit(f"def {name}({', '.join(params)}):")
+                self.block.lines.extend(fb.lines)
+                self.emit(f"    return {code}")
+                f = name
+            else:
+                f = self.function(params, _Rest(rest, body, node), inner, "row")
+            return f"expect_data({dist}, {f}, cx, {crc('batch|' + src(node.body))})"
+        if dk in ("dist", "unknown"):
+            if b.tupled:
+                raise CompileError("a discrete distribution draws a single value")
+            inner = sc.child({b.names[0]: Sym(self.py(b.names[0]), "index", 0)})
+            f = self.function((self.py(b.names[0]),), _Rest(rest, body, node), inner, "f")
+            return f"expect_cat({dist}, {f})"
+        if dk == "normal":
+            shape = self.noise_shape(b, node)
+            inner = sc.child({b.names[0]: Sym(self.py(b.names[0]), "tensor")})
+            f = self.function(("cx", self.py(b.names[0])), _Rest(rest, body, node), inner, "f")
+            tag = crc(f"{b.names[0]}|{src(node.body)}")
+            shp = "None" if shape is None else repr(tuple(shape))
+            return f"expect_normal({dist}, {shp}, {f}, cx, {tag}, samples)"
+        raise CompileError(f"cannot draw from {src(b.dist)} ({dk})")
+
+    def x__Rest(self, e, sc):
+        return self.expectation(list(e.binds), e.body, e.node, sc)
+
+    def noise_shape(self, b, node):
+        key = (src(node.body), b.names[0], src(b.dist))
+        slot = self.prog.ev.noise_slots.get(key)
+        if slot is not None and slot.shape is not None:
+            return slot.shape
+        if isinstance(b.dist, N.Name):
+            raise CompileError(f"the shape of '{b.names[0]}' drawn from N is unknown at compile time; "
+                               "write N(zeros(n), 1)")
+        return None
+
+    # ------------------------------------------------------------------ definitions
+
+    def local_def(self, name, d, sc: Scope):
+        """Emit a where-definition as statements; bind it in sc."""
+        py = self.py(name)
+        if isinstance(d, tuple):
+            sc.syms[name] = Sym(py, "tensor")
+            self.recurrence(name, d, sc, py)
+            return
+        body = push_where(d.body, d.where)
+        if d.params is not None:
+            sc.syms[name] = Sym(py, "fn")
+            inner = sc.child({p: Sym(self.py(p), "unknown") for p in d.params})
+            self.emit_def(py, tuple(self.py(p) for p in d.params), body, inner, index=d.index)
+            return
+        if d.index is not None:
+            sc.syms[name] = Sym(py, "tensor")
+            self.emit(f"{py} = {self.pointwise(d, body, sc)}")
+            return
+        sc.syms[name] = Sym(py, self.kind(body, sc))
+        self.emit(f"{py} = {self.expr(body, sc)}")
+
+    def emit_def(self, py, params: tuple, body, sc: Scope, index=None, extra_params=()):
+        self.emit(f"def {py}({', '.join(params + tuple(extra_params))}):")
+        outer = self.in_block(self.block.indent + 1)
+        if index is not None:
+            code = self.pointwise_body(index, body, sc)
+        else:
+            code = self.expr(body, sc)
+        fb = self.block
+        self.block = outer
+        self.block.lines.extend(fb.lines)
+        self.emit(f"    return {code}")
+
+    def pointwise(self, d, body, sc):
+        return self.pointwise_body(d.index, body, sc)
+
+    def pointwise_body(self, index, body, sc):
+        if not all(isinstance(i, N.Name) for i in index):
+            raise CompileError("base cases belong to recurrences")
+        names = tuple(i.id for i in index)
+        body = self.einstein(body, set(names), sc)
+        rs = self.ranges(names, body, sc)
+        if any(lo != 0 for lo, _ in rs):
+            raise CompileError("a pointwise definition must start at index 0")
+        inner = sc.child({n: Sym(self.py(n), "index", 0) for n in names})
+        f = self.function(tuple(self.py(n) for n in names), body, inner, "at")
+        return f"grid({f}, {self.range_list(rs)})"
+
+    def einstein(self, body, bound: set, sc: Scope):
+        terms = []
+
+        def split(e, sign):
+            if isinstance(e, N.BinOp) and e.op in ("+", "-"):
+                split(e.left, sign)
+                split(e.right, sign if e.op == "+" else -sign)
+            else:
+                terms.append((sign, e))
+
+        split(body, 1)
+        known = lambda n: sc.get(n) is not None or n in self.data or n in self.defs or n in BUILTINS
+        changed, out = False, None
+        for sign, t in terms:
+            names, inner = set(), set()
+            for n in walk(t):
+                if isinstance(n, N.Index):
+                    names |= {a.id for a in n.args if isinstance(a, N.Name)}
+                elif isinstance(n, N.Binder):           # indices bound inside the term are not summed
+                    for b in n.binds:
+                        inner |= set(getattr(b, "names", ())) | {getattr(b, "name", None)}
+                elif isinstance(n, N.Lambda):
+                    inner |= set(n.params)
+            free = sorted(n for n in names if n not in bound and n not in inner and not known(n))
+            if free:
+                changed = True
+                t = N.Binder("sum", tuple(N.BindVar(n) for n in free), t)
+            out = (t if sign > 0 else N.Neg(t)) if out is None else N.BinOp("+" if sign > 0 else "-", out, t)
+        return out if changed else body
+
+    def recurrence(self, name, defs, sc: Scope, py: str):
+        general = [d for d in defs if all(isinstance(i, N.Name) for i in d.index)]
+        bases = sorted((d for d in defs if d not in general), key=lambda d: int(d.index[0].text))
+        g = general[0]
+        t = g.index[0].id
+        body = push_where(g.body, g.where)
+        K = max(lag_of(n.args[0], t) for n in walk(body)
+                if isinstance(n, N.Index) and n.base == N.Name(name))
+        carry0 = self.tmp("carry")
+        base_codes = [self.expr(push_where(d.body, d.where), sc) for d in bases[:K]]
+        self.emit(f"{carry0} = jnp.stack([{', '.join(f'jnp.asarray({c}, dtype=jnp.float64)' for c in base_codes)}])")
+        (lo, hi), = self.ranges((t,), body, sc, exclude=name)
+        step = self.tmp("step")
+        carry = self.tmp("c")
+        self.emit(f"def {step}({carry}, {self.py(t)}):")
+        outer = self.in_block(self.block.indent + 1)
+        inner = sc.child({t: Sym(self.py(t), "index", 0),
+                          name: Sym(carry, "rec", extra={"t": t, "K": K})})
+        code = self.expr(body, inner)
+        fb = self.block
+        self.block = outer
+        self.block.lines.extend(fb.lines)
+        self.emit(f"    v = jnp.asarray({code}, dtype=jnp.float64)")
+        self.emit(f"    return jnp.concatenate([{carry}[1:], v[None]]), v")
+        self.emit(f"_, {py}_rest = jax.lax.scan({step}, {carry0}, jnp.arange({K}, {hi}))")
+        self.emit(f"{py} = jnp.concatenate([{carry0}, {py}_rest])")
+
+    # ------------------------------------------------------------------ selections
+
+    def selection_info(self, name):
+        from .solvers import setup, strategy_plan
+        from .values import Selection
+        ev = self.prog.ev
+        sel = self.prog[name]
+        if not isinstance(sel, Selection):
+            raise CompileError(f"'{name}' is not a selection")
+        plan = strategy_plan(ev, name, None)
+        with ev.mode(discovery=False, tracing=False, touched=None, uninit=None):
+            pb = setup(ev, sel, plan, name)
+        return sel, plan, pb
+
+    def compile_selection(self, name, d):
+        sel, plan, pb = self.selection_info(name)
+        node = sel.node
+        py = self.py(name)
+        if pb.cons:
+            raise CompileError(f"'{name}': constrained selections are not compiled yet")
+        if pb.nested:
+            raise CompileError(f"'{name}': selections containing inner selections are not compiled yet")
+        if node.body.__class__ is N.Binder and node.body.kind in ("min", "max") and \
+                any(isinstance(b, (N.BindType, N.BindRel)) for b in node.body.binds):
+            raise CompileError(f"'{name}': min-max games are not compiled yet")
+        sc = Scope()
+        var_lines, init_items, module_groups = [], [], []
+        for g in pb.groups:
+            if g.kind == "var":
+                s = g.slots[0]
+                pv = self.py(g.name)
+                sc.syms[g.name] = Sym(pv, "tensor", len(s.shape))
+                var_lines.append(f"{pv} = params[{g.name!r}]")
+                init_items.append(f"{g.name!r}: jnp.zeros({tuple(s.shape)!r})")
+            elif g.kind in ("module", "params"):
+                module_groups.append(g)
+            else:
+                raise CompileError(f"'{name}': function variables (u: R -> R) are not compiled yet")
+        sign = -1.0 if node.kind == "argmax" else 1.0
+        method = plan.method or ("lbfgs" if module_groups or pb.x0.size > 400 else "newton")
+        self.emit("")
+        self.emit(f"# ---- {name}: {node.kind}" + (f", solved with {plan.text}" if plan.text else ""))
+        self.emit(f"def {py}_objective(params, cx=CX):")
+        outer = self.in_block(self.block.indent + 1)
+        for line in var_lines:
+            self.emit(line)
+        code = self.expr(node.body, sc)
+        fb = self.block
+        self.block = outer
+        if module_groups:
+            self.emit("    with use_params(params):")
+            for line in fb.lines:
+                self.block.lines.append("    " + line)
+            self.emit(f"        return {code}")
+        else:
+            self.block.lines.extend(fb.lines)
+            self.emit(f"    return {code}")
+        mods = []
+        for g in module_groups:
+            if g.kind == "module":
+                mods.append(self.global_ref(g.name) if g.name in self.defs else self.py(g.name))
+            else:
+                refs = sorted({n.id for n in walk(node.body) if isinstance(n, N.Name)
+                               and n.id in self.defs and self.def_kind(n.id) == "fn"
+                               and self.defs[n.id].params is None})
+                mods += [self.global_ref(r) for r in refs]
+        self.emit(f"def {py}_init():")
+        mod_init = f"**{{m.id: _SCOPE[0][m.id] for m in modules_in({', '.join(mods)})}}, " if mods else ""
+        self.emit(f"    return {{{mod_init}{', '.join(init_items)}}}")
+        args = ", ".join(repr(a if not hasattr(a, 'item') else a.item()) for a in plan.args)
+        call = (f"solve({method!r}, {py}_objective, {{}}, args=({args}{',' if len(plan.args) == 1 else ''}),"
+                f" seed={{}}, batch={plan.batch!r}, sign={sign}, cx=CX)")
+        self.emit(f"def {py}_solve(params=None, seed=0):")
+        if plan.seeds and not mods:
+            shapes = {g.name: tuple(g.slots[0].shape) for g in pb.groups if g.kind == "var"}
+            self.emit(f"    # multi-start: {len(plan.seeds)} random starts, keep the best")
+            self.emit(f"    best = None")
+            self.emit(f"    for s in {list(plan.seeds)!r}:")
+            self.emit(f"        key, start = jax.random.PRNGKey(s), {{}}")
+            self.emit(f"        for name, shape in {shapes!r}.items():")
+            self.emit(f"            key, k = jax.random.split(key)")
+            self.emit(f"            start[name] = jax.random.normal(k, shape)")
+            self.emit(f"        p, info = " + call.format("start", "s"))
+            self.emit(f"        if best is None or {sign} * info['objective'] < {sign} * best[1]['objective']:")
+            self.emit(f"            best = (p, info)")
+            self.emit(f"    params, info = best")
+        else:
+            self.emit(f"    params = {py}_init() if params is None else params")
+            self.emit(f"    params, info = " + call.format("params", "seed"))
+        if mods:
+            self.emit("    _SCOPE[0].update({k: v for k, v in params.items() if k in _SCOPE[0]})")
+        self.emit(f"    return params, info")
+        self.emit(f"@cached")
+        self.emit(f"def {py}():")
+        vals = [repr(g.name) for g in pb.groups if g.kind == "var"]
+        if len(vals) == 1 and not mods:
+            self.emit(f"    return {py}_solve()[0][{vals[0]}]")
+        else:
+            self.emit(f"    return {py}_solve()[0]")
+        self.selections.append(name)
+
+    def compile_iterated(self, name, defs):
+        from .solvers import strategy_plan
+        ev = self.prog.ev
+        plan = strategy_plan(ev, name, None)
+        if plan.method not in ("adam", "sgd") or not plan.iterations:
+            raise CompileError(f"'{name}': iterated selections compile with  {name} via adam(lr, steps) iterations N")
+        general = [d for d in defs if all(isinstance(i, N.Name) for i in d.index)][0]
+        bases = sorted((d for d in defs if d is not general), key=lambda d: int(d.index[0].text))
+        t = general.index[0].id
+        body = push_where(general.body, general.where)
+        if not (isinstance(body, N.Binder) and body.kind in ("argmin", "argmax")):
+            raise CompileError(f"'{name}': the step of an iterated selection must be a selection")
+        if body.constraints or len(body.binds) != 1 or not isinstance(body.binds[0], N.BindType):
+            raise CompileError(f"'{name}': compile iterated selections over one typed variable, e.g. @+[W: [C, K]]")
+        K = max(lag_of(n.args[0], t) for n in walk(body) if isinstance(n, N.Index) and n.base == N.Name(name))
+        var = body.binds[0].name
+        sign = -1.0 if body.kind == "argmax" else 1.0
+        lr, steps = (float(plan.args[0]), int(plan.args[1])) if len(plan.args) > 1 else (1e-2, 100)
+        py = self.py(name)
+        self.emit("")
+        self.emit(f"# ---- {name}: iterated {body.kind}, each step {plan.text}, {plan.iterations} iterations")
+        self.emit("@cached")
+        self.emit(f"def {py}():")
+        outer = self.in_block(self.block.indent + 1)
+        sc = Scope()
+        base_codes = [self.expr(push_where(d.body, d.where), sc) for d in bases[:K]]
+        self.emit(f"carry0 = jnp.stack([{', '.join(f'jnp.asarray({c}, dtype=jnp.float64)' for c in base_codes)}])")
+        self.emit(f"shape = carry0.shape[1:]")
+        self.emit(f"def objective({self.py(var)}, carry, {self.py(t)}, cx):")
+        inner_sc = sc.child({var: Sym(self.py(var), "tensor", None), t: Sym(self.py(t), "index", 0),
+                             name: Sym("carry", "rec", extra={"t": t, "K": K})})
+        o2 = self.in_block(self.block.indent + 1)
+        code = self.expr(body.body, inner_sc)
+        fb = self.block
+        self.block = o2
+        self.block.lines.extend(fb.lines)
+        self.emit(f"    return {code}")
+        self.emit(f"def step(carry, {self.py(t)}):")
+        self.emit(f"    cx_t = CX.push({self.py(t)})")
+        self.emit(f"    base = cx_t.noise_key({crc('solver|' + name)})")
+        self.emit(f"    f = lambda x, key: {sign} * jnp.asarray(objective(x.reshape(shape), carry, {self.py(t)}, "
+                  f"cx_t.stochastic(key, {plan.batch!r})), dtype=jnp.float64)")
+        self.emit(f"    x = unrolled({plan.method!r}, f, jnp.ravel(carry[-1]), {lr}, {steps}, base)")
+        self.emit(f"    v = x.reshape(shape)")
+        self.emit(f"    return jnp.concatenate([carry[1:], v[None]]), v")
+        self.emit(f"_, rest = jax.lax.scan(step, carry0, jnp.arange({K}, {K + int(plan.iterations)}))")
+        self.emit(f"return jnp.concatenate([carry0, rest])")
+        fb = self.block
+        self.block = outer
+        self.block.lines.extend(fb.lines)
+        self.iterated.append(name)
+
+    # ------------------------------------------------------------------ program
+
+    def compile(self) -> str:
+        self.compute_needs_cx()
+        self.block = Block(1)
+        out_names = []
+        for name, m in self.modules.items():
+            self.compile_module(m)
+            out_names.append(name)
+        self.skipped = {}
+        for name, d in self.defs.items():
+            k = self.def_kind(name)
+            top, mark = self.block, len(self.block.lines)
+            try:
+                if k == "selection":
+                    self.compile_selection(name, d)
+                    out_names += [name, f"{name}_objective", f"{name}_init", f"{name}_solve"]
+                elif k == "iterated":
+                    self.compile_iterated(name, d)
+                    out_names.append(name)
+                else:
+                    self.compile_global(name, d)
+                    out_names.append(name)
+            except (CompileError, SelError) as err:
+                if self.strict:
+                    raise CompileError(f"{name}: {err}") from err
+                self.block = top                         # unwind any nested block
+                del self.block.lines[mark:]               # and drop the partial output
+                self.skipped[name] = str(err)
+                # a stub under every name the compiled definition would have had
+                stubs = [name] + ([f"{name}_objective", f"{name}_init", f"{name}_solve"]
+                                  if k == "selection" else [])
+                for s in stubs:
+                    self.emit("")
+                    self.emit(f"def {self.py(s)}(*args, **kwargs):")
+                    self.emit(f"    raise NotImplementedError({(name + ' not compiled: ' + str(err))!r})")
+                out_names += stubs
+        body = self.block.lines
+        data_params = ", ".join(f"{self.py(k)}" for k in self.data)
+        skipped = "".join(f"\n    {k}: {v}" for k, v in self.skipped.items())
+        lines = [f'"""Generated by sel from {self.name}.sel. Readable, standalone JAX: no SEL needed to run it.'
+                 + (f"\n\nNot compiled (calling these raises NotImplementedError):{skipped}" if skipped else "")
+                 + '"""',
+                 "import os", "", PRELUDE_SRC, "",
+                 "# ===========================================================================",
+                 f"# {self.name}.sel",
+                 "# ===========================================================================", "",
+                 f"def program(*, {data_params + ', ' if data_params else ''}seed=0, samples={self.samples}, base_dir='.'):",
+                 f'    """Build every definition of {self.name}.sel; returns them in a namespace."""',
+                 "    CX = Ctx(seed)"]
+        lines += [f"    {self.py(k)} = {self.wrap_data(k)}" for k in self.data if self.wrap_data(k) != self.py(k)]
+        lines += body
+        module_values = [n for n, d in self.defs.items() if isinstance(d, N.Def) and d.params is None
+                         and d.index is None and self.def_kind(n) == "fn"]
+        lines += ["", "    from types import SimpleNamespace",
+                  f"    ns = SimpleNamespace({', '.join(f'{self.py(n)}={self.py(n)}' for n in out_names)})"]
+        if module_values:
+            lines.append(f"    _SCOPE[0].update(init_modules(modules_in({', '.join(self.py(n) + '()' for n in module_values)}),"
+                         " jax.random.PRNGKey(seed)))")
+        lines += ["    return ns", "", ""]
+        lines += self.main_block()
+        return "\n".join(lines) + "\n"
+
+    def wrap_data(self, k):
+        from .data import Corpus
+        from .values import DataSet
+        v = self.data[k]
+        if isinstance(v, DataSet):
+            raise CompileError(f"pass '{k}' as arrays and build the data set in SEL with data(...)")
+        if isinstance(v, Corpus):
+            raise CompileError(f"load '{k}' in SEL with text(...) instead of passing a corpus")
+        if isinstance(v, (int, float, str)):
+            return self.py(k)
+        return f"jnp.asarray({self.py(k)})"
+
+    def compile_module(self, m):
+        py = self.py(m.name)
+        sc = Scope(None, {p: Sym(self.py(p), "tensor", 0) for p in m.params})
+        shapes = ", ".join(f"{d.name!r}: ({', '.join(self.expr(s, sc) for s in d.shape)},)" for d in m.decls)
+        self.emit("")
+        self.emit(f"def {py}({', '.join(self.py(p) for p in m.params)}):")
+        self.emit(f"    def body(p):")
+        for d in m.decls:
+            sc.syms[d.name] = Sym(f"p[{d.name!r}]", "tensor", len(d.shape))
+        outer = self.in_block(self.block.indent + 2)
+        code = self.expr(push_where(m.body, m.where), sc)
+        fb = self.block
+        self.block = outer
+        self.block.lines.extend(fb.lines)
+        self.emit(f"        return {code}")
+        self.emit(f"    return Module({m.name!r}, {{{shapes}}}, body)")
+
+    def compile_global(self, name, d):
+        py = self.py(name)
+        self.emit("")
+        if isinstance(d, tuple):
+            self.emit("@cached")
+            self.emit(f"def {py}():")
+            outer = self.in_block(self.block.indent + 1)
+            self.recurrence(name, d, Scope(), "value")
+            self.emit("return value")
+            fb = self.block
+            self.block = outer
+            self.block.lines.extend(fb.lines)
+            return
+        body = push_where(d.body, d.where)
+        if d.params is not None:
+            sc = Scope(None, {p: Sym(self.py(p), "unknown") for p in d.params})
+            extra = ("cx=CX",) if name in self.needs_cx else ()
+            self.emit_def(py, tuple(self.py(p) for p in d.params), body, sc, index=d.index, extra_params=extra)
+            return
+        # a module (or pipeline) is built once; a tensor that reads parameters is recomputed
+        uses_params = self.def_kind(name) != "fn" and (
+            any(isinstance(n, N.Name) and n.id in self.defs and self.def_kind(n.id) == "fn"
+                and self.defs[n.id].params is None for n in walk(body)) or
+            any(isinstance(n, N.Name) and n.id in self.modules for n in walk(body)))
+        if not uses_params:
+            self.emit("@cached")
+        self.emit(f"def {py}(cx=CX):" if uses_params else f"def {py}():")
+        outer = self.in_block(self.block.indent + 1)
+        if not uses_params:
+            self.emit("cx = CX")
+        code = self.pointwise(d, body, Scope()) if d.index is not None else self.expr(body, Scope())
+        fb = self.block
+        self.block = outer
+        self.block.lines.extend(fb.lines)
+        self.emit(f"    return {code}")
+
+    def main_block(self):
+        lines = ['if __name__ == "__main__":',
+                 "    import sys, time",
+                 "    arrays = dict(np.load(sys.argv[1])) if len(sys.argv) > 1 else {}",
+                 "    arrays = {k: (v.item() if v.ndim == 0 else v) for k, v in arrays.items()}",
+                 f"    ns = program(**{{k: arrays[k] for k in {list(self.data)!r} if k in arrays}},"
+                 " base_dir=os.path.dirname(os.path.abspath(sys.argv[1])) if len(sys.argv) > 1 else '.')"]
+        for s in [s for s in self.selections if s not in self.skipped]:
+            lines += [f"    t = time.time(); params, info = ns.{self.py(s)}_solve()",
+                      f"    print({s!r}, info, f'{{time.time() - t:.1f}} s')"]
+        for s in self.iterated:
+            lines += [f"    t = time.time(); v = ns.{self.py(s)}()",
+                      f"    print({s!r}, 'iterates', v.shape, f'{{time.time() - t:.1f}} s')"]
+        return lines
+
+
+@dataclass(frozen=True)
+class _Rest:
+    """Internal: the remaining draws of an expectation, compiled as one function body."""
+    binds: list
+    body: object
+    node: object
+
+    def __hash__(self):
+        return id(self)
+
+
+PRELUDE_SRC = (Path(__file__).with_name("_prelude.py")).read_text()
+
+
+def compile_source(source: str, data: dict | None = None, base_dir: str | None = None,
+                   name: str = "program", seed: int = 0, samples: int = 64, strict: bool = False) -> str:
+    return Compiler(source, data, base_dir, seed, samples, name, strict).compile()
+
+
+def compile_file(path, data: dict | None = None, out=None, samples: int = 64, strict: bool = False) -> str:
+    path = Path(path)
+    code = compile_source(path.read_text(), data, str(path.parent.resolve()), path.stem,
+                          samples=samples, strict=strict)
+    if out:
+        Path(out).write_text(code)
+    return code

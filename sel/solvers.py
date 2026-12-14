@@ -1,0 +1,875 @@
+"""Solving selections: decision variables, strategies, solvers, witnesses.
+
+A selection is solved in five steps:
+
+1. Collect decision variables: inline `?x` parameters, binder variables
+   (`@[w]`, `@[mu: [k, d]]`, `@[l >= 0]`, `@[u: R -> R]`), modules named in a
+   binder (`@[net]`), and for a bare `@` every module parameter the objective
+   touches.
+2. Discover their shapes by evaluating the objective (see evaluator.py).
+3. Flatten them into one vector x and build f(x) and the constraint residuals.
+4. Pick a solver: the strategy file's choice if there is one, otherwise a
+   default by problem structure.
+5. Write the solution back into the store and return a Witness that records
+   how it was found and how good the evidence is.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+import scipy.optimize as so
+from jax.flatten_util import ravel_pytree
+
+from . import nodes as N
+from .evaluator import group_defs, poison, src, walk
+from .values import (UNKNOWN, ChebConst, ChebFn, Fn, Range, SelError, Selection, Slot, SlotRef,
+                     Thunk, Uninit, Witness)
+
+GRADIENT_METHODS = {"newton", "lbfgs", "adam", "sgd", "lsq", "gda"}
+STOCHASTIC = {"adam", "sgd", "gda"}         # fresh noise (and minibatches) every step
+FREE_METHODS = {"grid", "nelder"}
+SELECTING = {"argmin", "argmax"}
+
+
+# ---------------------------------------------------------------- strategies
+
+@dataclass
+class Plan:
+    method: str | None = None
+    args: list = field(default_factory=list)
+    disc: dict = field(default_factory=dict)
+    seeds: list | None = None
+    samples: int | None = None
+    batch: int | None = None
+    iterations: int | None = None
+    lr: float | None = None
+    text: str | None = None
+
+
+def strategy_plan(ev, label: str, via) -> Plan:
+    from .parser import parse
+
+    plan = Plan()
+    stmt = None
+    if via is not None:
+        try:
+            (stmt,) = parse(f"{label or 'it'} via {via}")
+        except Exception as err:
+            raise SelError(f"cannot read strategy '{via}': {err}") from None
+    else:
+        lines = ev.prog.strategies.get(label)
+        if lines:
+            stmt = lines[0]
+    if stmt is None:
+        return plan
+
+    plan.text = src(stmt.solver)
+    solver = stmt.solver
+    if isinstance(solver, N.Name):
+        plan.method = solver.id
+    elif isinstance(solver, N.Call) and isinstance(solver.fn, N.Name):
+        plan.method = solver.fn.id
+        plan.args = [ev.value(ev.eval(a, ev.prog.globals)) for a in solver.args]
+    else:
+        raise SelError(f"unknown solver {src(solver)}")
+    if plan.method not in GRADIENT_METHODS | FREE_METHODS:
+        raise SelError(f"unknown solver '{plan.method}'; available: "
+                       + ", ".join(sorted(GRADIENT_METHODS | FREE_METHODS)))
+
+    for opt in stmt.options:
+        if opt.key == "disc":
+            v = opt.value
+            if not (isinstance(v, N.Call) and isinstance(v.fn, N.Name)):
+                raise SelError(f"disc needs a basis such as cheb(32), got {src(v)}")
+            plan.disc[opt.target] = (v.fn.id, [ev.value(ev.eval(a, ev.prog.globals)) for a in v.args])
+        elif opt.key == "seeds":
+            v = ev.eval(opt.value, ev.prog.globals)
+            if isinstance(v, Range):
+                plan.seeds = list(range(int(v.lo), int(v.hi) + 1))
+            else:
+                plan.seeds = list(range(int(ev.value(v))))
+        elif opt.key == "iterations":
+            plan.iterations = int(ev.value(ev.eval(opt.value, ev.prog.globals)))
+        elif opt.key == "batch":
+            plan.batch = int(ev.value(ev.eval(opt.value, ev.prog.globals)))
+        elif opt.key == "samples":
+            plan.samples = int(ev.value(ev.eval(opt.value, ev.prog.globals)))
+        elif opt.key == "inner":
+            pass            # inner strategies are chosen by the inner selection's own label
+        else:
+            raise SelError(f"unknown strategy option '{opt.key}'")
+    return plan
+
+
+# ---------------------------------------------------------------- decision variables
+
+@dataclass
+class Group:
+    name: str
+    slots: list
+    kind: str               # var | fun | module | params
+    obj: object = None
+
+
+def collect_params(node) -> list:
+    """?names owned by this selection (not by selections nested inside it)."""
+    out = []
+
+    def visit(e, top):
+        if isinstance(e, N.Binder) and e.kind in SELECTING and not top:
+            return
+        if isinstance(e, N.Param) and e.name not in out:
+            out.append(e.name)
+        if hasattr(e, "__dataclass_fields__"):
+            for f in e.__dataclass_fields__:
+                v = getattr(e, f)
+                for x in (v if isinstance(v, tuple) else (v,)):
+                    if hasattr(x, "__dataclass_fields__"):
+                        visit(x, False)
+
+    visit(node, True)
+    return out
+
+
+KINKED = {"relu", "abs", "min", "max", "clip", "sign"}
+
+
+def nonsmooth_parts(node) -> list:
+    found = []
+    for n in walk(node.body):
+        if isinstance(n, N.Name) and n.id in KINKED:
+            found.append(n.id)
+        elif isinstance(n, N.Norm) and n.sub == "1":
+            found.append("an L1 norm")
+        elif isinstance(n, N.Binder) and n.kind in ("min", "max") and n is not node:
+            found.append(f"{n.kind}[...]")
+    return sorted(set(found))
+
+
+def find_domain(ev, node, env):
+    for n in walk(node.body):
+        if isinstance(n, N.Binder) and n.kind == "int" and n.binds \
+                and isinstance(n.binds[0], N.BindIn):
+            r = ev.eval(n.binds[0].domain, env)
+            if isinstance(r, Range):
+                return float(np.asarray(r.lo)), float(np.asarray(r.hi))
+    return -1.0, 1.0
+
+
+def type_shape(ev, t, env) -> tuple:
+    if isinstance(t, N.TShape):
+        return tuple(int(np.asarray(ev.value(ev.eval(e, env)))) for e in t.shape)
+    if isinstance(t, N.TBase) and t.name == "R":
+        return () if t.shape is None else type_shape(ev, N.TShape(t.shape), env)
+    raise SelError(f"cannot select over values of type {t}")
+
+
+def residual(ev, c, env):
+    from .evaluator import Let
+    while isinstance(c, Let):                     # constraints that use where-definitions
+        env = env.child()
+        for name, group in group_defs(c.defs).items():
+            env.vars[name] = Thunk(lambda g=group, e=env: ev.def_value(g, e), name)
+        c = c.body
+    if not (isinstance(c, N.BinOp) and c.op in ("=", "<=", "<", ">=", ">")):
+        raise SelError(f"constraint {src(c)} must be a comparison (=, <=, >=)")
+    free = ev.free_indices(c, env)
+    if free:                                      # x[t+1] = A x[t] + B u[t]: one equation per t
+        _, _, vals = ev.index_grid(free, N.BinOp("-", c.left, c.right), env)
+        d = UNKNOWN if vals is None else vals
+        if d is UNKNOWN:
+            return ("eq" if c.op == "=" else "ineq"), d
+        return ("eq", d) if c.op == "=" else ("ineq", d if c.op in ("<=", "<") else -d)
+    left = ev.value(ev.eval(c.left, env))
+    right = ev.value(ev.eval(c.right, env))
+    # a bound like x >= 0 broadcasts, so a scalar side says nothing about x's shape
+    if (isinstance(left, Uninit) and jnp.ndim(right) == 0 and not isinstance(right, Uninit)) or \
+            (isinstance(right, Uninit) and jnp.ndim(left) == 0 and not isinstance(left, Uninit)):
+        return ("eq" if c.op == "=" else "ineq"), UNKNOWN
+    d = ev.arith("-", left, right)
+    if poison(d):
+        return "ineq", d
+    if c.op == "=":
+        return "eq", d
+    if c.op in ("<=", "<"):
+        return "ineq", d
+    return "ineq", -d
+
+
+# ---------------------------------------------------------------- solve
+
+_DEPTH = [0]
+
+
+def maybe_jit(f):
+    """Compile at the top level; run eagerly inside another solve.
+
+    An inner selection is re-solved for every evaluation of the outer
+    objective, each time with a new closure, so compiling it would mean
+    recompiling every time. Eager execution reuses JAX's per-operation cache.
+    """
+    return jax.jit(f) if _DEPTH[0] <= 1 else f
+
+
+def solve(ev, sel: Selection, via=None, fresh: bool = False) -> Witness:
+    if sel.witness is not None and via is None and not fresh:
+        return sel.witness
+    _DEPTH[0] += 1
+    try:
+        with ev.mode(discovery=False, tracing=False, touched=None, uninit=None, nested_seen=False):
+            w = _solve(ev, sel, via)
+    finally:
+        _DEPTH[0] -= 1
+    if via is None:
+        sel.witness = w
+    return w
+
+
+def _solve(ev, sel: Selection, via) -> Witness:
+    label = sel.label or sel.node.kind
+    plan = strategy_plan(ev, label, via)
+    if plan.samples:
+        with ev.mode(samples=plan.samples):
+            return _solve_plan(ev, sel, plan, label)
+    return _solve_plan(ev, sel, plan, label)
+
+
+def declare(ev, node, env, plan: Plan, label: str):
+    """The decision variables of one selection: (env entries, groups, constraints, positive vars)."""
+    implicit = collect_params(node)
+    binds = [N.BindVar(n) for n in implicit] + list(node.binds)
+    local, groups, cons, positive = {}, [], list(node.constraints), set()
+    for b in binds:
+        if isinstance(b, N.BindVar):
+            if b.name not in implicit and env.has(b.name):
+                existing = ev.lookup(env, b.name)
+                if isinstance(existing, Fn) and existing.slots(ev):
+                    groups.append(Group(b.name, existing.slots(ev), "module", existing))
+                    continue
+            slot = Slot(b.name)
+            local[b.name] = SlotRef(slot)
+            groups.append(Group(b.name, [slot], "var"))
+        elif isinstance(b, N.BindType):
+            if isinstance(b.type, N.TFun):
+                basis, args = plan.disc.get(b.name, ("cheb", [24]))
+                if basis != "cheb":
+                    raise SelError(f"discretisation '{basis}' is not supported yet; use cheb(n)")
+                lo, hi = find_domain(ev, node, env)
+                slot = Slot(b.name, (int(args[0]),))
+                f = ChebFn(b.name, slot, lo, hi)
+                local[b.name] = f
+                groups.append(Group(b.name, [slot], "fun", f))
+            else:
+                slot = Slot(b.name, type_shape(ev, b.type, env))
+                local[b.name] = SlotRef(slot)
+                groups.append(Group(b.name, [slot], "var"))
+        elif isinstance(b, N.BindRel):
+            slot = Slot(b.name)
+            slot.fallback = ()                   # a bound alone suggests a scalar
+            local[b.name] = SlotRef(slot)
+            groups.append(Group(b.name, [slot], "var"))
+            cons.append(N.BinOp(b.op, N.Name(b.name), b.expr))
+            if b.op in (">=", ">") and b.expr == N.Num("0"):
+                positive.add(b.name)
+        else:
+            raise SelError(f"cannot select over '{src(b)}' in {label}")
+    return local, groups, cons, positive
+
+
+@dataclass
+class Problem:
+    node: object
+    label: str
+    groups: list
+    decision: list
+    cons: list
+    positive: set
+    env: object
+    x0: object
+    unravel: object
+    sign: float
+    F: object
+    RES: object
+    nested: bool
+    nested_constrained: bool
+
+
+def setup(ev, sel: Selection, plan: Plan, label: str) -> Problem:
+    """Decision variables, shapes, and the objective/constraints as functions of one flat vector."""
+    node, env = sel.node, sel.env
+    local, groups, cons, positive = declare(ev, node, env, plan, label)
+    env2 = env.child(local)
+
+    # 2. shapes (constraints first: simple bounds like l >= 0 fix shapes early)
+    def everything():
+        for c in cons:
+            residual(ev, c, env2)
+        ev.eval(node.body, env2)
+
+    with ev.mode(nested_seen=False, nested_constrained=False):
+        touched = ev.discover(everything)
+        nested, nested_constrained = ev.nested_seen, ev.nested_constrained
+
+    if node.bare:
+        chosen = {s.id for g in groups for s in g.slots}
+        extra = [s for s in touched.values()
+                 if s.owner and s.id not in chosen and s.id not in ev.overrides]
+        if extra:
+            groups.append(Group("parameters", extra, "params"))
+    decision = [s for g in groups for s in g.slots]
+    if not decision:
+        raise SelError(f"'{label}' has nothing to choose: add ?x variables or name them in @[...]")
+
+    # 3. objective and constraints as functions of one flat vector
+    sign = -1.0 if node.kind in ("argmax", "max") else 1.0
+    x0, unravel = ravel_pytree([jnp.asarray(ev.read(s), dtype=jnp.float64) for s in decision])
+    if ev.warm_start is not None and label == ev.warm_label and jnp.size(ev.warm_start) == x0.size:
+        x0 = jnp.ravel(jnp.asarray(ev.warm_start, dtype=jnp.float64))     # continue from the last iterate
+
+    def bind(x):
+        return ev.override(dict(zip(decision, unravel(x))))
+
+    def stochastic(key):
+        return ev.mode(step_key=key, batch=plan.batch if key is not None else None)
+
+    def F(x, tracing=True, key=None):
+        with bind(x), ev.mode(tracing=tracing), stochastic(key):
+            return sign * ev.scalar(ev.eval(node.body, env2), label)
+
+    def RES(x, tracing=True, key=None):
+        with bind(x), ev.mode(tracing=tracing), stochastic(key):
+            eq, ineq = [], []
+            for c in cons:
+                kind, r = residual(ev, c, env2)
+                (eq if kind == "eq" else ineq).append(jnp.ravel(jnp.asarray(r, dtype=jnp.float64)))
+            cat = lambda xs: jnp.concatenate(xs) if xs else jnp.zeros(0)
+            return cat(eq), cat(ineq)
+
+    return Problem(node, label, groups, decision, cons, positive, env2, x0, unravel, sign, F, RES,
+                   nested, nested_constrained)
+
+
+def is_saddle(ev, node, env) -> bool:
+    """@[x] ^[y] f  or  @+[x] _[y] f, with continuous inner variables."""
+    inner = node.body
+    if not (isinstance(inner, N.Binder) and node.kind in ("argmin", "min", "argmax", "max")):
+        return False
+    opposite = {"argmin": "max", "min": "max", "argmax": "min", "max": "min"}[node.kind]
+    if inner.kind != opposite:
+        return False
+    return any(isinstance(b, (N.BindType, N.BindRel)) or
+               (isinstance(b, N.BindVar) and env.has(b.name)) for b in inner.binds)
+
+
+def solve_saddle(ev, sel: Selection, plan: Plan, label: str) -> Witness:
+    """Two-player zero-sum game: alternating gradient descent-ascent."""
+    node, env = sel.node, sel.env
+    inner = node.body
+    if node.constraints or inner.constraints:
+        raise SelError(f"'{label}': constraints in min-max problems are not supported yet")
+    o_local, o_groups, o_cons, _ = declare(ev, node, env, plan, label)
+    env2 = env.child(o_local)
+    i_local, i_groups, i_cons, _ = declare(ev, inner, env2, plan, label)
+    if o_cons or i_cons:
+        raise SelError(f"'{label}': bounds on min-max variables are not supported yet")
+    env3 = env2.child(i_local)
+    touched = ev.discover(lambda: ev.eval(inner.body, env3))
+    if node.bare:
+        taken = {s.id for g in o_groups + i_groups for s in g.slots}
+        extra = [s for s in touched.values() if s.owner and s.id not in taken and s.id not in ev.overrides]
+        if extra:
+            o_groups.append(Group("parameters", extra, "params"))
+    xs = [s for g in o_groups for s in g.slots]
+    ys = [s for g in i_groups for s in g.slots]
+    if not xs or not ys:
+        raise SelError(f"'{label}': both players need variables to choose")
+    x0, ux = ravel_pytree([jnp.asarray(ev.read(s), dtype=jnp.float64) for s in xs])
+    y0, uy = ravel_pytree([jnp.asarray(ev.read(s), dtype=jnp.float64) for s in ys])
+    outer_sign = 1.0 if node.kind in ("argmin", "min") else -1.0      # minimiser of outer_sign * f
+
+    def f(x, y, key=None):
+        with ev.override({**dict(zip(xs, ux(x))), **dict(zip(ys, uy(y)))}), \
+                ev.mode(tracing=True, step_key=key, batch=plan.batch if key is not None else None):
+            return outer_sign * ev.scalar(ev.eval(inner.body, env3), label)
+
+    method = plan.method or "gda"
+    if method not in ("gda", "adam"):
+        raise SelError(f"'{label}' is a min-max game; solve it with via gda(lr, steps) or via adam(lr, steps)")
+    lr = float(plan.args[0]) if plan.args else (0.05 if method == "gda" else 0.01)
+    steps = int(plan.args[1]) if len(plan.args) > 1 else 5000
+    gx = jax.jit(jax.grad(f, argnums=0))
+    gy = jax.jit(jax.grad(f, argnums=1))
+    b1, b2, eps = 0.9, 0.999, 1e-8
+
+    @jax.jit
+    def step(x, y, mx, vx, my, vy, t, key):
+        dx = jax.grad(f, argnums=0)(x, y, jax.random.fold_in(key, 0))
+        if method == "adam":
+            mx, vx = b1 * mx + (1 - b1) * dx, b2 * vx + (1 - b2) * dx * dx
+            dx = (mx / (1 - b1 ** t)) / (jnp.sqrt(vx / (1 - b2 ** t)) + eps)
+        x = x - lr * dx                                   # minimiser moves first
+        dy = jax.grad(f, argnums=1)(x, y, jax.random.fold_in(key, 1))
+        if method == "adam":
+            my, vy = b1 * my + (1 - b1) * dy, b2 * vy + (1 - b2) * dy * dy
+            dy = (my / (1 - b1 ** t)) / (jnp.sqrt(vy / (1 - b2 ** t)) + eps)
+        y = y + lr * dy                                   # then the maximiser responds
+        return x, y, mx, vx, my, vy
+
+    x, y = x0, y0
+    mx = vx = jnp.zeros_like(x0)
+    my = vy = jnp.zeros_like(y0)
+    base = jax.random.PRNGKey(ev.store.seed)
+    for t in range(1, steps + 1):
+        x, y, mx, vx, my, vy = step(x, y, mx, vx, my, vy, float(t), jax.random.fold_in(base, t))
+    gnx, gny = float(jnp.linalg.norm(gx(x, y))), float(jnp.linalg.norm(gy(x, y)))
+    fx = float(jax.jit(f)(x, y))
+    for s, v in zip(xs, ux(x)):
+        ev.store.values[s.id] = v
+    for s, v in zip(ys, uy(y)):
+        ev.store.values[s.id] = v
+    values = {}
+    for g in o_groups + i_groups:
+        if g.kind == "var":
+            values[g.name] = np.asarray(ev.store.values[g.slots[0].id])
+        else:
+            for s in g.slots:
+                values[s.name] = np.asarray(ev.store.values[s.id])
+    objective = outer_sign * fx
+    scale = 1.0 + abs(objective)
+    picks = [jnp.asarray(values[g.name]) if g.kind == "var" else g.obj for g in o_groups]
+    value = objective if node.kind in ("min", "max") else (picks[0] if len(picks) == 1 else tuple(picks))
+    return Witness(label=label, kind=node.kind, values=values, value=value, objective=objective,
+                   violation=0.0, method=describe(method, plan), iterations=steps,
+                   converged=(max(gnx, gny) <= 1e-6 * scale) or None, grad_norm=max(gnx, gny),
+                   note=("saddle point by alternating gradient descent-ascent with fresh noise"
+                         + (f" and minibatches of {plan.batch}" if plan.batch else "")
+                         + " each step; the gradient norm covers both players on the full data; "
+                         "for non-convex games this is a local equilibrium at best"))
+
+
+def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
+    if is_saddle(ev, sel.node, sel.env):
+        return solve_saddle(ev, sel, plan, label)
+    pb = setup(ev, sel, plan, label)
+    node, groups, decision, positive = pb.node, pb.groups, pb.decision, pb.positive
+    x0, unravel, sign, F, RES = pb.x0, pb.unravel, pb.sign, pb.F, pb.RES
+    # Gradients flow through inner selections (implicit differentiation) unless
+    # an inner selection has constraints; then only derivative-free methods work.
+    nested = pb.nested_constrained
+
+    # Concrete (non-differentiated) evaluations: compiled unless the objective
+    # contains an inner selection, which must run eagerly.
+    if nested:
+        Fval = lambda x: F(x, tracing=False)
+        Rval = lambda x: RES(x, tracing=False)
+    else:
+        Fval, Rval = maybe_jit(F), maybe_jit(RES)
+
+    # 4. solver
+    method = plan.method
+    has_params = any(g.kind in ("module", "params") for g in groups)
+    if method == "lsq":
+        method = "newton"
+    if method is None:
+        if nested:
+            method = "grid" if x0.size == 1 else "nelder"
+        elif has_params or x0.size > 400:
+            method = "lbfgs"
+        else:
+            method = "newton"
+    if nested and method in GRADIENT_METHODS:
+        raise SelError(f"'{label}' contains an inner selection with constraints, which cannot be "
+                       "differentiated yet; use via grid(...) or via nelder")
+
+    starts, best = [], None
+    for seed in (plan.seeds or [None]):
+        if seed is None:
+            xs = x0
+        else:
+            key = jax.random.PRNGKey(seed)
+            vals = []
+            for s in decision:
+                key, k = jax.random.split(key)
+                vals.append(s.initial(k, randomize=True))
+            xs, _ = ravel_pytree([jnp.asarray(v, dtype=jnp.float64) for v in vals])
+        if method in FREE_METHODS:
+            Fc = lambda x: float(Fval(jnp.asarray(x)))
+            Rc = lambda x: tuple(np.asarray(r) for r in Rval(jnp.asarray(x)))
+            x, info = derivative_free(method, Fc, Rc, np.asarray(xs), plan.args,
+                                      positive=bool(positive) and x0.size == 1)
+        else:
+            x, info = constrained(method, F, RES, Rval, xs, plan.args,
+                                  keyed=method in STOCHASTIC, seed=seed or 0)
+            if method in STOCHASTIC:
+                # judge the result on the full data with fixed noise, not on the last minibatch
+                gn = float(jnp.linalg.norm(maybe_jit(jax.grad(F))(jnp.asarray(x))))
+                info["grad_norm"] = gn
+                info["converged"] = None        # a step budget, not a convergence test
+        fx = float(Fval(x))
+        starts.append(sign * fx)
+        score = fx + 1e6 * info["violation"] ** 2
+        if best is None or score < best[0]:
+            best = (score, x, info, fx)
+
+    _, x, info, fx = best
+
+    # 5. commit and report
+    for s, v in zip(decision, unravel(jnp.asarray(x))):
+        ev.store.values[s.id] = v
+    values = {}
+    for g in groups:
+        if g.kind == "var":
+            values[g.name] = np.asarray(ev.store.values[g.slots[0].id])
+        elif g.kind == "fun":
+            values[g.name] = BoundFn(ev, g.obj)
+        else:
+            for s in g.slots:
+                values[s.name] = np.asarray(ev.store.values[s.id])
+    objective = sign * fx
+    if node.kind in ("min", "max"):
+        value = jnp.asarray(objective)
+    else:
+        picks = []
+        for g in groups:
+            if g.kind == "var":
+                picks.append(jnp.asarray(values[g.name]))
+            elif g.kind in ("fun", "module"):
+                picks.append(g.obj)
+            else:
+                picks.append({s.name: values[s.name] for s in g.slots})
+        value = picks[0] if len(picks) == 1 else tuple(picks)
+
+    note = ("best point of a grid search, then refined locally" if method == "grid"
+            else "local search; convexity is not checked, so this may be a local optimum")
+    if pb.nested and not pb.nested_constrained:
+        note += "; gradients pass through inner selections by implicit differentiation"
+    if method in STOCHASTIC:
+        note = ("stochastic: fresh noise every step"
+                + (f" and minibatches of {plan.batch}" if plan.batch else "")
+                + "; objective and gradient norm are measured on the full data with fixed noise")
+    if "edge" in info:
+        note += (f"; the best value is at the edge of the search grid ({info['edge']:g}), "
+                 "so the optimum may lie outside it -- widen the grid with via grid(...)")
+    kinks = nonsmooth_parts(node)
+    if kinks and method in GRADIENT_METHODS | {"lsq"}:
+        note += (f"; the objective is not smooth ({', '.join(kinks)}), so the gradient test of "
+                 "convergence is unreliable -- check the solution directly")
+    return Witness(label=label, kind=node.kind, values=values, value=value, objective=objective,
+                   violation=info["violation"], method=describe(method, plan),
+                   iterations=info["iterations"], converged=info["converged"],
+                   grad_norm=info.get("grad_norm"), starts=starts if len(starts) > 1 else [],
+                   note=note)
+
+
+def solve_differentiable(ev, sel: Selection):
+    """Solve an inner selection inside a function JAX is differentiating.
+
+    The solution x*(theta) of grad f(x, theta) = 0 is found by Newton's method,
+    and its derivative with respect to everything the objective closes over
+    (the outer variables) comes from the implicit function theorem, via
+    jax.lax.custom_root. Assumes the inner problem is smooth and locally
+    strongly convex at its solution.
+    """
+    label = sel.label or sel.node.kind
+    plan = strategy_plan(ev, label, None)
+    if plan.method in ("adam", "sgd"):
+        return solve_unrolled(ev, sel, plan, label)
+    pb = setup(ev, sel, Plan(), label)
+    if pb.cons:
+        raise SelError(f"'{label}' has constraints; differentiating through a constrained inner "
+                       "selection is not supported yet -- solve the outer one via grid(...) or via nelder")
+    if any(g.kind in ("module", "params") for g in pb.groups):
+        raise SelError(f"'{label}': differentiating through an inner selection over network "
+                       "parameters is not supported yet")
+    f = pb.F
+    grad = jax.grad(f)
+    n = pb.x0.size
+
+    def newton_solve(g, x):
+        def step(_, z):
+            return z - jnp.linalg.solve(jax.jacobian(g)(z) + 1e-10 * jnp.eye(n), g(z))
+        return jax.lax.fori_loop(0, 30, step, x)
+
+    def tangent_solve(g, y):
+        return jnp.linalg.solve(jax.jacobian(g)(y), y)
+
+    x = jax.lax.custom_root(grad, pb.x0, newton_solve, tangent_solve)
+    if pb.node.kind in ("min", "max"):
+        return pb.sign * f(x)
+    parts = pb.unravel(x)
+    picks = []
+    for g, v in zip(pb.groups, parts):
+        if g.kind == "fun":
+            picks.append(ChebConst(g.name, v, g.obj.a, g.obj.b))
+        else:
+            picks.append(v)
+    return picks[0] if len(picks) == 1 else tuple(picks)
+
+
+def solve_unrolled(ev, sel: Selection, plan: Plan, label: str):
+    """Inside a trace: a fixed number of Adam/SGD steps (gradients flow through the unrolled steps)."""
+    pb = setup(ev, sel, plan, label)
+    if pb.cons:
+        raise SelError(f"'{label}': constraints are not supported for unrolled inner solves")
+    lr = float(plan.args[0]) if plan.args else 1e-2
+    steps = int(plan.args[1]) if len(plan.args) > 1 else 100
+    rule = plan.method
+    base = ev.noise_key(f"solver|{label}")
+    b1, b2, eps = 0.9, 0.999, 1e-8
+
+    def body(t, carry):
+        x, m, v = carry
+        g = jax.grad(lambda z: pb.F(z, key=jax.random.fold_in(base, t)))(x)
+        if rule == "sgd":
+            m = 0.9 * m + g
+            return x - lr * m, m, v
+        m, v = b1 * m + (1 - b1) * g, b2 * v + (1 - b2) * g * g
+        tt = t + 1.0
+        return x - lr * (m / (1 - b1 ** tt)) / (jnp.sqrt(v / (1 - b2 ** tt)) + eps), m, v
+
+    zeros = jnp.zeros_like(pb.x0)
+    x, _, _ = jax.lax.fori_loop(0, steps, body, (pb.x0, zeros, zeros))
+    if pb.node.kind in ("min", "max"):
+        return pb.sign * pb.F(x)
+    parts = pb.unravel(x)
+    picks = [ChebConst(g.name, v, g.obj.a, g.obj.b) if g.kind == "fun" else v
+             for g, v in zip(pb.groups, parts)]
+    return picks[0] if len(picks) == 1 else tuple(picks)
+
+
+class BoundFn:
+    """A solved function variable, callable from Python."""
+
+    def __init__(self, ev, fn: Fn):
+        self.ev, self.fn = ev, fn
+
+    def __call__(self, t):
+        return np.asarray(self.fn.call(self.ev, (jnp.asarray(t, dtype=jnp.float64),)))
+
+    def derivative(self, t, order: int = 1):
+        from .values import DerivFn
+        f = self.fn
+        for _ in range(order):
+            f = DerivFn(f)
+        return np.asarray(f.call(self.ev, (jnp.asarray(t, dtype=jnp.float64),)))
+
+    def __repr__(self) -> str:
+        return repr(self.fn)
+
+
+def describe(method: str, plan: Plan) -> str:
+    if plan.text and plan.method == method:
+        return plan.text
+    return method + (" (default)" if plan.method is None else "")
+
+
+# ---------------------------------------------------------------- constrained optimisation
+
+def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: int = 0):
+    """Augmented Lagrangian around a smooth inner solver."""
+    inner = {"newton": newton, "lbfgs": lbfgs, "adam": adam, "sgd": sgd}[method]
+    extra = {"keyed": True, "seed": seed} if keyed else {}
+    eq0, in0 = Rval(x0)
+    if eq0.size == 0 and in0.size == 0:
+        fun = (lambda z, k: F(z, key=k)) if keyed else (lambda z: F(z))
+        x, info = inner(fun, x0, *args, **extra)
+        info["violation"] = 0.0
+        return x, info
+
+    def penalty(val, eq, ineq, lam, mu, rho):
+        val = val + lam @ eq + 0.5 * rho * (eq @ eq)
+        return val + (jnp.sum(jnp.maximum(0.0, mu + rho * ineq) ** 2) - jnp.sum(mu ** 2)) / (2 * rho)
+
+    if keyed:
+        def L(z, k, lam, mu, rho):
+            eq, ineq = RES(z, key=k)
+            return penalty(F(z, key=k), eq, ineq, lam, mu, rho)
+        compiled = inner.prepare(L, keyed=True)
+    else:
+        def L(z, lam, mu, rho):
+            eq, ineq = RES(z)
+            return penalty(F(z), eq, ineq, lam, mu, rho)
+        compiled = inner.prepare(L)
+    lam, mu, rho = jnp.zeros(eq0.size), jnp.zeros(in0.size), 10.0
+    x, total, prev, info = x0, 0, np.inf, {}
+    for _ in range(25):
+        x, info = inner(L, x, *args, params=(lam, mu, jnp.asarray(rho)), compiled=compiled, **extra)
+        total += info["iterations"]
+        eq, ineq = Rval(x)
+        viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
+        lam = lam + rho * eq
+        mu = jnp.maximum(0.0, mu + rho * ineq)
+        if viol < 1e-9:
+            break
+        if viol > 0.25 * prev:
+            rho *= 10.0
+        prev = viol
+    info["iterations"] = total
+    info["violation"] = max(viol, 0.0)
+    return x, info
+
+
+def _prepare_newton(fun):
+    return (maybe_jit(fun), maybe_jit(jax.grad(fun)), maybe_jit(jax.hessian(fun)))
+
+
+def newton(fun, x0, max_iter: int = 100, params=(), compiled=None):
+    """Damped Newton with backtracking. Exact in one step on quadratics."""
+    fj, gj, Hj = compiled or _prepare_newton(fun)
+    f = lambda z: fj(z, *params)
+    g = lambda z: gj(z, *params)
+    H = lambda z: Hj(z, *params)
+    x = jnp.asarray(x0, dtype=jnp.float64)
+    fx = f(x)
+    reg, it, converged, gn = 0.0, 0, False, float("nan")
+    for it in range(1, max_iter + 1):
+        gx = g(x)
+        gn = float(jnp.linalg.norm(gx))
+        if not np.isfinite(gn):
+            break
+        if gn <= 1e-9 * (1.0 + abs(float(fx))):
+            converged = True
+            break
+        Hx = H(x)
+        p, r = None, reg
+        for _ in range(16):
+            cand = jnp.linalg.solve(Hx + r * jnp.eye(x.size), -gx)
+            if bool(jnp.all(jnp.isfinite(cand))) and float(cand @ gx) < 0:
+                p = cand
+                break
+            r = 1e-8 if r == 0 else 10 * r
+        if p is None:
+            p = -gx
+        slope, t = float(p @ gx), 1.0
+        while t > 1e-14:
+            fn = f(x + t * p)
+            if np.isfinite(float(fn)) and float(fn) <= float(fx) + 1e-4 * t * slope:
+                break
+            t *= 0.5
+        else:
+            converged = gn <= 1e-6 * (1.0 + abs(float(fx)))
+            break
+        small = float(fx) - float(fn) <= 1e-15 * (1.0 + abs(float(fx)))
+        x, fx = x + t * p, fn
+        reg = r / 10 if r > 1e-8 else 0.0
+        if small and t == 1.0:
+            gn = float(jnp.linalg.norm(g(x)))
+            converged = True
+            break
+    return x, {"iterations": it, "converged": converged, "grad_norm": gn}
+
+
+def _prepare_lbfgs(fun):
+    return maybe_jit(jax.value_and_grad(fun))
+
+
+def lbfgs(fun, x0, maxiter: int = 5000, params=(), compiled=None):
+    vg = compiled or _prepare_lbfgs(fun)
+
+    def fg(z):
+        v, gr = vg(jnp.asarray(z), *params)
+        return float(v), np.asarray(gr, dtype=np.float64)
+
+    res = so.minimize(fg, np.asarray(x0, dtype=np.float64), jac=True, method="L-BFGS-B",
+                      options={"maxiter": int(maxiter), "maxcor": 30, "gtol": 1e-10, "ftol": 1e-15})
+    gn = float(np.linalg.norm(res.jac))
+    converged = bool(res.success) or gn <= 1e-6 * (1.0 + abs(float(res.fun)))
+    return jnp.asarray(res.x), {"iterations": int(res.nit), "converged": converged, "grad_norm": gn}
+
+
+def _prepare_first_order(fun, keyed: bool = False, rule: str = "adam"):
+    vg = jax.value_and_grad(fun)
+    b1, b2, eps = 0.9, 0.999, 1e-8
+
+    @jax.jit
+    def step(x, m, v, t, lr, key, *params):
+        args = ((key,) if keyed else ()) + params
+        _, gr = vg(x, *args)
+        if rule == "sgd":                                   # SGD with momentum
+            m = 0.9 * m + gr
+            return x - lr * m, m, v
+        m = b1 * m + (1 - b1) * gr
+        v = b2 * v + (1 - b2) * gr * gr
+        mh, vh = m / (1 - b1 ** t), v / (1 - b2 ** t)
+        return x - lr * mh / (jnp.sqrt(vh) + eps), m, v
+
+    return step
+
+
+def _first_order(rule, fun, x0, lr, steps, params, compiled, keyed, seed):
+    step = compiled or _prepare_first_order(fun, keyed, rule)
+    x = jnp.asarray(x0, dtype=jnp.float64)
+    m = v = jnp.zeros_like(x)
+    base = jax.random.PRNGKey(seed)
+    for t in range(1, int(steps) + 1):
+        x, m, v = step(x, m, v, float(t), float(lr), jax.random.fold_in(base, t), *params)
+    if keyed:       # the caller measures the full-batch gradient
+        return x, {"iterations": int(steps), "converged": False, "grad_norm": None}
+    fx, gr = maybe_jit(jax.value_and_grad(fun))(x, *params)
+    gn = float(jnp.linalg.norm(gr))
+    return x, {"iterations": int(steps), "converged": gn <= 1e-4 * (1.0 + abs(float(fx))),
+               "grad_norm": gn}
+
+
+def adam(fun, x0, lr: float = 1e-2, steps: int = 2000, params=(), compiled=None,
+         keyed: bool = False, seed: int = 0):
+    return _first_order("adam", fun, x0, lr, steps, params, compiled, keyed, seed)
+
+
+def sgd(fun, x0, lr: float = 1e-2, steps: int = 2000, params=(), compiled=None,
+        keyed: bool = False, seed: int = 0):
+    return _first_order("sgd", fun, x0, lr, steps, params, compiled, keyed, seed)
+
+
+# ---------------------------------------------------------------- derivative-free
+
+def derivative_free(method: str, Fc, Rc, x0, args, positive: bool = False):
+    def penalised(x):
+        eq, ineq = Rc(x)
+        viol = np.concatenate([np.abs(eq), np.maximum(ineq, 0.0)]) if (eq.size or ineq.size) else np.zeros(0)
+        return Fc(x) + 1e6 * float(np.sum(viol ** 2))
+
+    def violation(x):
+        eq, ineq = Rc(x)
+        parts = [np.abs(eq), np.maximum(ineq, 0.0)]
+        return float(max((p.max() for p in parts if p.size), default=0.0))
+
+    evals = 0
+    if method == "grid":
+        if x0.size != 1:
+            raise SelError("grid search works on one scalar variable; use via nelder")
+        if args:
+            values = np.asarray(args[0], dtype=np.float64).ravel()
+        else:
+            values = np.logspace(-6, 3, 46) if positive else np.linspace(-10, 10, 81)
+        scores = [penalised(np.array([v])) for v in values]
+        evals += len(values)
+        k = int(np.argmin(scores))
+        x = np.array([values[k]])
+        # refine between the neighbouring grid points
+        lo = values[max(k - 1, 0)]
+        hi = values[min(k + 1, len(values) - 1)]
+        if hi > lo:
+            res = so.minimize_scalar(lambda v: penalised(np.array([v])), bounds=(lo, hi),
+                                     method="bounded", options={"xatol": 1e-10 * (1 + abs(x[0]))})
+            evals += int(res.nfev)
+            if res.fun <= scores[k]:
+                x = np.array([res.x])
+        info = {"iterations": evals, "converged": True, "grad_norm": None, "violation": violation(x)}
+        if k in (0, len(values) - 1):
+            info["edge"] = float(values[k])
+        return jnp.asarray(x), info
+
+    res = so.minimize(penalised, x0, method="Nelder-Mead",
+                      options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 20000, "maxfev": 40000})
+    return jnp.asarray(res.x), {"iterations": int(res.nit), "converged": bool(res.success),
+                                "grad_norm": None, "violation": violation(res.x)}
+
+
+newton.prepare = _prepare_newton
+lbfgs.prepare = _prepare_lbfgs
+adam.prepare = lambda fun, keyed=False: _prepare_first_order(fun, keyed, "adam")
+sgd.prepare = lambda fun, keyed=False: _prepare_first_order(fun, keyed, "sgd")

@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.sel linguist-language=Haskell
+*.npz binary
+*.png binary

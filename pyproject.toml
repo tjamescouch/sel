@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "selection-calculus"
+version = "0.5.0"
+description = "SEL: a terse language where optimization is first class, on JAX"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["jax>=0.4.30", "numpy", "scipy"]
+
+[project.optional-dependencies]
+data = ["pandas", "pillow"]
+test = ["pytest", "pandas", "pillow"]
+
+[project.scripts]
+sel = "sel.__main__:main"
+
+[tool.setuptools]
+packages = ["sel"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["network: needs to download a corpus (deselect with -m 'not network')"]

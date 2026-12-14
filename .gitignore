@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.eggs/
+.venv/
+venv/
+.python-version
+
+# Tools
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Generated example data (python examples/make_data.py recreates it;
+# the tests run it automatically when it is missing)
+examples/data.npz
+examples/corpus.txt
+examples/imgs/
+
+# Downloaded corpora live in ~/.cache/sel by default; this covers SEL_CACHE=.cache
+.cache/
+
+# Compiled output written while experimenting (examples/compiled/ is kept)
+/*_c.py
