@@ -694,7 +694,7 @@ def is_quadratic(F, x0) -> bool:
 def curvature_verdict(F, x, kind: str):
     """Second-order evidence at the returned point: eigenvalues of the Hessian
     of the (sign-folded) objective. Returns (verdict, note)."""
-    H = jax.hessian(lambda z: F(z))(jnp.asarray(x, dtype=jnp.float64))
+    H = _hessian_fn(lambda z: F(z))(jnp.asarray(x, dtype=jnp.float64))
     lam = np.asarray(jnp.linalg.eigvalsh(jnp.atleast_2d(H)))
     if not np.all(np.isfinite(lam)):
         return None, ""
@@ -1141,8 +1141,22 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
 NEWTON_DENSE_MAX = 400     # above this, Newton goes matrix-free (CG on Hessian-vector products)
 
 
+def _hessian_fn(fun):
+    """A dense Hessian whose peak memory is one Hessian-vector product.
+
+    jax.hessian pushes all n tangents at once, which multiplies every
+    intermediate of the objective (a 32^3-point quadrature, say) by n;
+    above a small n, build it column by column with lax.map instead."""
+    def H(x, *params):
+        g = lambda z: jax.grad(fun)(z, *params)
+        if x.size <= 64:
+            return jax.jacfwd(g)(x)
+        return jax.lax.map(lambda v: jax.jvp(g, (x,), (v,))[1], jnp.eye(x.size))
+    return H
+
+
 def _prepare_newton(fun):
-    return (maybe_jit(fun), maybe_jit(jax.grad(fun)), maybe_jit(jax.hessian(fun)))
+    return (maybe_jit(fun), maybe_jit(jax.grad(fun)), maybe_jit(_hessian_fn(fun)))
 
 
 def newton(fun, x0, max_iter: int = 100, params=(), compiled=None):

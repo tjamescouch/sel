@@ -540,10 +540,20 @@ def grad_converged(gn, fx, tol=1e-6):
             and gn <= max(1e-9, min(tol * (1.0 + abs(fx)), 1e-3)))
 
 
+def _dense_hessian(f):
+    """Column-by-column above a small size: the peak memory is one HVP."""
+    def H(x):
+        if x.size <= 64:
+            return jax.hessian(f)(x)
+        g = jax.grad(f)
+        return jax.lax.map(lambda v: jax.jvp(g, (x,), (v,))[1], jnp.eye(x.size))
+    return H
+
+
 def newton(f, x0, max_iter=100):
     """Damped Newton with backtracking; exact in one step on quadratics.
     Above 400 unknowns the step is matrix-free (CG on Hessian-vector products)."""
-    fj, gj, Hj = jax.jit(f), jax.jit(jax.grad(f)), jax.jit(jax.hessian(f))
+    fj, gj, Hj = jax.jit(f), jax.jit(jax.grad(f)), jax.jit(_dense_hessian(f))
     x = jnp.asarray(x0, dtype=jnp.float64)
     big = x.size > 400
     hvp = jax.jit(lambda z, v: jax.jvp(gj, (z,), (v,))[1]) if big else None
