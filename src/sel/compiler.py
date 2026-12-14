@@ -57,7 +57,7 @@ SPECIAL_CALLS = {"par", "zeros", "ones", "logspace", "linspace", "windows", "voc
                  "corpus"}
 PRELUDE_NAMES = {"jax", "jnp", "np", "math", "itertools", "contextlib", "ravel_pytree", "Ctx", "ap",
                  "contract", "norm2", "xent", "layer_norm", "entropy", "grid", "reduce_over",
-                 "lift", "par",
+                 "lift", "par", "solve_implicit", "solve_kkt", "solve_eq", "grad_converged",
                  "integrate", "deriv", "compose", "fanout", "stack", "use_params", "Module",
                  "modules_in", "init_modules", "CHUNK_ROWS", "CHUNK", "Data", "Windows", "expect_data", "Cat", "probs_of",
                  "softmin", "expect_cat", "draw", "Normal", "N", "U", "logdensity", "expect_normal",
@@ -424,6 +424,8 @@ class Compiler:
                 and self.kind(e.arg, sc) == "fn":
             return f"lift({self.expr(e.arg, sc)})"
         fk, xk = self.kind(e.fn, sc), self.kind(e.arg, sc)
+        fk = "tensor" if fk == "selection" else fk     # a solved selection is its value
+        xk = "tensor" if xk == "selection" else xk
         f, x = self.expr(e.fn, sc), self.expr(e.arg, sc)
         if fk in ("dist", "normal"):
             return f"jnp.exp(logdensity({f}, {x}))"
@@ -522,10 +524,14 @@ class Compiler:
         from .evaluator import recurrence_sccs
         inner = sc.child()
         groups = group_defs(e.defs)
-        sccs = recurrence_sccs(groups)
-        if sccs:
-            raise CompileError(f"coupled recurrences ({', '.join(sccs[0])}) are not compiled yet")
+        coupled = {n: scc for scc in recurrence_sccs(groups) for n in scc}
+        emitted = set()
         for name, d in groups.items():
+            if name in coupled:
+                if name not in emitted:
+                    self.coupled_recurrence(coupled[name], groups, inner)
+                    emitted.update(coupled[name])
+                continue
             self.local_def(name, d, inner)
         return self.expr(e.body, inner)
 
@@ -546,10 +552,13 @@ class Compiler:
 
     # ------------------------------------------------------------------ ranges
 
-    def ranges(self, names: tuple, body, sc: Scope, exclude: str | None = None, fixed=None):
+    def ranges(self, names: tuple, body, sc: Scope, exclude=None, fixed=None):
         """[(lo, hi_code)] per index: how far each index can run given what it indexes.
 
-        `fixed` maps explicitly ranged indices (i: a..b) to (lo_code, hi_code)."""
+        `exclude` names (one or a collection) whose own lengths must not decide
+        the range (a recurrence reading itself); `fixed` maps explicitly ranged
+        indices (i: a..b) to (lo_code, hi_code)."""
+        excluded = {exclude} if isinstance(exclude, str) else set(exclude or ())
         bound_inside = set()
         for n in walk(body):
             if isinstance(n, N.Binder):
@@ -570,7 +579,7 @@ class Compiler:
             for n in walk(body):
                 if not isinstance(n, N.Index) or not isinstance(n.base, N.Name):
                     continue
-                if n.base.id == exclude or n.base.id in bound_inside or n.base.id in names:
+                if n.base.id in excluded or n.base.id in bound_inside or n.base.id in names:
                     continue
                 for axis, a in enumerate(n.args):
                     off = None
@@ -600,12 +609,13 @@ class Compiler:
     def x_Binder(self, e, sc):
         k = e.kind
         if k in ("argmin", "argmax"):
-            raise CompileError("a selection inside an expression (a nested selection) is not compiled yet; "
-                               "iterated selections th[k] = @ ... are")
+            return self.inner_selection(e, sc)
         if k in ("min", "max") and any(isinstance(b, (N.BindType, N.BindRel)) or
                                        (isinstance(b, N.BindVar) and (b.name in self.defs or b.name in self.modules))
                                        for b in e.binds):
-            raise CompileError("min-max games and continuous min/max inside an expression are not compiled yet")
+            if isinstance(e.body, N.Binder) and e.body.kind in ("min", "max") and e.body.kind != k:
+                raise CompileError("min-max games are not compiled yet")
+            return self.inner_selection(e, sc)
         if k == "E":
             return self.expectation(list(e.binds), e.body, e, sc)
         if k == "int":
@@ -645,6 +655,77 @@ class Compiler:
                     return f"jax.nn.softmax(jax.vmap({g})(jnp.arange({hi})) / {temp})"
             return f"softmin({f}, {rs[0][0]}, {rs[0][1]}, {temp})"
         return f"reduce_over({REDUCERS[k]}, {f}, {self.range_list(rs)})"
+
+    def inner_selection(self, e, sc):
+        """A smooth selection inside an expression, compiled to a Newton solve
+        that is differentiable by the implicit function theorem (solve_implicit
+        / solve_kkt in the prelude). One typed variable; equality constraints
+        only; inequality constraints and function unknowns stay interpreted."""
+        from .evaluator import Let
+        k = e.kind
+        if e.bare:
+            raise CompileError("a bare @ inside an expression is not compiled yet; name the "
+                               "variable and its shape: @[z: [n]] ...")
+        if any(isinstance(b, N.BindRel) for b in e.binds):
+            raise CompileError("bounds on a nested selection's variables are not compiled yet")
+        if len(e.binds) != 1 or not isinstance(e.binds[0], N.BindType) \
+                or isinstance(e.binds[0].type, N.TFun):
+            raise CompileError("a nested selection compiles with one typed tensor variable, "
+                               "e.g. @[z: [3]] ... (function unknowns and multiple variables "
+                               "are not compiled yet)")
+        b = e.binds[0]
+        t = b.type
+        if isinstance(t, N.TShape):
+            dims = [self.expr(s, sc) for s in t.shape]
+        elif isinstance(t, N.TBase) and t.name == "R":
+            dims = [] if t.shape is None else [self.expr(s, sc) for s in t.shape]
+        else:
+            raise CompileError(f"cannot compile a selection over values of type {src(t)}")
+        shape = "(" + ", ".join(dims) + ("," if len(dims) == 1 else "") + ")"
+        sign = 1.0 if k in ("argmin", "min") else -1.0
+        var = self.py(b.name)
+        inner_sc = sc.child({b.name: Sym(var, "tensor", len(dims))})
+
+        obj = self.tmp("inner")
+        self.emit(f"def {obj}(_z):")
+        outer = self.in_block(self.block.indent + 1)
+        self.emit(f"{var} = _z.reshape({shape})")
+        code = self.expr(e.body, inner_sc)
+        self.emit(f"return {sign} * ({code})")
+        fb = self.block
+        self.block = outer
+        self.block.lines.extend(fb.lines)
+
+        if e.constraints:
+            ceq = self.tmp("ceq")
+            self.emit(f"def {ceq}(_z):")
+            outer = self.in_block(self.block.indent + 1)
+            self.emit(f"{var} = _z.reshape({shape})")
+            parts = []
+            for c in e.constraints:
+                sc2 = inner_sc.child()
+                while isinstance(c, Let):
+                    for nm, d in group_defs(c.defs).items():
+                        self.local_def(nm, d, sc2)
+                    c = c.body
+                if not (isinstance(c, N.BinOp) and c.op == "="):
+                    raise CompileError("a nested selection with inequality constraints cannot "
+                                       "be differentiated; only equality constraints compile")
+                parts.append(f"jnp.ravel(jnp.asarray({self.expr(c.left, sc2)} - "
+                             f"({self.expr(c.right, sc2)}), dtype=jnp.float64))")
+            self.emit(f"return jnp.concatenate([{', '.join(parts)}])")
+            fb = self.block
+            self.block = outer
+            self.block.lines.extend(fb.lines)
+            call = f"solve_kkt({obj}, {ceq}, jnp.zeros({shape}))"
+        else:
+            call = f"solve_implicit({obj}, jnp.zeros({shape}))"
+
+        sol = self.tmp("sol")
+        self.emit(f"{sol} = {call}.reshape({shape})")
+        if k in ("argmin", "argmax"):
+            return sol
+        return f"({sign} * {obj}(jnp.ravel({sol})))"
 
     def expectation(self, binds: list, body, node, sc: Scope) -> str:
         if not binds:
@@ -784,6 +865,91 @@ class Compiler:
             out = (t if sign > 0 else N.Neg(t)) if out is None else N.BinOp("+" if sign > 0 else "-", out, t)
         return out if changed else body
 
+    def coupled_recurrence(self, names: tuple, groups: dict, sc: Scope):
+        """th[t] = f(om[t-1]), om[t] = g(th[t-1]): one joint lax.scan, mirroring
+        Evaluator.mutual_recurrence."""
+        info = {}
+        for nm in names:
+            defs = groups[nm]
+            defs = defs if isinstance(defs, tuple) else (defs,)
+            general = [d for d in defs if d.index and all(isinstance(i, N.Name) for i in d.index)]
+            bases = sorted((d for d in defs if d not in general),
+                           key=lambda d: int(d.index[0].text) if isinstance(d.index[0], N.Num) else 0)
+            if len(general) != 1 or len(general[0].index) != 1 or any(d.params is not None for d in defs):
+                raise CompileError(f"'{nm}': a recurrence is one equation {nm}[t] = ... "
+                                   f"plus base cases {nm}[0] = ...")
+            g = general[0]
+            info[nm] = (g.index[0].id, push_where(g.body, g.where), bases)
+
+        K = {}
+        for m in names:
+            lags = []
+            for nm in names:
+                t, body, _ = info[nm]
+                for node in walk(body):
+                    if isinstance(node, N.Index) and node.base == N.Name(m) and len(node.args) == 1:
+                        lags.append(lag_of(node.args[0], t))
+            if any(k is None or k < 1 for k in lags):
+                raise CompileError(f"in coupled recurrences, '{m}' may only be read at earlier "
+                                   f"steps, as {m}[t-k] with k >= 1")
+            K[m] = max(lags) if lags else 1
+        if len(set(K.values())) != 1:
+            raise CompileError("coupled recurrences must look back the same number of steps")
+        Kk = K[names[0]]
+
+        carry0 = {}
+        for m in names:
+            bases = info[m][2]
+            if len(bases) < Kk:
+                raise CompileError(f"'{m}' needs base cases for "
+                                   + ", ".join(f"{m}[{k}]" for k in range(Kk)))
+            codes = [self.expr(push_where(d.body, d.where), sc) for d in bases[:Kk]]
+            c = self.tmp("carry")
+            self.emit(f"{c} = jnp.stack([{', '.join(f'jnp.asarray({x}, dtype=jnp.float64)' for x in codes)}])")
+            carry0[m] = c
+
+        his = []
+        for m in names:
+            t, body, _ = info[m]
+            try:
+                (_, hi), = self.ranges((t,), body, sc, exclude=names)
+                his.append(hi)
+            except CompileError:
+                pass
+        if not his:
+            raise CompileError(f"cannot tell how long {', '.join(names)} are: index something "
+                               "with the time index in one of their equations")
+        uniq = list(dict.fromkeys(his))
+        T = uniq[0] if len(uniq) == 1 else f"min({', '.join(uniq)})"
+
+        step, tpy = self.tmp("step"), self.tmp("t")
+        self.emit(f"def {step}(carry, {tpy}):")
+        outer = self.in_block(self.block.indent + 1)
+        vs = {}
+        for m in names:
+            t, body, _ = info[m]
+            syms = {t: Sym(tpy, "index", 0)}
+            for i, mm in enumerate(names):
+                syms[mm] = Sym(f"carry[{i}]", "rec", extra={"t": t, "K": Kk})
+            code = self.expr(body, sc.child(syms))
+            v = self.tmp("v")
+            self.emit(f"{v} = jnp.asarray({code}, dtype=jnp.float64)")
+            vs[m] = v
+        new = ", ".join(f"jnp.concatenate([carry[{i}][1:], {vs[m]}[None]])"
+                        for i, m in enumerate(names))
+        self.emit(f"return ({new}), ({', '.join(vs[m] for m in names)})")
+        fb = self.block
+        self.block = outer
+        self.block.lines.extend(fb.lines)
+
+        rest = {m: self.tmp("rest") for m in names}
+        self.emit(f"_, ({', '.join(rest[m] for m in names)}) = jax.lax.scan({step}, "
+                  f"({', '.join(carry0[m] for m in names)}), jnp.arange({Kk}, {T}))")
+        for m in names:
+            py = self.py(m)
+            self.emit(f"{py} = jnp.concatenate([{carry0[m]}, {rest[m]}])")
+            sc.syms[m] = Sym(py, "tensor")
+
     def recurrence(self, name, defs, sc: Scope, py: str):
         general = [d for d in defs if all(isinstance(i, N.Name) for i in d.index)]
         bases = sorted((d for d in defs if d not in general), key=lambda d: int(d.index[0].text))
@@ -813,6 +979,22 @@ class Compiler:
 
     # ------------------------------------------------------------------ selections
 
+    @staticmethod
+    def is_equality(c) -> bool:
+        from .evaluator import Let
+        while isinstance(c, Let):
+            c = c.body
+        return isinstance(c, N.BinOp) and c.op == "="
+
+    @staticmethod
+    def bounds_literal(bb) -> str:
+        lo, hi = bb
+        inf = float("inf")
+        fmt = lambda arr: "[" + ", ".join(
+            "-np.inf" if x == -inf else "np.inf" if x == inf else repr(float(x))
+            for x in arr) + "]"
+        return f"({fmt(lo)}, {fmt(hi)})"
+
     def selection_info(self, name):
         from .solvers import setup, strategy_plan
         from .values import Selection
@@ -826,16 +1008,26 @@ class Compiler:
         return sel, plan, pb
 
     def compile_selection(self, name, d):
+        from .solvers import box_bounds
         sel, plan, pb = self.selection_info(name)
         node = sel.node
         py = self.py(name)
-        if pb.cons:
-            raise CompileError(f"'{name}': constrained selections are not compiled yet")
-        if pb.nested:
-            raise CompileError(f"'{name}': selections containing inner selections are not compiled yet")
+        if pb.nested_constrained:
+            raise CompileError(f"'{name}': an inner selection with inequality constraints "
+                               "cannot be differentiated, so it is not compiled")
         if node.body.__class__ is N.Binder and node.body.kind in ("min", "max") and \
                 any(isinstance(b, (N.BindType, N.BindRel)) for b in node.body.binds):
             raise CompileError(f"'{name}': min-max games are not compiled yet")
+        bounds, eq_cons = None, False
+        if pb.cons:
+            bb = box_bounds(self.prog.ev, pb)
+            if bb is not None:
+                bounds = bb
+            elif all(self.is_equality(c) for c in pb.cons):
+                eq_cons = True
+            else:
+                raise CompileError(f"'{name}': only simple bounds (x >= c) and equality "
+                                   "constraints are compiled; general inequalities are not yet")
         sc = Scope()
         var_lines, init_items, module_groups = [], [], []
         for g in pb.groups:
@@ -851,6 +1043,8 @@ class Compiler:
                 raise CompileError(f"'{name}': function variables (u: R -> R) are not compiled yet")
         sign = -1.0 if node.kind == "argmax" else 1.0
         method = plan.method or ("lbfgs" if module_groups or pb.x0.size > 400 else "newton")
+        if bounds is not None:
+            method = "lbfgs"           # simple bounds go to L-BFGS-B
         self.emit("")
         self.emit(f"# ---- {name}: {node.kind}" + (f", solved with {plan.text}" if plan.text else ""))
         smp = f", samples={plan.samples}" if plan.samples else ""      # strategy `samples S`
@@ -869,6 +1063,25 @@ class Compiler:
         else:
             self.block.lines.extend(fb.lines)
             self.emit(f"    return {code}")
+        if eq_cons:
+            from .evaluator import Let
+            self.emit(f"def {py}_constraints(params, cx=CX):")
+            outer = self.in_block(self.block.indent + 1)
+            for line in var_lines:
+                self.emit(line)
+            parts = []
+            for c in pb.cons:
+                sc2 = sc.child()
+                while isinstance(c, Let):
+                    for nm, dd in group_defs(c.defs).items():
+                        self.local_def(nm, dd, sc2)
+                    c = c.body
+                parts.append(f"jnp.ravel(jnp.asarray({self.expr(c.left, sc2)} - "
+                             f"({self.expr(c.right, sc2)}), dtype=jnp.float64))")
+            self.emit(f"return jnp.concatenate([{', '.join(parts)}])")
+            fb = self.block
+            self.block = outer
+            self.block.lines.extend(fb.lines)
         mods = []
         for g in module_groups:
             if g.kind == "module":
@@ -889,6 +1102,10 @@ class Compiler:
             extra += f", decay={plan.decay!r}"
         if plan.measure:
             extra += f", measure={int(plan.measure)}"
+        if bounds is not None:
+            extra += f", bounds={self.bounds_literal(bounds)}"
+        if eq_cons:
+            extra += f", eq={py}_constraints"
         call = (f"solve({method!r}, {py}_objective, {{}}, args=({args}{',' if len(plan.args) == 1 else ''}),"
                 f" seed={{}}, batch={plan.batch!r}, sign={sign}, cx=CX{extra})")
         self.emit(f"def {py}_solve(params=None, seed=0):")
@@ -983,10 +1200,15 @@ class Compiler:
             self.compile_module(m)
             out_names.append(name)
         self.skipped = {}
+        from .evaluator import recurrence_sccs
+        top_coupled = {n for scc in recurrence_sccs(self.defs) for n in scc}
         for name, d in self.defs.items():
             k = self.def_kind(name)
             top, mark = self.block, len(self.block.lines)
             try:
+                if name in top_coupled:
+                    raise CompileError("coupled recurrences at the top level are not compiled "
+                                       "yet; put them in a where block")
                 if k == "selection":
                     self.compile_selection(name, d)
                     out_names += [name, f"{name}_objective", f"{name}_init", f"{name}_solve"]

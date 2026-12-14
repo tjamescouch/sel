@@ -96,6 +96,7 @@ is part of the example.
 
 | | What it shows |
 | --- | --- |
+| [`examples/bilevel/`](examples/bilevel/) | Differentiating **through** a solver: a damped oscillator identified through its own simulator, a hyperparameter tuned through an inner ridge solve, implicit MAML. Every answer is a closed form, and the compiled JAX matches the interpreter to the bit |
 | [`examples/hello/`](examples/hello/) | A complete training program in 12 lines: Tiny Shakespeare, a bigram and an MLP |
 | [`examples/transformer/`](examples/transformer/) | A causal transformer LM in 30 lines. The causal mask is just a softmin score, and the data is built so the held-out loss *proves* attention reaches back and the mask does not leak |
 | [`examples/zoo/`](examples/zoo/) | Nine post-training methods — DPO, IPO, SimPO, ORPO, REINFORCE, RLOO, GRPO, Dr. GRPO, an exact oracle — in ~100 lines. Variants are one-line edits; every loss is verified against scipy; they all land on one reward-vs-KL frontier |
@@ -115,9 +116,13 @@ selection; an iterated selection becomes a single `lax.scan`. Compiled code
 reproduces the interpreter **exactly** — parameter initialisation,
 minibatch draws and reparameterised noise are derived identically, so even
 stochastic training runs match (hello world to ~1e-15, GRPO's 41 iterates
-to 1e-12) — and exports through `jax.export` to StableHLO. Selections with
-constraints, nested selections, min-max games and function unknowns are not
-compiled yet; they become stubs that say why (or errors with `--strict`).
+to 1e-12) — and exports through `jax.export` to StableHLO. Smooth nested
+selections compile too — the inner argmin becomes a Newton solve that is
+differentiable by the implicit function theorem — as do equality
+constraints (KKT), simple bounds (L-BFGS-B), and coupled recurrences
+(one `lax.scan`). Min-max games, general inequality constraints and
+function unknowns are not compiled yet; they become stubs that say why
+(or errors with `--strict`).
 
 ## What is guaranteed
 

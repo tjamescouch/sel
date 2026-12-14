@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 
 import jax
 import jax.numpy as jnp
+import jax.scipy.optimize
 import numpy as np
 import scipy.optimize as so
 from jax.flatten_util import ravel_pytree
@@ -705,6 +706,22 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     # 5. commit and report
     for s, v in zip(decision, unravel(jnp.asarray(x))):
         ev.store.values[s.id] = v
+
+    # one concrete evaluation at the solution: each inner selection re-solves
+    # with its own strategy, and its witness goes on the outer one
+    inner = []
+    if pb.nested:
+        log: list = []
+        try:
+            with ev.mode(inner_log=log):
+                F(jnp.asarray(x), tracing=False)
+        except Exception:
+            pass        # best-effort: e.g. an inner selection under a vmapped expectation
+        seen = set()
+        for w in log:
+            if w.label not in seen:
+                seen.add(w.label)
+                inner.append(w)
     values = {}
     for g in groups:
         if g.kind == "var":
@@ -761,15 +778,16 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
                    violation=info["violation"], method=describe(method, plan),
                    iterations=info["iterations"], converged=info["converged"],
                    grad_norm=info.get("grad_norm"), starts=starts if len(starts) > 1 else [],
-                   note=note)
+                   note=note, inner=inner)
 
 
 def solve_differentiable(ev, sel: Selection):
     """Solve an inner selection inside a function JAX is differentiating.
 
-    The solution x*(theta) of grad f(x, theta) = 0 is found by Newton's method,
-    and its derivative with respect to everything the objective closes over
-    (the outer variables) comes from the implicit function theorem, via
+    The forward solve uses the method named on the selection (Newton by
+    default; lbfgs runs a BFGS minimisation in JAX; adam/sgd unroll their
+    steps), and the derivative with respect to everything the objective
+    closes over comes from the implicit function theorem via
     jax.lax.custom_root. Assumes the inner problem is smooth and locally
     strongly convex at its solution.
     """
@@ -777,6 +795,11 @@ def solve_differentiable(ev, sel: Selection):
     plan = strategy_plan(ev, label, None)
     if plan.method in ("adam", "sgd"):
         return solve_unrolled(ev, sel, plan, label)
+    if plan.method in FREE_METHODS | SADDLE_METHODS:
+        raise SelError(f"'{label}' is solved via {plan.text or plan.method}, which has no "
+                       f"derivative; an outer selection cannot differentiate through it -- "
+                       f"name a smooth method on '{label}' (newton, lbfgs), or solve the "
+                       f"outer selection via grid(...) or via nelder")
     pb = setup(ev, sel, Plan(), label)
     if any(g.kind in ("module", "params") for g in pb.groups):
         raise SelError(f"'{label}': differentiating through an inner selection over network "
@@ -802,6 +825,15 @@ def solve_differentiable(ev, sel: Selection):
             return z - min_norm(jax.jacobian(g)(z), g(z))
         return jax.lax.fori_loop(0, 30, step, x)
 
+    def bfgs_solve(g, x):
+        # the forward solve for `via lbfgs`: BFGS in JAX (traceable); the
+        # derivative still comes from tangent_solve, so only the root matters
+        res = jax.scipy.optimize.minimize(f, x, method="BFGS",
+                                          options={"maxiter": 500, "gtol": 1e-12})
+        return res.x
+
+    forward = bfgs_solve if plan.method in ("lbfgs", "bfgs") else newton_solve
+
     def tangent_solve(g, y):
         return min_norm(jax.jacobian(g)(y), y)
 
@@ -823,9 +855,10 @@ def solve_differentiable(ev, sel: Selection):
             return jnp.concatenate([gL, ceq(x)])
 
         z0 = jnp.concatenate([pb.x0, jnp.zeros(m)])
+        # the KKT system is a root problem, not a minimisation: always Newton
         x = jax.lax.custom_root(kkt, z0, newton_solve, tangent_solve)[:n]
     else:
-        x = jax.lax.custom_root(grad, pb.x0, newton_solve, tangent_solve)
+        x = jax.lax.custom_root(grad, pb.x0, forward, tangent_solve)
     if pb.node.kind in ("min", "max"):
         return pb.sign * f(x)
     parts = pb.unravel(x)

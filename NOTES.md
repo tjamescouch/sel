@@ -202,18 +202,18 @@ print(to_unicode(tree))   # argmin ‖y - X ?w‖^2 + l ‖w‖^2
 
 | File | Role |
 | --- | --- |
-| `sel/lexer.py` | Tokens with `space_before` / `glued_next` flags; `$` escapes, Unicode input and word aliases normalised to one ASCII spelling; statement boundaries |
-| `sel/parser.py` | Pratt parser; prefix vs infix position resolves `\|\|`, unary minus, glued binders, `'` |
-| `sel/nodes.py` | Frozen dataclass syntax tree (compares by value) |
-| `sel/printer.py` | Minimal-parenthesis printer, ASCII and Unicode; both re-parse to the same tree |
-| `sel/tree.py` | Indented tree dump |
+| `src/sel/lexer.py` | Tokens with `space_before` / `glued_next` flags; `$` escapes, Unicode input and word aliases normalised to one ASCII spelling; statement boundaries |
+| `src/sel/parser.py` | Pratt parser; prefix vs infix position resolves `\|\|`, unary minus, glued binders, `'` |
+| `src/sel/nodes.py` | Frozen dataclass syntax tree (compares by value) |
+| `src/sel/printer.py` | Minimal-parenthesis printer, ASCII and Unicode; both re-parse to the same tree |
+| `src/sel/tree.py` | Indented tree dump |
 | `examples/rosetta.sel` | Every example in the spec (48 statements) |
-| `sel/evaluator.py` | Syntax tree to values: scoping, shape discovery, index binders, expectations, integrals |
-| `sel/solvers.py` | Decision variables, strategies, Newton / L-BFGS / Adam / grid / Nelder-Mead, augmented Lagrangian, witnesses |
-| `sel/values.py` | Runtime values: closures, modules, Chebyshev function variables, data sets, selections |
-| `sel/program.py` | `Program` / `load`: run selections, evaluate expressions |
-| `sel/data.py` | Loaders and helpers: `corpus` (standard corpora), `csv`, `npz`, `text`, `windows`, `images`, splits |
-| `sel/compiler.py` | SEL to readable JAX source; `sel/_prelude.py` is the helper code it inlines |
+| `src/sel/evaluator.py` | Syntax tree to values: scoping, shape discovery, index binders, expectations, integrals |
+| `src/sel/solvers.py` | Decision variables, strategies, Newton / L-BFGS / Adam / grid / Nelder-Mead, augmented Lagrangian, witnesses |
+| `src/sel/values.py` | Runtime values: closures, modules, Chebyshev function variables, data sets, selections |
+| `src/sel/program.py` | `Program` / `load`: run selections, evaluate expressions |
+| `src/sel/data.py` | Loaders and helpers: `corpus` (standard corpora), `csv`, `npz`, `text`, `windows`, `images`, splits |
+| `src/sel/compiler.py` | SEL to readable JAX source; `src/sel/_prelude.py` is the helper code it inlines |
 | `examples/compiled/` | Generated JAX for the example files |
 | `examples/learning.sel` | A character model and an image classifier trained from files |
 | `examples/programs.sel` | Runnable programs (data from `examples/make_data.py`) |

@@ -671,6 +671,7 @@ class Witness:
     grad_norm: float | None = None
     starts: list = field(default_factory=list)
     note: str = ""
+    inner: list = field(default_factory=list)      # witnesses of inner selections
 
     def __getitem__(self, name):
         return self.values[name]
@@ -696,6 +697,13 @@ class Witness:
             else:
                 line += " (agree)" if abs(hi - lo) <= 1e-6 * (1 + abs(lo)) else " (DISAGREE)"
             lines.append(line)
+        for w in self.inner:
+            status = ("ran" if w.converged is None
+                      else "converged" if w.converged else "NOT converged")
+            detail = f"  inner {w.kind} {w.label}: via {w.method}, {status} in {w.iterations} iterations"
+            if w.grad_norm is not None:
+                detail += f", gradient norm {w.grad_norm:.2e}"
+            lines.append(detail)
         for k, v in self.values.items():
             lines.append(f"  {k} = {_short(v)}")
         if self.note:

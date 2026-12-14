@@ -33,6 +33,8 @@ examples/soapfilm/soapfilm.png
 examples/pendulum/pendulum.png
 examples/zoo/data.npz
 examples/zoo/zoo.png
+examples/bilevel/data.npz
+examples/bilevel/*_c.py
 
 # Downloaded corpora live in ~/.cache/sel by default; this covers SEL_CACHE=.cache
 .cache/

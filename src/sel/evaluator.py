@@ -235,6 +235,7 @@ class Evaluator:
         self.measure = None         # measure N: witnesses evaluate on N fixed sampled rows
         self.warm_start = None      # previous iterate, for a selection inside its own recurrence
         self.warm_label = None
+        self.inner_log = None       # list collecting inner witnesses for the outer one
 
     # ---------------------------------------------------------------- state helpers
 
@@ -354,7 +355,10 @@ class Evaluator:
                     return self.solve(v).value
                 except SelError:
                     return UNKNOWN
-            return self.solve(v).value
+            w = self.solve(v)
+            if self.inner_log is not None:
+                self.inner_log.append(w)
+            return w.value
         if not keep_probe:
             return unprobe(v)
         return v

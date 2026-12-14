@@ -366,6 +366,67 @@ def KL(p, q):
 
 # ---- solvers ------------------------------------------------------------------
 
+def _min_norm(a, b):
+    """Least-squares solve by SVD: exact on nonsingular systems, no junk along
+    null directions of gauge-singular ones."""
+    u, s, vt = jnp.linalg.svd(a, full_matrices=False)
+    tol = jnp.finfo(a.dtype).eps * max(a.shape) * s[0]
+    si = jnp.where(s > tol, 1.0 / s, 0.0)
+    return vt.T @ (si * (u.T @ b))
+
+
+def _newton_root(g, x0):
+    def step(_, z):
+        return z - _min_norm(jax.jacobian(g)(z), g(z))
+    return jax.lax.fori_loop(0, 30, step, x0)
+
+
+def solve_implicit(f, x0):
+    """A nested selection: argmin of smooth unconstrained f from x0, found by
+    Newton and differentiable by the implicit function theorem (custom_root)."""
+    g = jax.grad(f)
+    return jax.lax.custom_root(g, jnp.ravel(jnp.asarray(x0, dtype=jnp.float64)),
+                               lambda gf, x: _newton_root(gf, x),
+                               lambda gf, y: _min_norm(jax.jacobian(gf)(y), y))
+
+
+def solve_kkt(f, ceq, x0):
+    """A nested selection with equality constraints: Newton on the smooth KKT
+    system [grad f + A^T lam; c(x)] = 0, differentiable via custom_root."""
+    x0 = jnp.ravel(jnp.asarray(x0, dtype=jnp.float64))
+    n = x0.size
+    m = jnp.ravel(ceq(x0)).size
+
+    def kkt(z):
+        x, lam = z[:n], z[n:]
+        gL = jax.grad(f)(x) + jax.jacobian(lambda v: jnp.ravel(ceq(v)))(x).T @ lam
+        return jnp.concatenate([gL, jnp.ravel(ceq(x))])
+
+    z0 = jnp.concatenate([x0, jnp.zeros(m)])
+    z = jax.lax.custom_root(kkt, z0, lambda gf, w: _newton_root(gf, w),
+                            lambda gf, y: _min_norm(jax.jacobian(gf)(y), y))
+    return z[:n]
+
+
+def solve_eq(f, ceq, x0):
+    """A top-level equality-constrained minimum: Newton on the KKT system."""
+    x0 = jnp.ravel(jnp.asarray(x0, dtype=jnp.float64))
+    n = x0.size
+    m = jnp.ravel(ceq(x0)).size
+
+    def kkt(z):
+        x, lam = z[:n], z[n:]
+        gL = jax.grad(f)(x) + jax.jacobian(lambda v: jnp.ravel(ceq(v)))(x).T @ lam
+        return jnp.concatenate([gL, jnp.ravel(ceq(x))])
+
+    z = _newton_root(jax.jit(kkt), jnp.concatenate([x0, jnp.zeros(m)]))
+    x = z[:n]
+    res = float(jnp.linalg.norm(kkt(z)))
+    viol = float(jnp.max(jnp.abs(jnp.ravel(ceq(x))), initial=0.0))
+    return x, {"method": "newton (kkt)", "iterations": 30, "converged": res <= 1e-8,
+               "grad_norm": res, "violation": viol}
+
+
 def grad_converged(gn, fx, tol=1e-6):
     """Small gradient relative to |f|, capped so an unbounded objective's huge
     |f| cannot make any gradient look small; same test as the interpreter."""
@@ -416,7 +477,7 @@ def newton(f, x0, max_iter=100):
     return x, {"method": "newton", "iterations": it, "converged": converged, "grad_norm": gn}
 
 
-def lbfgs(f, x0, maxiter=5000):
+def lbfgs(f, x0, maxiter=5000, bounds=None):
     """L-BFGS-B (SciPy) on a compiled value-and-gradient; BFGS in pure JAX if SciPy is absent."""
     try:
         import scipy.optimize as so
@@ -432,9 +493,17 @@ def lbfgs(f, x0, maxiter=5000):
             return np.inf, np.zeros_like(g)    # backtrack instead of accepting a cliff
         return v, g
 
-    res = so.minimize(fg, np.asarray(x0, dtype=np.float64), jac=True, method="L-BFGS-B",
+    x0 = np.asarray(x0, dtype=np.float64)
+    if bounds is not None:
+        lo, hi = (np.asarray(b, dtype=np.float64) for b in bounds)
+        x0 = np.clip(x0, lo, hi)
+        bounds = list(zip(lo, hi))
+    res = so.minimize(fg, x0, jac=True, method="L-BFGS-B", bounds=bounds,
                       options={"maxiter": int(maxiter), "maxcor": 30, "gtol": 1e-10, "ftol": 1e-15})
-    fx, g = fg(np.asarray(res.x, dtype=np.float64))
+    x = np.asarray(res.x, dtype=np.float64)
+    fx, g = fg(x)
+    if bounds is not None:                     # at an active bound, project the gradient
+        g = x - np.clip(x - g, lo, hi)
     gn = float(np.linalg.norm(g))
     return jnp.asarray(res.x), {"method": "lbfgs", "iterations": int(res.nit),
                                 "converged": grad_converged(gn, fx),
@@ -505,12 +574,25 @@ def unrolled(rule, f, x0, lr, steps, base):
 
 
 def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, cx=None,
-          warmup=0, decay=None, measure=None):
+          warmup=0, decay=None, measure=None, bounds=None, eq=None):
     """Minimise sign * objective(params, cx) with the named method; returns (params, info).
 
-    `seed` drives the solver's own step keys; the context `cx` carries the program's noise."""
+    `seed` drives the solver's own step keys; the context `cx` carries the
+    program's noise. `bounds` are simple box bounds for L-BFGS-B; `eq` is a
+    function of (params, cx) whose equality residuals must vanish (KKT)."""
     cx = cx or Ctx(0)
     x0, unravel = ravel_pytree(params)
+    if eq is not None:
+        f = lambda x: sign * objective(unravel(x), cx)
+        ceq = lambda x: jnp.ravel(jnp.asarray(eq(unravel(x), cx), dtype=jnp.float64))
+        x, info = solve_eq(f, ceq, x0)
+        info["objective"] = float(objective(unravel(x), cx))
+        return unravel(x), info
+    if bounds is not None:
+        f = lambda x: sign * objective(unravel(x), cx)
+        x, info = lbfgs(f, x0, *(args or ()), bounds=bounds)
+        info["objective"] = float(objective(unravel(x), cx))
+        return unravel(x), info
     if method in ("adam", "sgd"):
         lr = float(args[0]) if args else 1e-2
         steps = int(args[1]) if len(args) > 1 else 2000

@@ -446,9 +446,17 @@ The output is one readable Python file needing only `jax`, `numpy` (and
 (`ns.loss()`). The output reproduces the interpreter, including random
 initialisation, and exports through `jax.export` to StableHLO.
 
+Smooth nested selections compile: an inner `@[z: [n]] ...` becomes a Newton
+solve that is differentiable by the implicit function theorem
+(`solve_implicit` / `solve_kkt` in the generated prelude), so bilevel
+programs run as standalone JAX (see `examples/bilevel/`). Equality
+constraints compile through the KKT system; simple bounds (`x >= 0`) go to
+L-BFGS-B. Coupled recurrences in `where` blocks compile to one `lax.scan`.
+
 Not compiled yet (they become stubs raising `NotImplementedError` with the
-reason, or an error with `--strict`): constrained selections, nested
-selections, min-max games, function unknowns (`u: R -> R`).
+reason, or an error with `--strict`): general inequality constraints,
+min-max games, function unknowns (`u: R -> R`), and coupled recurrences at
+the top level (put them in a `where` block).
 
 ---
 

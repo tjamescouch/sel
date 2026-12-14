@@ -1,0 +1,23 @@
+-- Implicit MAML on quadratic tasks.
+--
+-- Each task t has a training optimum a and a validation target b (one row of
+-- the task set). Adaptation solves the proximally regularised task problem
+--
+--     adapt(th, a) = argmin_p ||p - a||^2 + mu ||p - th||^2
+--                  = (a + mu th) / (1 + mu),
+--
+-- and the meta selection picks the initialisation th that makes the adapted
+-- parameters hit the validation targets, with gradients through the inner
+-- argmin by the implicit function theorem. Everything is quadratic, so the
+-- meta optimum is the closed form
+--
+--     th* = ((1 + mu) mean(b) - mean(a)) / mu.
+
+mu = 2.0
+tasks = data(THtr, THva)
+
+adapt(th, a) = @[p: [d2]] ||p - a||^2 + mu ||p - th||^2
+adapt via newton
+
+meta = @[th: [d2]] E[(a, b) ~ tasks] ||adapt(th, a) - b||^2
+meta via lbfgs

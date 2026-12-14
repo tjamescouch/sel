@@ -1,0 +1,15 @@
+-- A hyperparameter tuned through an inner solve.
+--
+-- The inner selection is ridge regression at penalty l; the outer selection
+-- picks l to minimise validation error, differentiating through the inner
+-- solution. The inner problem has a closed form,
+--
+--     w*(l) = (Xtr' Xtr + l I)^-1 Xtr' ytr,
+--
+-- so the whole pipeline can be cross-checked against plain linear algebra.
+
+R(l) = @[w: [d]] ||ytr - Xtr w||^2 + l ||w||^2
+R via newton
+
+tune = @[l >= 0] ||yva - Xva R(l)||^2
+tune via lbfgs
