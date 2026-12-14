@@ -20,13 +20,14 @@ from dataclasses import dataclass, field
 import jax
 import jax.numpy as jnp
 import jax.scipy.optimize
+import jax.scipy.sparse.linalg
 import numpy as np
 import scipy.optimize as so
 from jax.flatten_util import ravel_pytree
 
 from . import nodes as N
 from .evaluator import group_defs, poison, src, walk
-from .values import (UNKNOWN, Cheb2Fn, ChebConst, ChebFn, Fn, Range, SelError, Selection, Slot,
+from .values import (UNKNOWN, ChebConst, ChebFn, ChebNFn, Fn, Range, SelError, Selection, Slot,
                      SlotRef, Thunk, Uninit, Witness)
 
 GRADIENT_METHODS = {"newton", "lbfgs", "adam", "sgd", "lsq", "gda"}
@@ -180,15 +181,16 @@ def find_domain(ev, node, env):
     return -1.0, 1.0
 
 
-def find_domain2(ev, node, env):
-    """Domains for a two-variable unknown, from the first 2-D integral in the body."""
+def find_domain_n(ev, node, env, d: int):
+    """Domains for a d-variable unknown, from the first d-dimensional integral
+    in the body; [-1, 1]^d when there is none."""
     for n in walk(node.body):
-        if isinstance(n, N.Binder) and n.kind == "int" and len(n.binds) >= 2 \
+        if isinstance(n, N.Binder) and n.kind == "int" and len(n.binds) >= d \
                 and all(isinstance(b, N.BindIn) for b in n.binds):
-            rs = [ev.eval(b.domain, env) for b in n.binds[:2]]
+            rs = [ev.eval(b.domain, env) for b in n.binds[:d]]
             if all(isinstance(r, Range) for r in rs):
                 return [(float(np.asarray(r.lo)), float(np.asarray(r.hi))) for r in rs]
-    return [(-1.0, 1.0), (-1.0, 1.0)]
+    return [(-1.0, 1.0)] * d
 
 
 def type_shape(ev, t, env) -> tuple:
@@ -286,16 +288,20 @@ def declare(ev, node, env, plan: Plan, label: str):
             groups.append(Group(b.name, [slot], "var"))
         elif isinstance(b, N.BindType):
             if isinstance(b.type, N.TFun):
-                basis, args = plan.disc.get(b.name, ("cheb", [24]))
+                d = len(b.type.arg.items) if isinstance(b.type.arg, N.TTuple) else 1
+                default = ("cheb", [24]) if d <= 2 else None
+                basis, args = plan.disc.get(b.name) or default or (None, None)
+                if basis is None:
+                    raise SelError(f"'{b.name}' is a function of {d} variables; say how to "
+                                   f"discretise it, e.g. {label} via newton disc "
+                                   f"{b.name}: cheb({', '.join(['8'] * d)})")
                 if basis != "cheb":
                     raise SelError(f"discretisation '{basis}' is not supported yet; use cheb(n)")
-                if isinstance(b.type.arg, N.TTuple) and len(b.type.arg.items) == 2:
-                    # u: (R, R) -> R: a tensor-product Chebyshev surface
-                    n = int(args[0])
-                    m = int(args[1]) if len(args) > 1 else n
-                    (ax, bx), (ay, by) = find_domain2(ev, node, env)
-                    slot = Slot(b.name, (n, m))
-                    f = Cheb2Fn(b.name, slot, ax, bx, ay, by)
+                if d >= 2:
+                    # u: (R, ..., R) -> R: a tensor-product Chebyshev series
+                    ns = [int(args[k]) if k < len(args) else int(args[0]) for k in range(d)]
+                    slot = Slot(b.name, tuple(ns))
+                    f = ChebNFn(b.name, slot, find_domain_n(ev, node, env, d))
                 else:
                     lo, hi = find_domain(ev, node, env)
                     slot = Slot(b.name, (int(args[0]),))
@@ -608,6 +614,24 @@ def box_bounds(ev, pb: Problem):
     return lo, hi
 
 
+def is_quadratic(F, x0) -> bool:
+    """Constant-Hessian test: the same Hessian-vector product at two points."""
+    try:
+        g = jax.grad(lambda z: F(z))
+        key = jax.random.PRNGKey(0)
+        x0 = jnp.asarray(x0, dtype=jnp.float64)
+        v = jax.random.normal(key, x0.shape)
+        hv = lambda z: jax.jvp(g, (z,), (v,))[1]
+        a = hv(x0)
+        b = hv(x0 + jax.random.normal(jax.random.fold_in(key, 1), x0.shape))
+        if not (bool(jnp.all(jnp.isfinite(a))) and bool(jnp.all(jnp.isfinite(b)))):
+            return False
+        scale = float(jnp.max(jnp.abs(a))) + 1e-12
+        return float(jnp.max(jnp.abs(a - b))) <= 1e-9 * scale
+    except Exception:
+        return False
+
+
 def curvature_verdict(F, x, kind: str):
     """Second-order evidence at the returned point: eigenvalues of the Hessian
     of the (sign-folded) objective. Returns (verdict, note)."""
@@ -654,11 +678,16 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         raise SelError(f"'{label}': extragradient solves min-max games (@[x] ^[y] f)")
     if method == "lsq":
         method = "newton"
+    kinks = nonsmooth_parts(node)
     if method is None:
         if nested:
             method = "grid" if x0.size == 1 else "nelder"
-        elif has_params or x0.size > 400:
+        elif has_params:
             method = "lbfgs"
+        elif x0.size > NEWTON_DENSE_MAX:
+            # a quadratic objective (constant Hessian) is one exact matrix-free
+            # Newton step; anything else at this size runs L-BFGS
+            method = "newton" if not kinks and not pb.cons and is_quadratic(F, x0) else "lbfgs"
         else:
             method = "newton"
     if nested and method in GRADIENT_METHODS:
@@ -781,10 +810,9 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
 
     # second-order evidence at the solution (unconstrained smooth deterministic
     # problems up to the dense-Newton size): saddle / flat / strict verdict
-    kinks = nonsmooth_parts(node)
     verdict, curv_note = None, ""
     if (method in GRADIENT_METHODS and method not in STOCHASTIC and not kinks
-            and not pb.cons and info.get("converged") and 0 < x0.size <= 400
+            and not pb.cons and info.get("converged") and 0 < x0.size <= NEWTON_DENSE_MAX
             and np.isfinite(fx)):
         try:
             verdict, curv_note = curvature_verdict(F, x, node.kind)
@@ -926,6 +954,9 @@ def solve_differentiable(ev, sel: Selection):
     picks = []
     for g, v in zip(pb.groups, parts):
         if g.kind == "fun":
+            if not isinstance(g.obj, ChebFn):
+                raise SelError(f"'{label}': differentiating through a selection over a "
+                               "multi-variable function unknown is not supported yet")
             picks.append(ChebConst(g.name, v, g.obj.a, g.obj.b))
         else:
             picks.append(v)
@@ -958,8 +989,8 @@ def solve_unrolled(ev, sel: Selection, plan: Plan, label: str):
     if pb.node.kind in ("min", "max"):
         return pb.sign * pb.F(x)
     parts = pb.unravel(x)
-    picks = [ChebConst(g.name, v, g.obj.a, g.obj.b) if g.kind == "fun" else v
-             for g, v in zip(pb.groups, parts)]
+    picks = [ChebConst(g.name, v, g.obj.a, g.obj.b) if g.kind == "fun" and isinstance(g.obj, ChebFn)
+             else v for g, v in zip(pb.groups, parts)]
     return picks[0] if len(picks) == 1 else tuple(picks)
 
 
@@ -1041,17 +1072,25 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
     return x, info
 
 
+NEWTON_DENSE_MAX = 400     # above this, Newton goes matrix-free (CG on Hessian-vector products)
+
+
 def _prepare_newton(fun):
     return (maybe_jit(fun), maybe_jit(jax.grad(fun)), maybe_jit(jax.hessian(fun)))
 
 
 def newton(fun, x0, max_iter: int = 100, params=(), compiled=None):
-    """Damped Newton with backtracking. Exact in one step on quadratics."""
+    """Damped Newton with backtracking. Exact in one step on quadratics.
+
+    Above NEWTON_DENSE_MAX unknowns the step is solved matrix-free by
+    conjugate gradients on Hessian-vector products instead of a dense solve."""
     fj, gj, Hj = compiled or _prepare_newton(fun)
     f = lambda z: fj(z, *params)
     g = lambda z: gj(z, *params)
     H = lambda z: Hj(z, *params)
     x = jnp.asarray(x0, dtype=jnp.float64)
+    big = x.size > NEWTON_DENSE_MAX
+    hvp = maybe_jit(lambda z, v: jax.jvp(lambda w: gj(w, *params), (z,), (v,))[1]) if big else None
     fx = f(x)
     reg, it, converged, gn = 0.0, 0, False, float("nan")
     for it in range(1, max_iter + 1):
@@ -1062,10 +1101,14 @@ def newton(fun, x0, max_iter: int = 100, params=(), compiled=None):
         if grad_converged(gn, float(fx), 1e-9):
             converged = True
             break
-        Hx = H(x)
+        Hx = None if big else H(x)
         p, r = None, reg
         for _ in range(16):
-            cand = jnp.linalg.solve(Hx + r * jnp.eye(x.size), -gx)
+            if big:
+                cand, _ = jax.scipy.sparse.linalg.cg(
+                    lambda v, rr=r: hvp(x, v) + rr * v, -gx, maxiter=int(x.size), tol=1e-12)
+            else:
+                cand = jnp.linalg.solve(Hx + r * jnp.eye(x.size), -gx)
             if bool(jnp.all(jnp.isfinite(cand))) and float(cand @ gx) < 0:
                 p = cand
                 break

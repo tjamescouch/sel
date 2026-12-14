@@ -1,0 +1,39 @@
+"""The core budget (roadmap section 5): the grammar is the scarce resource.
+
+Two numbers may only grow with a written justification in the release notes:
+syntax forms (node dataclasses) and builtins (names callable from SEL that are
+not defined in SEL). This test prints them and pins them, so any change shows
+up in review. Moving a builtin into prelude.sel lowers the second number and
+is a win."""
+import dataclasses
+import pytest
+
+jax = pytest.importorskip("jax")
+
+from sel import nodes as N  # noqa: E402
+from sel.builtins import make_builtins  # noqa: E402
+
+# v0.6 baseline. Raising either number needs a justification in the release
+# notes that cites the admission tests (roadmap section 4).
+SYNTAX_FORMS = 33
+BUILTINS = 54
+
+
+def test_syntax_form_count():
+    forms = [n for n in vars(N).values() if dataclasses.is_dataclass(n)]
+    print(f"\nsyntax forms: {len(forms)}")
+    assert len(forms) <= SYNTAX_FORMS, \
+        f"nodes.py grew to {len(forms)} forms; the budget is {SYNTAX_FORMS}"
+
+
+def test_builtin_count():
+    names = sorted(make_builtins().vars)
+    print(f"builtins: {len(names)}")
+    assert len(names) <= BUILTINS, \
+        f"builtins grew to {len(names)}: {names}"
+
+
+def test_dx_dy_are_sel_not_builtins():
+    env = make_builtins()
+    for name in ("dx", "dy", "lap", "lap3"):
+        assert name not in env.vars, f"'{name}' must live in prelude.sel, not builtins.py"

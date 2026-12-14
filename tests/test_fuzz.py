@@ -36,7 +36,9 @@ def bind(r, d):
     if c == 1:
         t = r.choice([N.TBase("R"), N.TBase("R", (N.Name("n"),)),
                       N.TShape((N.Name("k"), N.Num("2"))),
-                      N.TFun(N.TBase("R"), N.TBase("R"))])
+                      N.TFun(N.TBase("R"), N.TBase("R")),
+                      N.TFun(N.TTuple(tuple([N.TBase("R")] * r.randrange(2, 5))),
+                             N.TBase("R"))])
         return N.BindType(name(r), t)
     if c == 2:
         return N.BindIn(name(r), N.BinOp("..", N.Num("0"), N.Num("10")))
@@ -76,7 +78,7 @@ def expr(r, d):
     kind = r.choice(KINDS)
     if kind in ("argmin", "argmax") and r.random() < 0.3:
         return N.Binder(kind, (), sub(), bare=True)
-    binds = tuple(bind(r, d) for _ in range(1 + r.randrange(2)))
+    binds = tuple(bind(r, d) for _ in range(1 + r.randrange(3)))
     temp = sub() if r.random() < 0.15 else None
     cons = ()
     if kind in N.SELECTION_KINDS and r.random() < 0.35:

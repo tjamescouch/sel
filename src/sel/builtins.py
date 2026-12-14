@@ -4,7 +4,7 @@ from __future__ import annotations
 import jax
 import jax.numpy as jnp
 
-from .values import (Builtin, DataSet, DrawFn, Env, MappedFn, Normal, NormalFamily, PartialFn,
+from .values import (Builtin, DataSet, DrawFn, Env, MappedFn, Normal, NormalFamily,
                      PathBuiltin, SelError, UniformFamily)
 
 
@@ -54,12 +54,11 @@ FUNCTIONS = {
     "zeros": lambda *shape: jnp.zeros(tuple(int(s) for s in shape)),
     "ones": lambda *shape: jnp.ones(tuple(int(s) for s in shape)),
     "data": DataSet,
-    # partial derivatives of two-variable functions: dx(u)(x, y), dy(dy(u))(x, y)
-    "dx": lambda f: PartialFn(f, 0),
-    "dy": lambda f: PartialFn(f, 1),
     # lift a single-vector function over a sequence axis: map(lin(n, m)) xs
     "map": lambda f: MappedFn(f),
 }
+# dx, dy, lap and friends are not built in: they are SEL definitions in
+# prelude.sel, written with the gradient binder ('[x] f(x, y)).
 
 
 def make_builtins() -> Env:

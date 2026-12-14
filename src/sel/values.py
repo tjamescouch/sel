@@ -385,76 +385,62 @@ class ChebFn(Fn):
 
 
 def clenshaw(c, x):
-    """Sum of c[k] T_k(x) by Clenshaw's recurrence, as one scan (small graph, cheap derivatives)."""
+    """Sum of c[k] T_k(x) over c's leading axis by Clenshaw's recurrence, as one
+    scan (small graph, cheap derivatives). c may have trailing axes (a tensor-
+    product series contracted one axis at a time); they broadcast against x."""
+    c = jnp.asarray(c)
+    shape = jnp.broadcast_shapes(c.shape[1:], jnp.shape(x))
     if c.shape[0] == 1:
-        return c[0] * jnp.ones_like(x)
+        return c[0] * jnp.ones(shape, dtype=c.dtype)
 
     def step(carry, ck):
         b1, b2 = carry
         return (ck + 2.0 * x * b1 - b2, b1), None
 
-    zero = jnp.zeros_like(x)
+    zero = jnp.zeros(shape, dtype=c.dtype)
     (b1, b2), _ = jax.lax.scan(step, (zero, zero), c[:0:-1])
     return c[0] + x * b1 - b2
 
 
-class Cheb2Fn(Fn):
-    """A function variable u: (R, R) -> R as a tensor-product Chebyshev series
-    on [ax, bx] x [ay, by]."""
+class ChebNFn(Fn):
+    """A function variable u: (R, ..., R) -> R as a tensor-product Chebyshev
+    series on a box, contracted one axis at a time with Clenshaw."""
 
-    def __init__(self, name: str, slot: Slot, ax: float, bx: float, ay: float, by: float):
+    def __init__(self, name: str, slot: Slot, domains: list):
         self.name, self.slot = name, slot
-        self.ax, self.bx, self.ay, self.by = float(ax), float(bx), float(ay), float(by)
+        self.domains = [(float(a), float(b)) for a, b in domains]
+
+    def at(self, C, ts):
+        """Evaluate at one point (scalars), contracting the leading axis per variable."""
+        v = C
+        for (a, b), t in zip(self.domains, ts):
+            v = clenshaw(v, (2.0 * t - a - b) / (b - a))
+        return v
 
     def call(self, ev, args):
         if len(args) == 1 and isinstance(args[0], tuple):
             args = args[0]
-        if len(args) != 2:
-            raise SelError(f"'{self.name}' is a function of two variables: {self.name}(x, y)")
+        d = len(self.domains)
+        if len(args) != d:
+            raise SelError(f"'{self.name}' is a function of {d} variables: "
+                           f"{self.name}({', '.join('xyzw'[:d] or 'x')})")
         C = ev.read(self.slot)
         if isinstance(C, Uninit):
             return UNKNOWN
-        x = jnp.asarray(ev.value(args[0]), dtype=jnp.float64)
-        y = jnp.asarray(ev.value(args[1]), dtype=jnp.float64)
-        X = (2.0 * x - self.ax - self.bx) / (self.bx - self.ax)
-        Y = (2.0 * y - self.ay - self.by) / (self.by - self.ay)
-        d = jax.vmap(lambda col: clenshaw(col, X), in_axes=1)(C)   # contract the x axis
-        return clenshaw(d, Y)
+        ts = [jnp.asarray(ev.value(a), dtype=jnp.float64) for a in args]
+        if all(t.shape == () for t in ts):
+            return self.at(C, ts)
+        shape = jnp.broadcast_shapes(*(t.shape for t in ts))     # elementwise over grids
+        flat = [jnp.broadcast_to(t, shape).ravel() for t in ts]
+        return jax.vmap(lambda *p: self.at(C, p))(*flat).reshape(shape)
 
     def slots(self, ev):
         return [self.slot]
 
     def __repr__(self) -> str:
-        n, m = self.slot.shape
-        return (f"<function variable {self.name}: Chebyshev {n}x{m} on "
-                f"[{self.ax:g}, {self.bx:g}] x [{self.ay:g}, {self.by:g}]>")
-
-
-class PartialFn(Fn):
-    """dx(f) or dy(f): a partial derivative of a function of two variables."""
-
-    def __init__(self, f: Fn, k: int):
-        if not isinstance(f, Fn):
-            raise SelError("dx/dy take a function of two variables")
-        self.f, self.k = f, k
-        self.name = ("dx" if k == 0 else "dy") + f"({getattr(f, 'name', 'f')})"
-
-    def call(self, ev, args):
-        if len(args) == 1 and isinstance(args[0], tuple):
-            args = args[0]
-        if len(args) != 2:
-            raise SelError(f"{self.name} is a function of two variables")
-        x = jnp.asarray(ev.value(args[0]), dtype=jnp.float64)
-        y = jnp.asarray(ev.value(args[1]), dtype=jnp.float64)
-
-        def g(z):
-            a = (z, y) if self.k == 0 else (x, z)
-            return jnp.asarray(ev.value(self.f.call(ev, a)), dtype=jnp.float64)
-
-        return jax.grad(g)(x if self.k == 0 else y)
-
-    def slots(self, ev):
-        return self.f.slots(ev)
+        box = " x ".join(f"[{a:g}, {b:g}]" for a, b in self.domains)
+        size = "x".join(str(n) for n in self.slot.shape)
+        return f"<function variable {self.name}: Chebyshev {size} on {box}>"
 
 
 class ChebConst(Fn):

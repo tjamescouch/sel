@@ -546,7 +546,7 @@ class Parser:
         """An index reduction's body extends over `+` and `-`; warn when a
         trailing additive term never mentions the index -- the writer probably
         meant (+[i] f(i)) - g, not +[i] (f(i) - g)."""
-        if kind not in ("sum", "prod", "min", "max", "soft", "lse"):
+        if kind not in ("sum", "prod", "min", "max", "soft", "lse", "grad"):
             return
         if not binds or not all(isinstance(b, (N.BindVar, N.BindIn)) for b in binds):
             return
@@ -557,7 +557,8 @@ class Parser:
             return
         refs = [_mentions_name(t, names) for t in terms]
         if any(refs) and not all(refs):
-            sym = {"sum": "+", "prod": "*", "min": "_", "max": "^", "soft": "%", "lse": "lse"}[kind]
+            sym = {"sum": "+", "prod": "*", "min": "_", "max": "^", "soft": "%", "lse": "lse",
+                   "grad": "'"}[kind]
             idx = ", ".join(sorted(names))
             warnings.warn(
                 f"line {opener.line}, col {opener.col}: the body of {sym}[{idx}] extends across "

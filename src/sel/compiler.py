@@ -117,6 +117,12 @@ class Compiler:
         self.samples = samples
         self.stmts = parse(source)
         self.defs = group_defs([s for s in self.stmts if isinstance(s, N.Def)])
+        # the SEL prelude (dx, dy, lap, ...): ordinary definitions, shadowed by
+        # the program's own names and by data
+        from .program import prelude_stmts
+        for name, d in group_defs([s for s in prelude_stmts() if isinstance(s, N.Def)]).items():
+            if name not in self.data:
+                self.defs.setdefault(name, d)
         self.modules = {s.name: s for s in self.stmts if isinstance(s, N.Module)}
         self.counter = itertools.count()
         self.block: Block | None = None

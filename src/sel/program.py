@@ -35,6 +35,19 @@ def to_python(v):
     return np.asarray(v)
 
 
+def prelude_stmts() -> list:
+    """The shipped SEL prelude (dx, dy, lap, ...), parsed once."""
+    global _PRELUDE_STMTS
+    if _PRELUDE_STMTS is None:
+        import pathlib
+        src = (pathlib.Path(__file__).with_name("prelude.sel")).read_text(encoding="utf-8")
+        _PRELUDE_STMTS = parse(src)
+    return _PRELUDE_STMTS
+
+
+_PRELUDE_STMTS = None
+
+
 class Program:
     def __init__(self, source: str, data: dict | None = None, seed: int = 0, samples: int = 64,
                  base_dir: str | None = None):
@@ -43,7 +56,9 @@ class Program:
         self.stmts = parse(source)
         self.ev = Evaluator(self, seed)
         self.ev.samples = samples
-        self.globals = make_builtins().child()
+        prelude = make_builtins().child()
+        self.ev.bind_defs(prelude, [s for s in prelude_stmts() if isinstance(s, N.Def)])
+        self.globals = prelude.child()
         self._published: set = set()      # solution names run() has written into scope
         self.strategies: dict[str, list] = {}
         self.types: dict[str, object] = {}

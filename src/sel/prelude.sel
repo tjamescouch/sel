@@ -1,0 +1,15 @@
+-- The SEL prelude: definitions shipped with the language, written in the
+-- language. Everything here could appear at the top of any program; a
+-- program's own definition of the same name shadows it.
+--
+-- The canonical partial derivative is the gradient binder: '[x] f(x, y).
+-- dx, dy and the differential operators below are ordinary functions of it.
+
+dx(f) = \x y. '[x] f(x, y)
+dy(f) = \x y. '[y] f(x, y)
+
+-- Laplacians, by dimension of the argument list (a gradient binder's body
+-- extends across +, so each second derivative is parenthesised)
+lap(f)  = \x y. ('[x] ('[x] f(x, y))) + ('[y] ('[y] f(x, y)))
+lap3(f) = \x y z. ('[x] ('[x] f(x, y, z))) + ('[y] ('[y] f(x, y, z)))
+                  + ('[z] ('[z] f(x, y, z)))

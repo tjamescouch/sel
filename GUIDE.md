@@ -206,6 +206,7 @@ lazily, the first time its value is needed.
 | `@[p: [3] >= 0] body` | a shaped unknown with an elementwise bound |
 | `@[u: R -> R] body` | the unknown is a function (needs a `disc` strategy) |
 | `@[u: (R, R) -> R] body` | the unknown is a function of two variables (a surface; `disc u: cheb(n, m)`) |
+| `@[u: (R, R, R) -> R] body` | any number of variables: a tensor-product Chebyshev series; three or more need an explicit `disc u: cheb(n1, ..., nd)` |
 | `@[u: [H, 1], x: [H+1, 2]] body` | several unknowns |
 | `@[gen] body` | the unknown is a module's parameters |
 
@@ -385,7 +386,7 @@ th   via adam(0.05, 4) iterations 40
 | --- | --- |
 | `batch B` | minibatches of B rows from every data set (stochastic solvers) |
 | `seeds a..b` | restart from each seed, keep the best; the witness reports the spread |
-| `disc u: cheb(n)` | discretise a function unknown with n Chebyshev coefficients; `cheb(n, m)` for a two-variable unknown |
+| `disc u: cheb(n)` | discretise a function unknown with n Chebyshev coefficients; `cheb(n1, ..., nd)` for a d-variable unknown (required for d >= 3) |
 | `samples S` | draws per expectation of a continuous distribution |
 | `iterations N` | number of steps of an iterated selection |
 | `warmup W` | linear learning-rate warmup over the first W steps (adam, sgd) |
@@ -396,8 +397,11 @@ When every constraint is a simple bound (`x >= 0`, `p[i] <= 1`), `lbfgs`
 hands them to L-BFGS-B as box bounds instead of the augmented-Lagrangian
 outer loop.
 
-**Defaults** with no `via`: Newton for small smooth problems; L-BFGS for
-networks or more than 400 unknowns; grid or Nelder–Mead when the objective
+**Defaults** with no `via`: Newton for small smooth problems; above 400
+unknowns, Newton when the objective is quadratic (constant Hessian, tested at
+two points -- one exact step), otherwise L-BFGS; Newton above 400 unknowns is
+matrix-free (conjugate gradients on Hessian-vector products); L-BFGS for
+networks; grid or Nelder–Mead when the objective
 contains a constrained inner selection; gradient descent–ascent for games.
 
 **Precision.** SEL computes in float64. Set the environment variable
@@ -517,7 +521,7 @@ D : Data[(R[n], R)]
 | Reductions | `sum prod mean min max std var logsumexp top` (`top`: index of the largest) |
 | Learning | `softmax xent` (cross-entropy from logits and a label), `norm` (layer norm), `onehot(i, k)`, `flat`, `standard(X)`, `H` (entropy) |
 | Distributions | `N U draw KL` |
-| Calculus | `dx dy` (partial derivatives of a two-variable function; nest for higher order) |
+| Calculus | `dx dy lap lap3` -- not builtins: SEL definitions in `prelude.sel`, written with the gradient binder (`dx(f) = \\x y. '[x] f(x, y)`); the canonical partial derivative of any arity is `'[x] u(x, y, z)` |
 | Combinators | `map(f)` (apply f to every row), `par(n, f)` (n fresh copies, outputs concatenated) |
 | Arrays | `zeros ones linspace logspace` |
 | Data | `corpus text csv npz images data windows vocab train test inputs targets rows classes column` |

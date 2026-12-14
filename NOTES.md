@@ -182,6 +182,26 @@ of function variables, and optimal transport's entropic objective at P = 0
 itself is expressible today as a five-line recurrence, matching a numpy
 reference to machine epsilon).
 
+### v0.6: N-dimensional function unknowns
+
+* **Function unknowns of any arity.** `u: (R, ..., R) -> R` is a tensor-product
+  Chebyshev series (`ChebNFn`), contracted one axis at a time with Clenshaw;
+  `disc u: cheb(n1, ..., nd)`, required explicitly for d >= 3. No new syntax:
+  the type parser already read tuples. Checked against the separable exact
+  solutions of 3-D Poisson and the space-time heat equation, and a manufactured
+  biharmonic cavity.
+* **The SEL prelude.** `prelude.sel` ships SEL definitions loaded under every
+  program: `dx`, `dy`, `lap`, `lap3`, all written with the gradient binder
+  (`dx(f) = \x y. '[x] f(x, y)`). The canonical partial derivative of any
+  arity is `'[x] u(x, y, z)`; there is no `dz` and there will not be one.
+* **Matrix-free Newton.** Above 400 unknowns the Newton step is solved by
+  conjugate gradients on Hessian-vector products. With no `via`, a quadratic
+  objective (constant Hessian, tested at two points) defaults to Newton --
+  one exact step -- instead of L-BFGS.
+* **Core budget** (roadmap section 5, pinned by `tests/test_budget.py`):
+  33 syntax forms; 54 builtins, **down two** -- `dx` and `dy` moved from
+  builtins.py into prelude.sel.
+
 ## The front end
 
 ```
