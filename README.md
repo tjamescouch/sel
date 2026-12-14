@@ -47,6 +47,10 @@ yourself. Expected results on one CPU, seed 0:
 `sel compile examples/hello/shakespeare.sel -o hello.py` gives the same
 numbers to about 1e-15.
 
+For a bigger showcase, `examples/transformer/` is a causal transformer LM in
+30 lines, on a corpus built so the held-out loss *proves* attention reaches
+back and the causal mask does not leak (`python examples/transformer/run.py`).
+
 From Python, `p = sel.load(path)`; `p.run("fit")` trains; `p.eval("loss")`
 evaluates; `p["C"]` is any definition; `p.fn("model")` is a trained function
 as a Python callable (`run.py` samples text with it).
@@ -291,6 +295,7 @@ print(to_unicode(tree))   # argmin ‖y - X ?w‖^2 + l ‖w‖^2
 | `sel/compiler.py` | SEL to readable JAX source; `sel/_prelude.py` is the helper code it inlines |
 | `examples/compiled/` | Generated JAX for the example files |
 | `examples/hello/` | The hello world: Tiny Shakespeare, a bigram model and an MLP |
+| `examples/transformer/` | A causal transformer LM in 30 lines; the causal mask is a softmin score, and the data is built so the held-out loss proves the mask works |
 | `examples/learning.sel` | A character model and an image classifier trained from files |
 | `examples/programs.sel` | Runnable programs (data from `examples/make_data.py`) |
 | `tests/` | Golden round-trips, precedence tests, round-trip fuzzing, end-to-end runtime tests |
@@ -310,7 +315,8 @@ print(to_unicode(tree))   # argmin ‖y - X ?w‖^2 + l ‖w‖^2
 ## Rules the implementation settled (beyond the draft spec)
 
 * `.` (contraction) binds looser than juxtaposition: `f x . f y` is `(f x) . (f y)`.
-* `f -x` is subtraction; write `f (-x)` to apply f to `-x`.
+* Infix `-` follows its spacing: `a - b` and `a-b` subtract; `f -x` (spaced
+  then glued) applies f to `(-x)`.
 * Binder bodies stop before comparisons (`st +[i] q[i] = 1` works bare), except
   `all` / `any`, which take the comparison in: `all[i] y[i] > 0` is `all[i] (y[i] > 0)`.
 * A tensor juxtaposed with a function scales it: `p log p` is `p * log p`.

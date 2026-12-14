@@ -30,9 +30,18 @@ def test_glued_paren_is_call_spaced_paren_is_application():
     assert parse_expr("f (x, y)") == N.App(n("f"), N.Tup((n("x"), n("y"))))
 
 
-def test_minus_after_operand_is_subtraction():
-    assert parse_expr("f -x") == B("-", n("f"), n("x"))
+def test_infix_minus_spacing():
+    """Symmetric spacing (or none) is subtraction; spaced-then-glued is a
+    juxtaposed negated operand: f -x applies f to (-x)."""
+    assert parse_expr("f - x") == B("-", n("f"), n("x"))
+    assert parse_expr("f-x") == B("-", n("f"), n("x"))
+    assert parse_expr("f -x") == N.App(n("f"), N.Neg(n("x")))
     assert parse_expr("f (-x)") == N.App(n("f"), N.Neg(n("x")))
+    # the operand is one juxtaposition operand: tight over names and postfix
+    assert parse_expr("f -x y") == N.App(N.App(n("f"), N.Neg(n("x"))), n("y"))
+    assert parse_expr("s[t-1]") == N.Index(n("s"), (B("-", n("t"), num("1")),))
+    # prefix minus is untouched: it still covers the whole contraction
+    assert parse_expr("-x^2") == N.Neg(B("^", n("x"), num("2")))
 
 
 def test_unary_minus_covers_contraction():

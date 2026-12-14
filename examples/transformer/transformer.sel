@@ -1,0 +1,42 @@
+-- A small causal transformer language model.
+--
+-- The corpus (make_data.py) is an order-2 Markov chain over "abcd": the next
+-- character is decided (90%) by the character TWO positions back. One token
+-- of context is then worthless -- the best any bigram model can do is ln 4 --
+-- so the held-out loss is a proof about the architecture: beating the bigram
+-- optimum means attention reaches back, and NOT beating the order-2 oracle
+-- means the causal mask leaks nothing, because the targets sit inside the
+-- input window.
+--
+-- The causal mask needs no special feature. A soft selection weights outcome
+-- j by exp(-score/t), so adding 1e9 to every future position's score removes
+-- it exactly.
+
+C   = text("markov2.txt")
+V   = vocab(C)
+L   = 12
+D   = windows(C, L)
+Dtr = train(D, 0.9)
+Dte = test(D, 0.9)
+
+pos = linspace(0, L - 1, L)
+M[i, j] = 1e9 ((pos[j] - pos[i]) > 0)     -- the causal mask
+
+embed(v, d)  ? Em[v, d] = \x. Em[x]
+posenc(n, d) ? P[n, d]  = \xs. xs + P
+
+attn(dm, dk) ? Wq[dk, dm], Wk[dk, dm], Wv[dm, dm] = \xs. y
+  where y[i] = xs[i] + E[j ~ %[j; sqrt(dk)] M[i, j] - (Wq xs[i]) . (Wk xs[j])] (Wv xs[j])
+
+ffn(dm, dh) ? W1[dh, dm], b1[dh], W2[dm, dh], b2[dm] = \xs. y
+  where y[i] = xs[i] + W2 relu(W1 xs[i] + b1) + b2
+
+out(dm, v) ? Wo[v, dm] = \xs. y
+  where y[i] = Wo norm(xs[i])
+
+net = embed(V, 16) >> posenc(L, 16) >> attn(16, 8) >> ffn(16, 32) >> out(16, V)
+
+fit = @ E[(x, y) ~ Dtr] +[i] xent(net(x)[i], y[i]) / L
+fit via adam(0.01, 500) batch 32
+
+loss = E[(x, y) ~ Dte] +[i] xent(net(x)[i], y[i]) / L

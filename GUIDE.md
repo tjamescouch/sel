@@ -93,7 +93,7 @@ surrogate(W, Wo, c) = +[g] min(rho[g] A[g], clip(rho[g], 1 - e, 1 + e) A[g]) / G
 | `p f` | a tensor juxtaposed with a function scales it: `p log p` = `p * log p` |
 | `a . b` | contraction (dot product / tensor contraction) |
 | `+ - * / ^` | arithmetic, elementwise; `^` is power |
-| `-x` | negation |
+| `-x` | negation; after an expression, `f -x` (glued) is `f (-x)` while `f - x` and `f-x` subtract |
 | `T[i]`, `T[i, j]`, `T[0..9]` | indexing; slices are **inclusive** |
 | `\|\|x\|\|`, `\|\|x\|\|_1` | norm (2-norm by default), subscripted norm |
 | `\x. body`, `\x y. body` | lambda |
@@ -459,7 +459,9 @@ D : Data[(R[n], R)]
 * **`.` binds looser than juxtaposition**: `f x . f y` is `(f x) . (f y)`.
 * **A tensor times a function scales it**: `p log p` is `p * log p`, because
   the juxtaposition `p log` is the scaled function `\x. p * log x`.
-* **`f -x` is subtraction.** Write `f (-x)` to apply `f` to `-x`.
+* **Infix `-` follows its spacing**: `a - b` and `a-b` (so `s[t-1]`) subtract;
+  `f -x` -- spaced then glued -- applies `f` to `(-x)`. Don't write subtraction
+  with asymmetric spaces.
 * **`--` always starts a comment**, so `a--b` is `a` then a comment.
 * **Slices are inclusive**: `T[0..9]` has 10 rows.
 * **`=` inside an expression is equality**: `acc = E[(x, y) ~ Dte] (top(clf x) = y)`.

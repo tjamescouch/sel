@@ -11,7 +11,10 @@ The awkward parts of the syntax are all resolved by that position:
   ----------      -------------------------  ---------------------------------
   ||              open a norm                close the innermost open norm, or
                                              (none open) start a juxtaposed norm
-  -               unary minus                subtraction
+  -               unary minus                subtraction -- except spaced-then-
+                                             glued (`f -x`), which is a
+                                             juxtaposed negated operand f (-x);
+                                             `a - b` and `a-b` stay subtraction
   +[ *[ ^[ _[ %[  sum/prod/max/min/soft      juxtaposition with that binder
   '               gradient binder '[x]       postfix derivative (when glued)
   ( with space    group / tuple              juxtaposition
@@ -363,6 +366,8 @@ class Parser:
                 return JUXT_BP, "juxt"
             return 0, None
         v = t.value
+        if v == "-" and t.space_before and t.glued_next:
+            return JUXT_BP, "negjuxt"          # f -x: apply f to (-x)
         if v == "'" and not t.space_before:
             return POSTFIX_BP, "deriv"
         if v == "[":
@@ -391,6 +396,8 @@ class Parser:
                 if nxt.kind == "OP" and nxt.value in NONASSOC and BINARY[nxt.value] == lbp:
                     raise self.error(f"'{op}' and '{nxt.value}' cannot be chained; add parentheses", nxt)
             return N.BinOp(op, left, right)
+        if action == "negjuxt":
+            return N.App(left, N.Neg(self.expr(JUXT_BP)))
         if action == "deriv":
             return N.Deriv(left)
         if action == "index":

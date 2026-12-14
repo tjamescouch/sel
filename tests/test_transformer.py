@@ -1,0 +1,60 @@
+"""The transformer example: attention reaches back, the causal mask does not
+leak, and the compiled code reproduces the interpreter."""
+import importlib.util
+import pathlib
+import subprocess
+import sys
+from collections import Counter
+
+import numpy as np
+import pytest
+
+jax = pytest.importorskip("jax")
+
+import sel  # noqa: E402
+from sel.compiler import compile_file  # noqa: E402
+
+EX = pathlib.Path(__file__).parent.parent / "examples" / "transformer"
+
+
+@pytest.fixture(scope="module")
+def trained():
+    if not (EX / "markov2.txt").exists():
+        subprocess.run([sys.executable, str(EX / "make_data.py")], check=True)
+    p = sel.load(EX / "transformer.sel")
+    w = p.run("fit")
+    return p, w
+
+
+def cond_entropy(s, order):
+    ctx, joint = Counter(), Counter()
+    for k in range(order, len(s)):
+        c = tuple(int(t) for t in s[k - order:k])
+        joint[(c, int(s[k]))] += 1
+        ctx[c] += 1
+    n = sum(joint.values())
+    return -sum(m * np.log(m / ctx[c]) for (c, _), m in joint.items()) / n
+
+
+def test_beats_bigram_without_leaking_the_future(trained):
+    p, _ = trained
+    s = p["C"].encode((EX / "markov2.txt").read_text())
+    h1, h2 = cond_entropy(s, 1), cond_entropy(s, 2)
+    loss = float(np.asarray(p.eval("loss")))
+    # beating the bigram optimum proves attention reaches at least two back
+    assert loss < h1 - 0.1
+    # the targets sit inside the input window: beating the order-2 oracle
+    # is what a leaking causal mask would look like
+    assert h2 - 0.05 < loss < h2 + 0.25
+
+
+def test_compiled_training_matches_interpreter(trained, tmp_path):
+    p, w = trained
+    out = tmp_path / "transformer_c.py"
+    compile_file(EX / "transformer.sel", out=str(out), strict=True)
+    spec = importlib.util.spec_from_file_location("transformer_c", out)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    ns = m.program(base_dir=str(EX))
+    params, _ = ns.fit_solve()
+    assert float(ns.fit_objective(params)) == pytest.approx(w.objective, rel=1e-9)
