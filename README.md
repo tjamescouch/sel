@@ -1,4 +1,4 @@
-# sel: Selection Calculus
+# sel: Selection Calculus Language
 
 A front end (lexer, Pratt parser, printer), a runtime and a compiler to JAX for
 the Selection Calculus language. Python 3.10+.
