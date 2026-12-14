@@ -207,6 +207,7 @@ lazily, the first time its value is needed.
 | `@[u: R -> R] body` | the unknown is a function (needs a `disc` strategy) |
 | `@[u: (R, R) -> R] body` | the unknown is a function of two variables (a surface; `disc u: cheb(n, m)`) |
 | `@[u: (R, R, R) -> R] body` | any number of variables: a tensor-product Chebyshev series; three or more need an explicit `disc u: cheb(n1, ..., nd)` |
+| `@[u: (R, R) -> R[2]] body` | a vector-valued unknown: one series per component (velocity and displacement fields) |
 | `@[u: [H, 1], x: [H+1, 2]] body` | several unknowns |
 | `@[gen] body` | the unknown is a module's parameters |
 
@@ -216,8 +217,10 @@ with a tensor fixes its shape (`X ?w` gives `w` the length of `X`'s rows).
 ### Constraints
 
 `st` takes a comma-separated list of equalities and inequalities. A constraint
-with free indices holds for every index value. Solved by an augmented
-Lagrangian.
+with free indices holds for every index value; a constraint with free
+*continuous* variables (`st div(u)(x, y) = 0`) holds at Gauss collocation
+points over the function unknown's domain, paired with its axes in sorted
+name order. Solved by an augmented Lagrangian.
 
 ```sel
 proj = @[x] ||x - p||^2 st A x <= b, x >= 0
@@ -521,7 +524,7 @@ D : Data[(R[n], R)]
 | Reductions | `sum prod mean min max std var logsumexp top` (`top`: index of the largest) |
 | Learning | `softmax xent` (cross-entropy from logits and a label), `norm` (layer norm), `onehot(i, k)`, `flat`, `standard(X)`, `H` (entropy) |
 | Distributions | `N U draw KL` |
-| Calculus | `dx dy lap lap3` -- not builtins: SEL definitions in `prelude.sel`, written with the gradient binder (`dx(f) = \\x y. '[x] f(x, y)`); the canonical partial derivative of any arity is `'[x] u(x, y, z)` |
+| Calculus | `dx dy lap lap3 div div3 curl` -- not builtins: SEL definitions in `prelude.sel`, written with the gradient binder (`dx(f) = \\x y. '[x] f(x, y)`); the canonical partial derivative of any arity is `'[x] u(x, y, z)` |
 | Combinators | `map(f)` (apply f to every row), `par(n, f)` (n fresh copies, outputs concatenated) |
 | Arrays | `zeros ones linspace logspace` |
 | Data | `corpus text csv npz images data windows vocab train test inputs targets rows classes column` |

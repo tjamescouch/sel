@@ -1012,6 +1012,21 @@ class Evaluator:
         """Names used only as indices and bound nowhere: the 'for all' indices of a constraint."""
         return tuple(sorted(n for n in self.index_names(expr) if not env.has(n)))
 
+    def free_names(self, expr, env: Env) -> tuple:
+        """Every name in expr bound neither inside it nor in env -- in a
+        constraint, the 'for all' variables (continuous ones included)."""
+        bound: set = set()
+        for node in walk(expr):
+            if isinstance(node, N.Binder):
+                for b in node.binds:
+                    bound |= set(getattr(b, "names", ())) | {getattr(b, "name", None)}
+            elif isinstance(node, N.Lambda):
+                bound |= set(node.params)
+            elif isinstance(node, Let):
+                bound |= {d.name for d in node.defs}
+        return tuple(sorted({n.id for n in walk(expr) if isinstance(n, N.Name)
+                             and n.id not in bound and not env.has(n.id)}))
+
     def binder_ranges(self, node, env):
         """Index binder names, plus explicit [lo, hi) ranges for i: a..b binds."""
         names, fixed = [], {}

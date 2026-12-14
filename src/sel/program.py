@@ -108,12 +108,20 @@ class Program:
                 self.globals.vars[k] = val.fn if hasattr(val, "fn") else jnp.asarray(val)
         return w
 
-    def fn(self, name: str):
-        """A SEL function as a Python callable, using the current (trained) parameters:
-        model = p.fn("model"); logits = model(3)."""
+    def fn(self, name: str, grid: bool = False):
+        """A SEL function as a Python callable, using the current (trained)
+        parameters: model = p.fn("model"); logits = model(3). With grid=True,
+        array arguments broadcast and evaluate elementwise (for plotting)."""
+        import jax
         f = self[name]
 
         def call(*args):
+            if grid and isinstance(f, Fn):
+                ts = [jnp.asarray(a, dtype=jnp.float64) for a in args]
+                shape = jnp.broadcast_shapes(*(t.shape for t in ts))
+                flat = [jnp.broadcast_to(t, shape).ravel() for t in ts]
+                out = jax.vmap(lambda *p: jnp.asarray(self.ev.value(f.call(self.ev, p))))(*flat)
+                return np.asarray(out).reshape(tuple(shape) + out.shape[1:])
             v = f
             for a in args:
                 v = self.ev.apply(v, to_value(a))

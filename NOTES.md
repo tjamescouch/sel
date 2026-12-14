@@ -202,6 +202,22 @@ reference to machine epsilon).
   33 syntax forms; 54 builtins, **down two** -- `dx` and `dy` moved from
   builtins.py into prelude.sel.
 
+### v0.7: vector-valued unknowns and reading results
+
+* **Vector-valued function unknowns.** `u: (R, ..., R) -> R[k]` is one
+  Chebyshev series per component, sharing the `disc` line. Flagship: Stokes
+  flow with the divergence-free condition written as a constraint,
+  `st div(u)(x, y) = 0`, recovered to machine precision against a
+  streamfunction manufactured solution.
+* **Continuum constraints.** A constraint with free continuous variables holds
+  at Gauss collocation points over the function unknown's domain (one point
+  per Chebyshev coefficient per axis), through the same augmented Lagrangian.
+* **Reading results.** `w.fn("psi")` reads a definition from the solved
+  selection's `where` block, so a program never defines it twice;
+  `p.fn(name, grid=True)` and `w.fn(name, grid=True)` evaluate elementwise
+  over arrays (plotting), without changing what juxtaposition means in the
+  language. `div`, `div3` and `curl` join the prelude as SEL definitions.
+
 ## The front end
 
 ```

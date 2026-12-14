@@ -404,14 +404,21 @@ def clenshaw(c, x):
 
 class ChebNFn(Fn):
     """A function variable u: (R, ..., R) -> R as a tensor-product Chebyshev
-    series on a box, contracted one axis at a time with Clenshaw."""
+    series on a box, contracted one axis at a time with Clenshaw. A vector-
+    valued unknown u: (R, ..., R) -> R[k] is one series per component (the
+    slot's leading axis)."""
 
-    def __init__(self, name: str, slot: Slot, domains: list):
-        self.name, self.slot = name, slot
+    def __init__(self, name: str, slot: Slot, domains: list, out: int | None = None):
+        self.name, self.slot, self.out = name, slot, out
         self.domains = [(float(a), float(b)) for a, b in domains]
 
     def at(self, C, ts):
         """Evaluate at one point (scalars), contracting the leading axis per variable."""
+        if self.out is not None:
+            return jax.vmap(lambda c: self.at1(c, ts))(C)
+        return self.at1(C, ts)
+
+    def at1(self, C, ts):
         v = C
         for (a, b), t in zip(self.domains, ts):
             v = clenshaw(v, (2.0 * t - a - b) / (b - a))
@@ -432,7 +439,8 @@ class ChebNFn(Fn):
             return self.at(C, ts)
         shape = jnp.broadcast_shapes(*(t.shape for t in ts))     # elementwise over grids
         flat = [jnp.broadcast_to(t, shape).ravel() for t in ts]
-        return jax.vmap(lambda *p: self.at(C, p))(*flat).reshape(shape)
+        v = jax.vmap(lambda *p: self.at(C, p))(*flat)
+        return v.reshape(shape + v.shape[1:])
 
     def slots(self, ev):
         return [self.slot]
@@ -440,7 +448,8 @@ class ChebNFn(Fn):
     def __repr__(self) -> str:
         box = " x ".join(f"[{a:g}, {b:g}]" for a, b in self.domains)
         size = "x".join(str(n) for n in self.slot.shape)
-        return f"<function variable {self.name}: Chebyshev {size} on {box}>"
+        vec = f" -> R[{self.out}]" if self.out else ""
+        return f"<function variable {self.name}: Chebyshev {size} on {box}{vec}>"
 
 
 class ChebConst(Fn):
@@ -659,9 +668,33 @@ class Witness:
     note: str = ""
     inner: list = field(default_factory=list)      # witnesses of inner selections
     distinct: int | None = None                    # distinct multi-start solutions (argmin/argmax)
+    scope: object = None                           # (evaluator, env): the solved selection's scope
 
     def __getitem__(self, name):
         return self.values[name]
+
+    def fn(self, name: str, grid: bool = False):
+        """A definition from the selection's `where` block (or scope), callable
+        from Python with the solved values. With grid=True, array arguments
+        broadcast and evaluate elementwise."""
+        if self.scope is None:
+            raise SelError(f"this witness keeps no scope to look '{name}' up in")
+        ev, env = self.scope
+        v = ev.lookup(env, name)
+        if not isinstance(v, Fn):
+            return ev.value(v)
+
+        def call(*args):
+            ts = tuple(jnp.asarray(a, dtype=jnp.float64) for a in args)
+            if grid and any(t.ndim for t in ts):
+                shape = jnp.broadcast_shapes(*(t.shape for t in ts))
+                flat = [jnp.broadcast_to(t, shape).ravel() for t in ts]
+                out = jax.vmap(lambda *p: jnp.asarray(ev.value(v.call(ev, p))))(*flat)
+                return out.reshape(tuple(shape) + out.shape[1:])
+            return ev.value(v.call(ev, ts))
+
+        call.__name__ = name
+        return call
 
     def __repr__(self) -> str:
         lines = [f"{self.kind} {self.label}: objective {self.objective:.6g} via {self.method}"]

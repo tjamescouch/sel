@@ -201,7 +201,44 @@ def type_shape(ev, t, env) -> tuple:
     raise SelError(f"cannot select over values of type {t}")
 
 
-def residual(ev, c, env):
+def collocate(ev, c, env, free: tuple, fun):
+    """A constraint with free continuous variables (st div(u)(x, y) = 0) holds
+    over the domain of the selection's function unknown: the residual is
+    evaluated on a Gauss grid, one point per Chebyshev coefficient per axis.
+    Free names pair with the unknown's axes in sorted order."""
+    if fun is None:
+        raise SelError(f"constraint {src(c)} has free names ({', '.join(free)}) that index "
+                       "nothing, and the selection has no function unknown to give them a domain")
+    if isinstance(fun, ChebNFn):
+        domains = fun.domains
+        ns = fun.slot.shape[1:] if fun.out else fun.slot.shape
+    else:
+        domains = [(fun.a, fun.b)]
+        ns = fun.slot.shape
+    names = tuple(sorted(free))
+    if len(names) > len(domains):
+        raise SelError(f"constraint {src(c)} has {len(names)} free names but the function "
+                       f"unknown has {len(domains)} variables")
+    body = N.BinOp("-", c.left, c.right)
+    if ev.discovery:
+        mid = {n: 0.5 * (domains[k][0] + domains[k][1]) for k, n in enumerate(names)}
+        return ev.value(ev.eval(body, env.child(mid)))
+    axes = []
+    for k, n in enumerate(names):
+        a, b = domains[k]
+        x, _ = np.polynomial.legendre.leggauss(int(ns[k]) if k < len(ns) else 12)
+        axes.append(0.5 * (b - a) * x + 0.5 * (b + a))
+    P = np.stack([g.ravel() for g in np.meshgrid(*axes, indexing="ij")], axis=1)
+
+    def f(p):
+        bound = {n: p[k] for k, n in enumerate(names)}
+        return jnp.ravel(jnp.asarray(ev.value(ev.eval(body, env.child(bound))),
+                                     dtype=jnp.float64))
+
+    return jnp.ravel(jax.vmap(f)(jnp.asarray(P)))
+
+
+def residual(ev, c, env, fun=None):
     from .evaluator import Let
     while isinstance(c, Let):                     # constraints that use where-definitions
         env = env.child()
@@ -211,9 +248,16 @@ def residual(ev, c, env):
     if not (isinstance(c, N.BinOp) and c.op in ("=", "<=", "<", ">=", ">")):
         raise SelError(f"constraint {src(c)} must be a comparison (=, <=, >=)")
     free = ev.free_indices(c, env)
-    if free:                                      # x[t+1] = A x[t] + B u[t]: one equation per t
-        _, _, vals = ev.index_grid(free, N.BinOp("-", c.left, c.right), env)
-        d = UNKNOWN if vals is None else vals
+    loose = () if free else ev.free_names(c, env)
+    if free or loose:                             # x[t+1] = A x[t] + B u[t]: one equation per t;
+        if free:                                  # continuous free names hold at collocation points
+            try:
+                _, _, vals = ev.index_grid(free, N.BinOp("-", c.left, c.right), env)
+            except SelError:
+                vals = collocate(ev, c, env, free, fun)
+        else:
+            vals = collocate(ev, c, env, loose, fun)
+        d = UNKNOWN if vals is None or poison(vals) else vals
         if d is UNKNOWN:
             return ("eq" if c.op == "=" else "ineq"), d
         return ("eq", d) if c.op == "=" else ("ineq", d if c.op in ("<=", "<") else -d)
@@ -289,6 +333,17 @@ def declare(ev, node, env, plan: Plan, label: str):
         elif isinstance(b, N.BindType):
             if isinstance(b.type, N.TFun):
                 d = len(b.type.arg.items) if isinstance(b.type.arg, N.TTuple) else 1
+                res = b.type.res
+                out = None                       # u: (R, ..) -> R[k]: one series per component
+                if isinstance(res, N.TShape) and len(res.shape) == 1:
+                    out = int(np.asarray(ev.value(ev.eval(res.shape[0], env))))
+                elif isinstance(res, N.TBase) and res.name == "R" and res.shape is not None:
+                    if len(res.shape) != 1:
+                        raise SelError(f"'{b.name}': a function unknown returns a scalar or a "
+                                       "vector (R or R[k]), not a higher tensor")
+                    out = int(np.asarray(ev.value(ev.eval(res.shape[0], env))))
+                elif not (isinstance(res, N.TBase) and res.name == "R"):
+                    raise SelError(f"'{b.name}': a function unknown returns R or R[k]")
                 default = ("cheb", [24]) if d <= 2 else None
                 basis, args = plan.disc.get(b.name) or default or (None, None)
                 if basis is None:
@@ -297,11 +352,13 @@ def declare(ev, node, env, plan: Plan, label: str):
                                    f"{b.name}: cheb({', '.join(['8'] * d)})")
                 if basis != "cheb":
                     raise SelError(f"discretisation '{basis}' is not supported yet; use cheb(n)")
-                if d >= 2:
-                    # u: (R, ..., R) -> R: a tensor-product Chebyshev series
+                if d >= 2 or out is not None:
+                    # u: (R, ..., R) -> R or R[k]: a tensor-product Chebyshev series
                     ns = [int(args[k]) if k < len(args) else int(args[0]) for k in range(d)]
-                    slot = Slot(b.name, tuple(ns))
-                    f = ChebNFn(b.name, slot, find_domain_n(ev, node, env, d))
+                    slot = Slot(b.name, ((out,) if out else ()) + tuple(ns))
+                    domains = find_domain_n(ev, node, env, d) if d >= 2 \
+                        else [find_domain(ev, node, env)]
+                    f = ChebNFn(b.name, slot, domains, out=out)
                 else:
                     lo, hi = find_domain(ev, node, env)
                     slot = Slot(b.name, (int(args[0]),))
@@ -352,10 +409,12 @@ def setup(ev, sel: Selection, plan: Plan, label: str) -> Problem:
     local, groups, cons, positive = declare(ev, node, env, plan, label)
     env2 = env.child(local)
 
+    fun0 = next((g.obj for g in groups if g.kind == "fun"), None)
+
     # 2. shapes (constraints first: simple bounds like l >= 0 fix shapes early)
     def everything():
         for c in cons:
-            residual(ev, c, env2)
+            residual(ev, c, env2, fun0)
         ev.eval(node.body, env2)
 
     with ev.mode(nested_seen=False, nested_constrained=False):
@@ -392,7 +451,7 @@ def setup(ev, sel: Selection, plan: Plan, label: str) -> Problem:
         with bind(x), ev.mode(tracing=tracing), stochastic(key):
             eq, ineq = [], []
             for c in cons:
-                kind, r = residual(ev, c, env2)
+                kind, r = residual(ev, c, env2, fun0)
                 (eq if kind == "eq" else ineq).append(jnp.ravel(jnp.asarray(r, dtype=jnp.float64)))
             cat = lambda xs: jnp.concatenate(xs) if xs else jnp.zeros(0)
             return cat(eq), cat(ineq)
@@ -863,11 +922,18 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
             direction = "above" if node.kind in ("argmax", "max") else "below"
             note += (f"; the objective appears unbounded {direction}: the iterates ran away "
                      f"(|x| ~ {xn:.1g})")
+    # the selection's scope, with its where-definitions bound over the solved
+    # values, so w.fn("psi") works without defining psi twice
+    from .evaluator import Let
+    env3 = pb.env
+    if isinstance(node.body, Let):
+        env3 = pb.env.child()
+        ev.bind_defs(env3, node.body.defs)
     return Witness(label=label, kind=node.kind, values=values, value=value, objective=objective,
                    violation=info["violation"], method=describe(method, plan),
                    iterations=info["iterations"], converged=info["converged"],
                    grad_norm=info.get("grad_norm"), starts=starts if len(starts) > 1 else [],
-                   note=note, inner=inner, distinct=distinct)
+                   note=note, inner=inner, distinct=distinct, scope=(ev, env3))
 
 
 def solve_differentiable(ev, sel: Selection):
