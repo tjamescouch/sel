@@ -162,7 +162,7 @@ R(l) = @[w >= 0] ||y - w||^2 + l ||w||^2
 tune = @[l >= 0] ||y - R(l)||^2
 tune via lbfgs
 """, data=dict(y=np.ones(3)))
-    with pytest.raises(SelError, match="inner selection with constraints"):
+    with pytest.raises(SelError, match="inner selection with inequality constraints"):
         p.run("tune")
 
 

@@ -80,7 +80,7 @@ def run(argv: list[str]) -> int:
     from .program import load
     from .values import SelError
 
-    data, via, names = {}, None, []
+    data, via, names, show_all = {}, None, [], False
     it = iter(argv)
     for a in it:
         if a == "--data":
@@ -88,20 +88,52 @@ def run(argv: list[str]) -> int:
                 data = {k: z[k] for k in z.files}
         elif a == "--via":
             via = next(it)
+        elif a == "--show-all":
+            show_all = True
         else:
             names.append(a)
     if not names:
-        print("usage: python -m sel run FILE [NAME ...] [--data D.npz] [--via STRATEGY]", file=sys.stderr)
+        print("usage: python -m sel run FILE [NAME ...] [--data D.npz] [--via STRATEGY] [--show-all]",
+              file=sys.stderr)
         return 2
     path, names = names[0], names[1:]
     try:
         prog = load(path, data)
-        for name in names or prog.selections():
+        solved = list(names or prog.selections())
+        for name in solved:
             print(prog.run(name, via=via))
+        if show_all:
+            show_bindings(prog, set(solved))
     except (LexError, ParseError, SelError) as err:
         print(f"{path}: {err}", file=sys.stderr)
         return 1
     return 0
+
+
+def show_bindings(prog, skip: set) -> None:
+    """Print every other top-level binding that evaluates to a tensor."""
+    from . import nodes as N
+    from .printer import to_ascii
+    from .values import DataSet, Fn, SelError, Selection, Witness, _short
+
+    seen = set()
+    for s in prog.stmts:
+        if not isinstance(s, N.Def) or s.params is not None or s.name in skip | seen:
+            continue
+        seen.add(s.name)
+        try:
+            v = prog.eval(s.name)
+        except SelError as err:
+            print(f"{s.name}: {err}")
+            continue
+        if isinstance(v, (Fn, DataSet, Selection, Witness, tuple)) or callable(v):
+            continue
+        print(f"{s.name} = {_short(v)}")
+    for e in prog.exprs:
+        try:
+            print(f"{to_ascii(e)} = {_short(prog.eval(e))}")
+        except SelError as err:
+            print(f"{to_ascii(e)}: {err}")
 
 
 def compile_cmd(argv: list[str]) -> int:

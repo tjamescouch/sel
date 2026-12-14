@@ -31,6 +31,7 @@ from .values import (UNKNOWN, Cheb2Fn, ChebConst, ChebFn, Fn, Range, SelError, S
 GRADIENT_METHODS = {"newton", "lbfgs", "adam", "sgd", "lsq", "gda"}
 STOCHASTIC = {"adam", "sgd", "gda"}         # fresh noise (and minibatches) every step
 FREE_METHODS = {"grid", "nelder"}
+SADDLE_METHODS = {"eg"}                     # extragradient: min-max games only
 SELECTING = {"argmin", "argmax"}
 
 
@@ -78,10 +79,12 @@ def strategy_plan(ev, label: str, via) -> Plan:
         plan.args = [ev.value(ev.eval(a, ev.prog.globals)) for a in solver.args]
     else:
         raise SelError(f"unknown solver {src(solver)}")
-    if plan.method not in GRADIENT_METHODS | FREE_METHODS:
+    if plan.method == "extragradient":
+        plan.method = "eg"
+    if plan.method not in GRADIENT_METHODS | FREE_METHODS | SADDLE_METHODS:
         raise SelError(f"unknown solver '{plan.method}'; available: "
-                       + ", ".join(sorted(GRADIENT_METHODS | FREE_METHODS)))
-    max_args = {"adam": 2, "sgd": 2, "gda": 2, "newton": 1, "lsq": 1, "lbfgs": 1,
+                       + ", ".join(sorted(GRADIENT_METHODS | FREE_METHODS | {"extragradient"})))
+    max_args = {"adam": 2, "sgd": 2, "gda": 2, "eg": 2, "newton": 1, "lsq": 1, "lbfgs": 1,
                 "grid": 1, "nelder": 0}[plan.method]
     if len(plan.args) > max_args:
         raise SelError(f"{plan.method} takes at most {max_args} argument(s) "
@@ -303,8 +306,11 @@ def declare(ev, node, env, plan: Plan, label: str):
                 local[b.name] = SlotRef(slot)
                 groups.append(Group(b.name, [slot], "var"))
         elif isinstance(b, N.BindRel):
-            slot = Slot(b.name)
-            slot.fallback = ()                   # a bound alone suggests a scalar
+            if b.type is not None:               # @[p: [3] >= 0]: a shaped, bounded variable
+                slot = Slot(b.name, type_shape(ev, b.type, env))
+            else:
+                slot = Slot(b.name)
+                slot.fallback = ()               # a bound alone suggests a scalar
             local[b.name] = SlotRef(slot)
             groups.append(Group(b.name, [slot], "var"))
             cons.append(N.BinOp(b.op, N.Name(b.name), b.expr))
@@ -432,13 +438,53 @@ def solve_saddle(ev, sel: Selection, plan: Plan, label: str) -> Witness:
             return outer_sign * ev.scalar(ev.eval(inner.body, env3), label)
 
     method = plan.method or "gda"
-    if method not in ("gda", "adam"):
-        raise SelError(f"'{label}' is a min-max game; solve it with via gda(lr, steps) or via adam(lr, steps)")
-    lr = float(plan.args[0]) if plan.args else (0.05 if method == "gda" else 0.01)
+    if method not in ("gda", "adam", "eg"):
+        raise SelError(f"'{label}' is a min-max game; solve it with via gda(lr, steps), "
+                       "via adam(lr, steps) or via extragradient(lr, steps)")
+    lr = float(plan.args[0]) if plan.args else (0.01 if method == "adam" else 0.05)
     steps = int(plan.args[1]) if len(plan.args) > 1 else 5000
     gx = jax.jit(jax.grad(f, argnums=0))
     gy = jax.jit(jax.grad(f, argnums=1))
     b1, b2, eps = 0.9, 0.999, 1e-8
+
+    if method == "eg":
+        # extragradient: evaluate the gradient at a half step, then step from
+        # the original point -- converges on smooth convex-concave games where
+        # simultaneous/alternating GDA cycles. Deterministic: no fresh noise.
+        @jax.jit
+        def eg_step(x, y):
+            xh, yh = x - lr * gx(x, y), y + lr * gy(x, y)
+            return x - lr * gx(xh, yh), y + lr * gy(xh, yh)
+
+        x, y, it = x0, y0, 0
+        for it in range(1, steps + 1):
+            x, y = eg_step(x, y)
+            if it % 50 == 0 and float(max(jnp.linalg.norm(gx(x, y)),
+                                          jnp.linalg.norm(gy(x, y)))) <= 1e-10:
+                break
+        gnx, gny = float(jnp.linalg.norm(gx(x, y))), float(jnp.linalg.norm(gy(x, y)))
+        fx = float(jax.jit(f)(x, y))
+        for s, v in zip(xs, ux(x)):
+            ev.store.values[s.id] = v
+        for s, v in zip(ys, uy(y)):
+            ev.store.values[s.id] = v
+        values = {}
+        for g in o_groups + i_groups:
+            if g.kind == "var":
+                values[g.name] = np.asarray(ev.store.values[g.slots[0].id])
+            else:
+                for s in g.slots:
+                    values[s.name] = np.asarray(ev.store.values[s.id])
+        objective = outer_sign * fx
+        scale = 1.0 + abs(objective)
+        picks = [jnp.asarray(values[g.name]) if g.kind == "var" else g.obj for g in o_groups]
+        value = objective if node.kind in ("min", "max") else (picks[0] if len(picks) == 1 else tuple(picks))
+        return Witness(label=label, kind=node.kind, values=values, value=value, objective=objective,
+                       violation=0.0, method=describe("extragradient", plan), iterations=it,
+                       converged=grad_converged(max(gnx, gny), objective), grad_norm=max(gnx, gny),
+                       note=("saddle point by extragradient (deterministic); the gradient norm "
+                             "covers both players; for non-convex games this is a local "
+                             "equilibrium at best"))
 
     @jax.jit
     def step(x, y, mx, vx, my, vy, t, key):
@@ -486,6 +532,81 @@ def solve_saddle(ev, sel: Selection, plan: Plan, label: str) -> Witness:
                          "for non-convex games this is a local equilibrium at best"))
 
 
+def _mentions(e, names: set) -> bool:
+    for n in walk(e):
+        if isinstance(n, N.Name) and n.id in names:
+            return True
+        if isinstance(n, N.Param) and n.name in names:
+            return True
+    return False
+
+
+def _bound_target(e, var_names: set):
+    """(name, constant index tuple) when e is a decision variable or an
+    integer-indexed element of one; None otherwise."""
+    if isinstance(e, N.Name) and e.id in var_names:
+        return e.id, ()
+    if isinstance(e, N.Param) and e.name in var_names:
+        return e.name, ()
+    if isinstance(e, N.Index) and isinstance(e.base, N.Name) and e.base.id in var_names:
+        idx = []
+        for a in e.args:
+            if not (isinstance(a, N.Num) and a.text.isdigit()):
+                return None
+            idx.append(int(a.text))
+        return e.base.id, tuple(idx)
+    return None
+
+
+def box_bounds(ev, pb: Problem):
+    """(lo, hi) arrays over the flat vector when every constraint is a simple
+    bound (x >= c, x[i] <= c) on a decision variable with a constant other
+    side; None otherwise. Simple bounds go straight to L-BFGS-B instead of
+    the augmented-Lagrangian outer loop (BUG-7)."""
+    from .evaluator import Let
+    var_slots = {g.name: g.slots[0] for g in pb.groups if g.kind == "var"}
+    offsets, off = {}, 0
+    for s in pb.decision:
+        size = int(np.prod(s.shape, dtype=int)) if s.shape else 1
+        offsets[s.id] = (off, s.shape or ())
+        off += size
+    lo, hi = np.full(off, -np.inf), np.full(off, np.inf)
+    flip = {">=": "<=", "<=": ">=", ">": "<", "<": ">"}
+    for c in pb.cons:
+        if isinstance(c, Let) or not (isinstance(c, N.BinOp) and c.op in flip):
+            return None
+        left, right, op = c.left, c.right, c.op
+        if _bound_target(left, set(var_slots)) is None:
+            left, right, op = right, left, flip[op]
+        tgt = _bound_target(left, set(var_slots))
+        if tgt is None or _mentions(right, set(var_slots)):
+            return None
+        name, idx = tgt
+        try:
+            bound = float(np.asarray(ev.value(ev.eval(right, pb.env))))
+        except Exception:
+            return None
+        o, shape = offsets[var_slots[name].id]
+        mask = np.zeros(shape or (), bool)
+        if idx:
+            if len(idx) > len(shape):
+                return None
+            try:
+                mask[idx] = True
+            except IndexError:
+                return None
+        else:
+            mask[...] = True
+        pos = o + np.flatnonzero(np.ravel(mask))
+        if op in (">=", ">"):
+            lo[pos] = np.maximum(lo[pos], bound)
+        else:
+            hi[pos] = np.minimum(hi[pos], bound)
+    if np.any(lo > hi):
+        return None
+    return lo, hi
+
+
 def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     if is_saddle(ev, sel.node, sel.env):
         return solve_saddle(ev, sel, plan, label)
@@ -507,6 +628,8 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     # 4. solver
     method = plan.method
     has_params = any(g.kind in ("module", "params") for g in groups)
+    if method in SADDLE_METHODS:
+        raise SelError(f"'{label}': extragradient solves min-max games (@[x] ^[y] f)")
     if method == "lsq":
         method = "newton"
     if method is None:
@@ -517,11 +640,12 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         else:
             method = "newton"
     if nested and method in GRADIENT_METHODS:
-        raise SelError(f"'{label}' contains an inner selection with constraints, which cannot be "
-                       "differentiated yet; use via grid(...) or via nelder")
+        raise SelError(f"'{label}' contains an inner selection with inequality constraints, which "
+                       "cannot be differentiated yet; use via grid(...) or via nelder")
     if (plan.warmup or plan.decay) and method not in ("adam", "sgd"):
         raise SelError(f"'{label}': warmup and decay schedule the learning rate of adam or sgd")
 
+    bounds = box_bounds(ev, pb) if (pb.cons and method == "lbfgs" and not nested) else None
     starts, best = [], None
     for seed in (plan.seeds or [None]):
         if seed is None:
@@ -544,7 +668,14 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
                 key, k = jax.random.split(key)
                 vals.append(s.initial(k, randomize=True))
             xs, _ = ravel_pytree([jnp.asarray(v, dtype=jnp.float64) for v in vals])
-        if method in FREE_METHODS:
+        if bounds is not None:
+            # every constraint is a simple box bound: let L-BFGS-B project
+            xb = jnp.clip(jnp.asarray(xs, dtype=jnp.float64), bounds[0], bounds[1])
+            x, info = lbfgs(F, xb, *plan.args, bounds=list(zip(bounds[0], bounds[1])))
+            eq, ineq = Rval(x)
+            info["violation"] = float(max(jnp.max(jnp.abs(eq), initial=0.0),
+                                          jnp.max(ineq, initial=0.0), 0.0))
+        elif method in FREE_METHODS:
             Fc = lambda x: float(Fval(jnp.asarray(x)))
             Rc = lambda x: tuple(np.asarray(r) for r in Rval(jnp.asarray(x)))
             x, info = derivative_free(method, Fc, Rc, np.asarray(xs), plan.args,
@@ -564,6 +695,8 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
             fx = float(Fval(x))
         starts.append(sign * fx)
         score = fx + 1e6 * info["violation"] ** 2
+        if not np.isfinite(score):
+            score = np.inf              # a non-finite run never wins multi-start (BUG-3)
         if best is None or score < best[0]:
             best = (score, x, info, fx)
 
@@ -618,6 +751,12 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     if kinks and method in GRADIENT_METHODS | {"lsq"}:
         note += (f"; the objective is not smooth ({', '.join(kinks)}), so the gradient test of "
                  "convergence is unreliable -- check the solution directly")
+    if bounds is not None:
+        note += "; the simple bounds are enforced by L-BFGS-B projection"
+    if not info.get("converged") and info.get("stop"):
+        note += f"; stopped early: {info['stop']}"
+    if not np.isfinite(objective):
+        note += "; the objective is not finite -- it is probably unbounded or overflows float64"
     return Witness(label=label, kind=node.kind, values=values, value=value, objective=objective,
                    violation=info["violation"], method=describe(method, plan),
                    iterations=info["iterations"], converged=info["converged"],
@@ -639,9 +778,6 @@ def solve_differentiable(ev, sel: Selection):
     if plan.method in ("adam", "sgd"):
         return solve_unrolled(ev, sel, plan, label)
     pb = setup(ev, sel, Plan(), label)
-    if pb.cons:
-        raise SelError(f"'{label}' has constraints; differentiating through a constrained inner "
-                       "selection is not supported yet -- solve the outer one via grid(...) or via nelder")
     if any(g.kind in ("module", "params") for g in pb.groups):
         raise SelError(f"'{label}': differentiating through an inner selection over network "
                        "parameters is not supported yet")
@@ -669,7 +805,27 @@ def solve_differentiable(ev, sel: Selection):
     def tangent_solve(g, y):
         return min_norm(jax.jacobian(g)(y), y)
 
-    x = jax.lax.custom_root(grad, pb.x0, newton_solve, tangent_solve)
+    if pb.cons:
+        # equality constraints: solve the smooth KKT system
+        #   [ grad f + A(x)^T lam ] = 0,   c(x) = 0
+        # with Newton, and differentiate it with the implicit function theorem
+        # via custom_root (the tangent solve is the KKT saddle system). (BUG-5)
+        eq0, in0 = pb.RES(pb.x0)
+        if in0.size:
+            raise SelError(f"'{label}' has inequality constraints; differentiating through them "
+                           "is not supported yet -- solve the outer selection via grid(...) or via nelder")
+        m = eq0.size
+        ceq = lambda x: pb.RES(x)[0]
+
+        def kkt(z):
+            x, lam = z[:n], z[n:]
+            gL = jax.grad(f)(x) + jax.jacobian(ceq)(x).T @ lam
+            return jnp.concatenate([gL, ceq(x)])
+
+        z0 = jnp.concatenate([pb.x0, jnp.zeros(m)])
+        x = jax.lax.custom_root(kkt, z0, newton_solve, tangent_solve)[:n]
+    else:
+        x = jax.lax.custom_root(grad, pb.x0, newton_solve, tangent_solve)
     if pb.node.kind in ("min", "max"):
         return pb.sign * f(x)
     parts = pb.unravel(x)
@@ -805,7 +961,7 @@ def newton(fun, x0, max_iter: int = 100, params=(), compiled=None):
         gn = float(jnp.linalg.norm(gx))
         if not np.isfinite(gn):
             break
-        if gn <= 1e-9 * (1.0 + abs(float(fx))):
+        if grad_converged(gn, float(fx), 1e-9):
             converged = True
             break
         Hx = H(x)
@@ -825,14 +981,14 @@ def newton(fun, x0, max_iter: int = 100, params=(), compiled=None):
                 break
             t *= 0.5
         else:
-            converged = gn <= 1e-6 * (1.0 + abs(float(fx)))
+            converged = grad_converged(gn, float(fx))
             break
         small = float(fx) - float(fn) <= 1e-15 * (1.0 + abs(float(fx)))
         x, fx = x + t * p, fn
         reg = r / 10 if r > 1e-8 else 0.0
         if small and t == 1.0:
             gn = float(jnp.linalg.norm(g(x)))
-            converged = True
+            converged = grad_converged(gn, float(fx))
             break
     return x, {"iterations": it, "converged": converged, "grad_norm": gn}
 
@@ -841,18 +997,52 @@ def _prepare_lbfgs(fun):
     return maybe_jit(jax.value_and_grad(fun))
 
 
-def lbfgs(fun, x0, maxiter: int = 5000, params=(), compiled=None):
+def grad_converged(gn: float, fx: float, tol: float = 1e-6) -> bool:
+    """Is this gradient norm small enough to call the point stationary?
+
+    Relative to the objective's size, but capped: when |f| has run off to huge
+    values (an unbounded objective stopped by a step-size or ftol limit), a
+    tolerance proportional to |f| would call any gradient small."""
+    return (np.isfinite(gn) and np.isfinite(fx)
+            and gn <= max(1e-9, min(tol * (1.0 + abs(fx)), 1e-3)))
+
+
+def lbfgs(fun, x0, maxiter: int = 5000, params=(), compiled=None, bounds=None):
     vg = compiled or _prepare_lbfgs(fun)
 
     def fg(z):
         v, gr = vg(jnp.asarray(z), *params)
-        return float(v), np.asarray(gr, dtype=np.float64)
+        v = float(v)
+        gr = np.asarray(gr, dtype=np.float64)
+        if not np.isfinite(v) or not np.all(np.isfinite(gr)):
+            # an overflow/underflow cliff is never an improvement: report +inf
+            # so the line search backtracks instead of accepting it
+            return np.inf, np.zeros_like(gr)
+        return v, gr
 
     res = so.minimize(fg, np.asarray(x0, dtype=np.float64), jac=True, method="L-BFGS-B",
+                      bounds=bounds,
                       options={"maxiter": int(maxiter), "maxcor": 30, "gtol": 1e-10, "ftol": 1e-15})
-    gn = float(np.linalg.norm(res.jac))
-    converged = bool(res.success) or gn <= 1e-6 * (1.0 + abs(float(res.fun)))
-    return jnp.asarray(res.x), {"iterations": int(res.nit), "converged": converged, "grad_norm": gn}
+    x = np.asarray(res.x, dtype=np.float64)
+    fx, g = fg(x)
+    if bounds is not None:       # at an active bound only the projected gradient must vanish
+        lo = np.array([-np.inf if b[0] is None else b[0] for b in bounds])
+        hi = np.array([np.inf if b[1] is None else b[1] for b in bounds])
+        g = x - np.clip(x - g, lo, hi)
+    gn = float(np.linalg.norm(g))
+    # scipy's `success` also covers ftol / step-size stops far from stationarity;
+    # "converged" here is strictly a statement about the gradient (BUG-4)
+    converged = grad_converged(gn, fx)
+    info = {"iterations": int(res.nit), "converged": converged, "grad_norm": gn}
+    if not converged:
+        msg = res.message if isinstance(res.message, str) else res.message.decode(errors="replace")
+        msg = msg.upper()
+        info["stop"] = ("line-search step-size limit reached" if "ABNORMAL" in msg
+                        else "the objective stopped decreasing before the gradient became small"
+                        if "REDUCTION OF F" in msg
+                        else "iteration limit reached" if ("ITERATIONS" in msg or "EXCEEDS LIMIT" in msg)
+                        else msg.strip().lower())
+    return jnp.asarray(res.x), info
 
 
 def scheduled_lr(lr, t, wu, cosw, total):
@@ -895,7 +1085,7 @@ def _first_order(rule, fun, x0, lr, steps, params, compiled, keyed, seed, warmup
         return x, {"iterations": int(steps), "converged": False, "grad_norm": None}
     fx, gr = maybe_jit(jax.value_and_grad(fun))(x, *params)
     gn = float(jnp.linalg.norm(gr))
-    return x, {"iterations": int(steps), "converged": gn <= 1e-4 * (1.0 + abs(float(fx))),
+    return x, {"iterations": int(steps), "converged": grad_converged(gn, float(fx), 1e-4),
                "grad_norm": gn}
 
 

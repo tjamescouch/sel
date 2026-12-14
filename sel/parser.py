@@ -36,8 +36,34 @@ binders (argmin, argmax, min, max, soft) accept a trailing `st c1, c2`.
 """
 from __future__ import annotations
 
+import warnings
+
 from . import nodes as N
 from .lexer import Token, format_error, tokenize
+
+
+class SelWarning(Warning):
+    """A construct that parses but probably does not mean what it looks like."""
+
+
+def _mentions_name(e, names: frozenset) -> bool:
+    if isinstance(e, N.Name):
+        return e.id in names
+    if hasattr(e, "__dataclass_fields__"):
+        for f in e.__dataclass_fields__:
+            v = getattr(e, f)
+            for x in (v if isinstance(v, tuple) else (v,)):
+                if hasattr(x, "__dataclass_fields__") and _mentions_name(x, names):
+                    return True
+    return False
+
+
+def _additive_terms(e, out: list):
+    if isinstance(e, N.BinOp) and e.op in ("+", "-"):
+        _additive_terms(e.left, out)
+        _additive_terms(e.right, out)
+    else:
+        out.append(e)
 
 
 class ParseError(Exception):
@@ -135,8 +161,8 @@ class Parser:
                 return OP_BINDERS[t.value]
         elif t.kind == "KW" and t.value in KW_BINDERS and glued:
             return t.value
-        elif t.kind == "NAME" and t.value == "E" and glued:
-            return "E"
+        elif t.kind == "NAME" and glued and t.value in ("E", "lse", "logsumexp"):
+            return "E" if t.value == "E" else "lse"
         return None
 
     # -------------------------------------------------------------- program
@@ -427,6 +453,8 @@ class Parser:
             v = t.value
             if v == "?":
                 return N.Param(self.expect_name())
+            if v == "[":
+                return N.Vec(self.delimited(lambda: self.expr_list("]")))
             if v == "(":
                 return self.delimited(self.paren)
             if v == "||":
@@ -484,7 +512,10 @@ class Parser:
             bare = False
             binds, temp = self.delimited(self.binds)
             self.expect_op("]", "to close the binder")
+        body_start = self.i
         body = self.expr(body_bp(kind))
+        if not self.span_wrapped(body_start, self.i):
+            self.check_reduction_body(kind, binds, body, opener)
         cons = ()
         if kind in N.SELECTION_KINDS and self.peek().is_kw("st"):
             self.advance()
@@ -494,6 +525,45 @@ class Parser:
                 items.append(self.expr(0))
             cons = tuple(items)
         return N.Binder(kind, binds, body, temp, cons, bare)
+
+    def span_wrapped(self, start: int, end: int) -> bool:
+        """Were the tokens [start, end) one parenthesized group? Parens are not
+        kept in the tree, so look at the source tokens."""
+        if end <= start or not self.toks[start].is_op("("):
+            return False
+        depth = 0
+        for k in range(start, end):
+            t = self.toks[k]
+            if t.is_op("(", "["):
+                depth += 1
+            elif t.is_op(")", "]"):
+                depth -= 1
+            if depth == 0 and k < end - 1:
+                return False
+        return True
+
+    def check_reduction_body(self, kind: str, binds: tuple, body, opener: Token):
+        """An index reduction's body extends over `+` and `-`; warn when a
+        trailing additive term never mentions the index -- the writer probably
+        meant (+[i] f(i)) - g, not +[i] (f(i) - g)."""
+        if kind not in ("sum", "prod", "min", "max", "soft", "lse"):
+            return
+        if not binds or not all(isinstance(b, (N.BindVar, N.BindIn)) for b in binds):
+            return
+        names = frozenset(b.name for b in binds)
+        terms: list = []
+        _additive_terms(body, terms)
+        if len(terms) < 2:
+            return
+        refs = [_mentions_name(t, names) for t in terms]
+        if any(refs) and not all(refs):
+            sym = {"sum": "+", "prod": "*", "min": "_", "max": "^", "soft": "%", "lse": "lse"}[kind]
+            idx = ", ".join(sorted(names))
+            warnings.warn(
+                f"line {opener.line}, col {opener.col}: the body of {sym}[{idx}] extends across "
+                f"'+' and '-', so it includes a term that never mentions {idx}; "
+                f"parenthesize ({sym}[{idx}] ...) - ... if the reduction should stop earlier",
+                SelWarning, stacklevel=99)
 
     def binds(self):
         if self.peek().is_op("]"):
@@ -529,7 +599,12 @@ class Parser:
             self.advance()
             nxt = self.peek()
             if nxt.is_op("[") or (nxt.kind == "NAME" and nxt.value in TYPE_NAMES):
-                return N.BindType(name, self.type_())
+                ty = self.type_()
+                t2 = self.peek()
+                if t2.kind == "OP" and t2.value in RELOPS:     # p: [3] >= 0
+                    self.advance()
+                    return N.BindRel(name, t2.value, self.expr(0), ty)
+                return N.BindType(name, ty)
             if nxt.is_op("("):                 # a tuple function type: u: (R, R) -> R
                 save = self.i
                 try:

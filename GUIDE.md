@@ -25,7 +25,7 @@ python examples/hello/run.py      # hello world: Tiny Shakespeare
 | --- | --- |
 | `python -m sel` | REPL (`:tree`, `:ascii` toggle the display) |
 | `python -m sel FILE` | check a file, print it in canonical ASCII (`--unicode`, `--tree`) |
-| `sel run FILE [NAME] [--data D.npz] [--via "adam(0.01, 500)"]` | solve one selection, or all of them |
+| `sel run FILE [NAME] [--data D.npz] [--via "adam(0.01, 500)"] [--show-all]` | solve one selection, or all of them; `--show-all` also prints every other top-level tensor binding |
 | `sel compile FILE -o OUT.py [--data D.npz] [--strict]` | compile to standalone JAX |
 
 From Python:
@@ -98,6 +98,7 @@ surrogate(W, Wo, c) = +[g] min(rho[g] A[g], clip(rho[g], 1 - e, 1 + e) A[g]) / G
 | `\|\|x\|\|`, `\|\|x\|\|_1` | norm (2-norm by default), subscripted norm |
 | `\x. body`, `\x y. body` | lambda |
 | `(a, b)` | tuple |
+| `[1, 2, 3]`, `[[1, 2], [3, 4]]` | inline tensor literal |
 | `= != < <= > >=` | comparisons; in an expression `=` is equality |
 | `and or not` | logic |
 | `f >> g` | pipeline: `g` after `f` |
@@ -132,6 +133,15 @@ rnn(n, h) ? Wh[h, h], Wx[h, n] = \xs. s
 
 Offsets (`x[t+1]`, `s[t-1]`) narrow an index's range to where they are defined.
 
+Mutually recursive recurrences unroll together as one scan, as long as each
+reads the others only at earlier steps (`om[t-1]`, not `om[t]`):
+
+```sel
+th[t] = th[t-1] + dt * om[t-1]
+om[t] = om[t-1] + dt * (-9.81 * sin(th[t-1]) + u[t-1])
+th[0] = 0,  om[0] = 0
+```
+
 ---
 
 ## 4. Binders
@@ -146,6 +156,7 @@ A binder names variables and takes everything to its right as its body.
 | `^[c] body` | `max[c]` | | max over c |
 | `+[i] body` | `sum[i]` | `Σ` `∑` | sum over i |
 | `*[i] body` | `prod[i]` | `∏` | product over i |
+| `lse[i] body` | `logsumexp[i]` | | log Σ exp(body), max-shifted (never overflows) |
 | `%[a] body`, `%[a; t] body` | `softmin[a; t]` | | distribution over a, ∝ exp(−body / t) |
 | `E[x ~ D] body` | | `𝔼` | expectation; several draws: `E[(x, y) ~ D, z ~ N]` |
 | `'[w] body` | | `∇` | gradient of body with respect to w |
@@ -160,6 +171,11 @@ whose bodies take the comparison in: `all[i] y[i] > 0` means
 
 `min`, `max`, `sum`, `prod`, `softmin` are binders only when glued to `[`;
 `min(a, b)` is the ordinary function.
+
+An index usually gets its range from what it indexes; an explicit, inclusive
+range works when it indexes nothing: `+[j: 0..9] f(j)`. A reduction body that
+extends over a trailing `+`/`-` term that never mentions the index draws a
+warning -- parenthesize `(+[i] f(i)) - g` to silence it.
 
 ### Softmin distributions
 
@@ -187,6 +203,7 @@ lazily, the first time its value is needed.
 | `@[w] body` | unknown `w`, shape inferred from use |
 | `@[mu: [k, d]] body` | unknown with an explicit shape |
 | `@[l >= 0] body` | a bound on the unknown |
+| `@[p: [3] >= 0] body` | a shaped unknown with an elementwise bound |
 | `@[u: R -> R] body` | the unknown is a function (needs a `disc` strategy) |
 | `@[u: (R, R) -> R] body` | the unknown is a function of two variables (a surface; `disc u: cheb(n, m)`) |
 | `@[u: [H, 1], x: [H+1, 2]] body` | several unknowns |
@@ -217,7 +234,9 @@ Inside a call or tuple, parenthesise a constrained selection:
 ### Nested selections
 
 A selection can appear inside another. Gradients pass through the inner one
-by implicit differentiation.
+by implicit differentiation -- including through smooth equality constraints
+(boundary conditions, dynamics), via the KKT system. Inequality constraints
+on an inner selection still need a derivative-free outer solver.
 
 ```sel
 R(l)  = @ ||y - X ?w||^2 + l ||w||^2          -- ridge, for a given penalty
@@ -344,6 +363,7 @@ th   via adam(0.05, 4) iterations 40
 | `adam(lr, steps)` | stochastic: fresh noise and minibatches every step |
 | `sgd(lr, steps)` | stochastic |
 | `gda(lr, steps)` | games (default for min-max) |
+| `extragradient(lr, steps)` | smooth deterministic games; stops early at a stationary point |
 | `grid(values)` | one scalar unknown, over a list of values |
 | `nelder` | derivative-free (Nelder–Mead) |
 
@@ -357,6 +377,10 @@ th   via adam(0.05, 4) iterations 40
 | `warmup W` | linear learning-rate warmup over the first W steps (adam, sgd) |
 | `decay cosine` | cosine-decay the learning rate to 0 after warmup (adam, sgd) |
 | `measure N` | stochastic witnesses measure the final objective and gradient norm on N fixed sampled rows instead of the full data -- the big time saver on large data sets; evaluated in chunks, so memory stays bounded for any N |
+
+When every constraint is a simple bound (`x >= 0`, `p[i] <= 1`), `lbfgs`
+hands them to L-BFGS-B as box bounds instead of the augmented-Lagrangian
+outer loop.
 
 **Defaults** with no `via`: Newton for small smooth problems; L-BFGS for
 networks or more than 400 unknowns; grid or Nelder–Mead when the objective
@@ -602,7 +626,7 @@ clip-higher: `clip(rho[g], 1 - e, 1 + 0.28)`.
 
 ## 15. Not supported yet
 
-Constraints in min-max games; differentiating through constrained inner
-selections or inner selections over network parameters; neural
+Constraints in min-max games; differentiating through inner selections with
+inequality constraints, or over network parameters; neural
 discretisation of function unknowns (`disc u: mlp(...)` parses but does not
 run); the `inner R: closed` strategy option (parsed, ignored).

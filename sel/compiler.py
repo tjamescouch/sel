@@ -64,7 +64,7 @@ PRELUDE_NAMES = {"jax", "jnp", "np", "math", "itertools", "contextlib", "ravel_p
                  "standard", "split", "Corpus", "read_corpus", "CORPORA", "read_text", "read_npz", "read_csv", "read_images",
                  "program", "CX", "cx", "params", "base_dir", "seed", "samples", "_SCOPE", "_IDS"}
 REDUCERS = {"sum": "jnp.sum", "prod": "jnp.prod", "min": "jnp.min", "max": "jnp.max",
-            "all": "jnp.all", "any": "jnp.any"}
+            "all": "jnp.all", "any": "jnp.any", "lse": "jax.scipy.special.logsumexp"}
 
 
 @dataclass
@@ -177,7 +177,7 @@ class Compiler:
                 "text": "corpus", "corpus": "corpus", "draw": "tensor"}.get(name, "tensor")
 
     def kind(self, e, sc: Scope) -> str:
-        if isinstance(e, (N.Num, N.Norm, N.Neg, N.Not, N.Deriv)):
+        if isinstance(e, (N.Num, N.Norm, N.Neg, N.Not, N.Deriv, N.Vec)):
             return "fn" if isinstance(e, N.Deriv) else "tensor"
         if isinstance(e, N.Str):
             return "str"
@@ -270,6 +270,9 @@ class Compiler:
             return r - len(e.args) if r - len(e.args) >= 0 else None
         if isinstance(e, N.Neg):
             return self.rank(e.expr, sc)
+        if isinstance(e, N.Vec):
+            r = self.rank(e.items[0], sc) if e.items else None
+            return r + 1 if r is not None else None
         return None
 
     def is_iterated(self, defs) -> bool:
@@ -315,6 +318,11 @@ class Compiler:
     def x_Tup(self, e, sc):
         items = [self.expr(x, sc) for x in e.items]
         return "(" + ", ".join(items) + ("," if len(items) == 1 else "") + ")"
+
+    def x_Vec(self, e, sc):
+        if not e.items:
+            raise CompileError("an empty vector literal [] has no shape")
+        return "jnp.stack([" + ", ".join(self.expr(x, sc) for x in e.items) + "])"
 
     def x_Name(self, e, sc):
         s = sc.get(e.id)
@@ -502,8 +510,13 @@ class Compiler:
         return self.function(tuple(self.py(p) for p in e.params), e.body, inner, "fn")
 
     def x_Let(self, e, sc):
+        from .evaluator import recurrence_sccs
         inner = sc.child()
-        for name, d in group_defs(e.defs).items():
+        groups = group_defs(e.defs)
+        sccs = recurrence_sccs(groups)
+        if sccs:
+            raise CompileError(f"coupled recurrences ({', '.join(sccs[0])}) are not compiled yet")
+        for name, d in groups.items():
             self.local_def(name, d, inner)
         return self.expr(e.body, inner)
 
@@ -524,8 +537,10 @@ class Compiler:
 
     # ------------------------------------------------------------------ ranges
 
-    def ranges(self, names: tuple, body, sc: Scope, exclude: str | None = None):
-        """[(lo, hi_code)] per index: how far each index can run given what it indexes."""
+    def ranges(self, names: tuple, body, sc: Scope, exclude: str | None = None, fixed=None):
+        """[(lo, hi_code)] per index: how far each index can run given what it indexes.
+
+        `fixed` maps explicitly ranged indices (i: a..b) to (lo_code, hi_code)."""
         bound_inside = set()
         for n in walk(body):
             if isinstance(n, N.Binder):
@@ -539,6 +554,9 @@ class Compiler:
                 bound_inside |= {d.name for d in n.defs}
         out = []
         for var in names:
+            if fixed and var in fixed:
+                out.append(fixed[var])
+                continue
             lo, his = 0, []
             for n in walk(body):
                 if not isinstance(n, N.Index) or not isinstance(n.base, N.Name):
@@ -592,10 +610,18 @@ class Compiler:
             w = self.expr(N.Name(b.name), sc)
             f = self.function((self.py(b.name),), e.body, sc.child({b.name: Sym(self.py(b.name), "tensor")}), "f")
             return f"jax.grad({f})(jnp.asarray({w}, dtype=jnp.float64))"
-        names = tuple(b.name for b in e.binds if isinstance(b, N.BindVar))
-        if len(names) != len(e.binds):
-            raise CompileError(f"index binders take plain names: {src(e)}")
-        rs = self.ranges(names, e.body, sc)
+        names, fixed = [], {}
+        for b in e.binds:
+            if isinstance(b, N.BindVar):
+                names.append(b.name)
+            elif isinstance(b, N.BindIn) and isinstance(b.domain, N.BinOp) and b.domain.op == "..":
+                names.append(b.name)         # a..b is inclusive, like A[a..b]
+                fixed[b.name] = (self.expr(b.domain.left, sc),
+                                 f"{self.expr(b.domain.right, sc)} + 1")
+            else:
+                raise CompileError(f"index binders take plain names or ranges i: a..b: {src(e)}")
+        names = tuple(names)
+        rs = self.ranges(names, e.body, sc, fixed=fixed)
         inner = sc.child({n: Sym(self.py(n), "index", 0) for n in names})
         f = self.function(tuple(self.py(n) for n in names), e.body, inner, "f")
         if k == "soft":
@@ -867,9 +893,10 @@ class Compiler:
             self.emit(f"            key, k = jax.random.split(key)")
             self.emit(f"            start[name] = jax.random.normal(k, shape)")
             self.emit(f"        p, info = " + call.format("start", "s"))
-            self.emit(f"        if best is None or {sign} * info['objective'] < {sign} * best[1]['objective']:")
-            self.emit(f"            best = (p, info)")
-            self.emit(f"    params, info = best")
+            self.emit(f"        score = {sign} * info['objective'] if np.isfinite(info['objective']) else np.inf")
+            self.emit(f"        if best is None or score < best[0]:")
+            self.emit(f"            best = (score, p, info)")
+            self.emit(f"    _, params, info = best")
         else:
             self.emit(f"    params = {py}_init() if params is None else params")
             self.emit(f"    params, info = " + call.format("params", "seed"))

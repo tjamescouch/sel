@@ -351,6 +351,13 @@ def KL(p, q):
 
 # ---- solvers ------------------------------------------------------------------
 
+def grad_converged(gn, fx, tol=1e-6):
+    """Small gradient relative to |f|, capped so an unbounded objective's huge
+    |f| cannot make any gradient look small; same test as the interpreter."""
+    return (np.isfinite(gn) and np.isfinite(fx)
+            and gn <= max(1e-9, min(tol * (1.0 + abs(fx)), 1e-3)))
+
+
 def newton(f, x0, max_iter=100):
     """Damped Newton with backtracking; exact in one step on quadratics."""
     fj, gj, Hj = jax.jit(f), jax.jit(jax.grad(f)), jax.jit(jax.hessian(f))
@@ -362,7 +369,7 @@ def newton(f, x0, max_iter=100):
         gn = float(jnp.linalg.norm(gx))
         if not np.isfinite(gn):
             break
-        if gn <= 1e-9 * (1.0 + abs(float(fx))):
+        if grad_converged(gn, float(fx), 1e-9):
             converged = True
             break
         Hx = Hj(x)
@@ -382,14 +389,14 @@ def newton(f, x0, max_iter=100):
                 break
             t *= 0.5
         else:
-            converged = gn <= 1e-6 * (1.0 + abs(float(fx)))
+            converged = grad_converged(gn, float(fx))
             break
         small = float(fx) - float(fn) <= 1e-15 * (1.0 + abs(float(fx)))
         x, fx = x + t * p, fn
         reg = r / 10 if r > 1e-8 else 0.0
         if small and t == 1.0:
             gn = float(jnp.linalg.norm(gj(x)))
-            converged = True
+            converged = grad_converged(gn, float(fx))
             break
     return x, {"method": "newton", "iterations": it, "converged": converged, "grad_norm": gn}
 
@@ -404,13 +411,18 @@ def lbfgs(f, x0, maxiter=5000):
 
     def fg(z):
         v, g = vg(jnp.asarray(z))
-        return float(v), np.asarray(g, dtype=np.float64)
+        v = float(v)
+        g = np.asarray(g, dtype=np.float64)
+        if not np.isfinite(v) or not np.all(np.isfinite(g)):
+            return np.inf, np.zeros_like(g)    # backtrack instead of accepting a cliff
+        return v, g
 
     res = so.minimize(fg, np.asarray(x0, dtype=np.float64), jac=True, method="L-BFGS-B",
                       options={"maxiter": int(maxiter), "maxcor": 30, "gtol": 1e-10, "ftol": 1e-15})
-    gn = float(np.linalg.norm(res.jac))
+    fx, g = fg(np.asarray(res.x, dtype=np.float64))
+    gn = float(np.linalg.norm(g))
     return jnp.asarray(res.x), {"method": "lbfgs", "iterations": int(res.nit),
-                                "converged": bool(res.success) or gn <= 1e-6 * (1.0 + abs(float(res.fun))),
+                                "converged": grad_converged(gn, fx),
                                 "grad_norm": gn}
 
 
@@ -419,7 +431,7 @@ def bfgs(f, x0, maxiter=5000):
                                       options={"maxiter": maxiter, "gtol": 1e-10})
     gn = float(jnp.linalg.norm(jax.grad(f)(res.x)))
     return res.x, {"method": "bfgs", "iterations": int(res.nit),
-                   "converged": bool(res.success) or gn <= 1e-6 * (1 + abs(float(res.fun))),
+                   "converged": grad_converged(gn, float(res.fun)),
                    "grad_norm": gn}
 
 

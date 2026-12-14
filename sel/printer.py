@@ -23,10 +23,10 @@ COMMA = -2       # sentinel: a `,` follows inside a list (a constraint list woul
 
 ASCII_BINDER = {"argmin": "@", "argmax": "@+", "min": "_", "max": "^", "soft": "%",
                 "sum": "+", "prod": "*", "grad": "'", "E": "E", "int": "int",
-                "all": "all", "any": "any"}
+                "all": "all", "any": "any", "lse": "lse"}
 UNICODE_BINDER = {"argmin": "argmin", "argmax": "argmax", "min": "min", "max": "max",
                   "soft": "softmin", "sum": "Σ", "prod": "∏", "grad": "∇", "E": "𝔼",
-                  "int": "∫", "all": "∀", "any": "∃"}
+                  "int": "∫", "all": "∀", "any": "∃", "lse": "lse"}
 UNICODE_OPS = {"<=": "≤", ">=": "≥", "!=": "≠", ".": "·", "->": "→", "~": "∼"}
 UNICODE_TYPES = {"R": "ℝ", "Z": "ℤ", "B": "𝔹"}
 NO_SPACE_OPS = frozenset({"^", ".."})
@@ -101,6 +101,8 @@ class Printer:
             return "?" + self.name(e.name)
         if isinstance(e, N.Tup):
             return "(" + self.items(e.items) + ")"
+        if isinstance(e, N.Vec):
+            return "[" + self.items(e.items) + "]"
         if isinstance(e, N.Norm):
             bar = "‖" if self.u else "||"
             s = bar + self.ex(e.expr, 0, 0, norm + 1) + bar
@@ -176,7 +178,8 @@ class Printer:
         if isinstance(b, N.BindIn):
             return self.name(b.name) + ": " + self.ex(b.domain, 0, follow)
         if isinstance(b, N.BindRel):
-            return f"{self.name(b.name)} {self.op(b.op)} " + self.ex(b.expr, 0, follow)
+            head = self.name(b.name) + (": " + self.type_(b.type) if b.type is not None else "")
+            return f"{head} {self.op(b.op)} " + self.ex(b.expr, 0, follow)
         if isinstance(b, N.BindDraw):
             names = ", ".join(self.name(n) for n in b.names)
             pat = f"({names})" if b.tupled else names

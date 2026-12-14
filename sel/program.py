@@ -11,9 +11,9 @@ import numpy as np
 
 from . import nodes as N
 from .builtins import make_builtins
-from .evaluator import Evaluator, group_defs
+from .evaluator import Evaluator
 from .parser import parse, parse_expr
-from .values import (Builtin, DataSet, Fn, ModuleCtor, SelError, Selection, Thunk, Witness)
+from .values import (Builtin, DataSet, Fn, ModuleCtor, SelError, Selection, Witness)
 
 
 def to_value(v):
@@ -50,9 +50,7 @@ class Program:
         self.exprs: list = []
         for name, v in (data or {}).items():
             self.globals.vars[name] = to_value(v)
-        defs = group_defs([s for s in self.stmts if isinstance(s, N.Def)])
-        for name, group in defs.items():
-            self.globals.vars[name] = Thunk(lambda g=group: self.ev.def_value(g, self.globals), name)
+        self.ev.bind_defs(self.globals, [s for s in self.stmts if isinstance(s, N.Def)])
         for s in self.stmts:
             if isinstance(s, N.Def):
                 continue

@@ -39,6 +39,12 @@ class Tup:
 
 
 @dataclass(frozen=True)
+class Vec:
+    """An inline tensor literal: [1, 2, 3] or [[1, 2], [3, 4]]."""
+    items: tuple
+
+
+@dataclass(frozen=True)
 class Norm:
     expr: object
     sub: Optional[str] = None      # ||x||_1 -> "1"
@@ -133,10 +139,11 @@ class BindIn:
 
 @dataclass(frozen=True)
 class BindRel:
-    """l >= 0"""
+    """l >= 0, or with a shape: p: [3] >= 0"""
     name: str
     op: str
     expr: object
+    type: object = None
 
 
 @dataclass(frozen=True)

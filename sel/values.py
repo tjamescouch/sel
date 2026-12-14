@@ -629,9 +629,14 @@ class Witness:
             detail += f", constraint violation {self.violation:.2e}"
         lines.append("  " + detail)
         if len(self.starts) > 1:
-            lo, hi = min(self.starts), max(self.starts)
-            lines.append(f"  {len(self.starts)} starts: objectives {lo:.6g} .. {hi:.6g}"
-                         + (" (agree)" if abs(hi - lo) <= 1e-6 * (1 + abs(lo)) else " (DISAGREE)"))
+            finite = [s for s in self.starts if math.isfinite(s)]
+            lo, hi = (min(finite), max(finite)) if finite else (min(self.starts), max(self.starts))
+            line = f"  {len(self.starts)} starts: objectives {lo:.6g} .. {hi:.6g}"
+            if len(finite) < len(self.starts):
+                line += f" ({len(self.starts) - len(finite)} non-finite run(s) excluded) (DISAGREE)"
+            else:
+                line += " (agree)" if abs(hi - lo) <= 1e-6 * (1 + abs(lo)) else " (DISAGREE)"
+            lines.append(line)
         for k, v in self.values.items():
             lines.append(f"  {k} = {_short(v)}")
         if self.note:
@@ -644,7 +649,7 @@ def _short(v) -> str:
         a = jnp.asarray(v)
     except TypeError:
         return repr(v)
-    if a.size > 8:
+    if a.size > (8 if a.ndim < 2 else 36) or a.ndim > 2:
         return f"array{tuple(a.shape)}"
     fmt = lambda x: f"{x:.6g}"
     if a.ndim == 0:
