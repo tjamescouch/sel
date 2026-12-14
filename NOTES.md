@@ -268,6 +268,22 @@ reference to machine epsilon).
   n=16 (4,096 unknowns, the roadmap scale) solves in 13 s with the energy
   1.5e-5 from the independent DST reference.
 
+### Witness round 3: conditioning is not flatness
+
+* The curvature verdict no longer decides by eigenvalue ratio alone (a
+  resolved spectral basis reaches lambda_min/lambda_max ~ 1e-9 while strictly
+  convex, so any fixed tolerance misclassifies). Three stages: Jacobi scaling
+  (D^-1/2 H D^-1/2 removes basis-induced spread, keeps true null directions
+  null), a round-off tolerance (~1e3 eps N), and -- in the remaining grey
+  zone -- two extra objective evaluations along the softest direction: a flat
+  valley leaves f unchanged to round-off, a conditioned minimum rises, a
+  saddle falls. Mildly negative eigenvalues near zero (an epsilon-converged
+  gauge minimum) also go to the directional test instead of being called
+  saddles.
+* The grey-zone wording is honest: "the Hessian is badly conditioned
+  (lambda_min/lambda_max ~ 3e-9); the minimizer may not be unique" only when
+  the directional test could not run.
+
 ## The front end
 
 ```

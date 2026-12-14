@@ -712,26 +712,67 @@ def is_quadratic(F, x0) -> bool:
 
 
 def curvature_verdict(F, x, kind: str, H=None):
-    """Second-order evidence at the returned point: eigenvalues of the Hessian
-    of the (sign-folded) objective. Returns (verdict, note). A solver that
-    already assembled the Hessian (big quadratics) passes it in."""
+    """Second-order evidence at the returned point. Returns (verdict, note).
+
+    An ill-conditioned basis is not a flat objective, so eigenvalue ratios
+    alone cannot decide (a resolved spectral problem reaches lambda_min /
+    lambda_max ~ 1e-9 while strictly convex). Three stages: Jacobi-scale the
+    Hessian (D^-1/2 H D^-1/2 removes basis-induced spread, keeps true null
+    directions null); compare against an assembly round-off tolerance; and in
+    the remaining grey zone ask the objective itself along the softest
+    direction -- a flat valley leaves it unchanged to round-off, a conditioned
+    minimum rises."""
+    x = jnp.asarray(x, dtype=jnp.float64)
     if H is None:
-        H = _hessian_fn(lambda z: F(z))(jnp.asarray(x, dtype=jnp.float64))
-    lam = np.asarray(jnp.linalg.eigvalsh(jnp.atleast_2d(H)))
-    if not np.all(np.isfinite(lam)):
+        H = _hessian_fn(lambda z: F(z))(x)
+    H = np.atleast_2d(np.asarray(H))
+    n = H.shape[0]
+    if not np.all(np.isfinite(H)):
         return None, ""
-    tol = 1e-8 * max(1e-12, float(np.max(np.abs(lam))))
-    lmin = float(lam.min())
     which = "maximum" if kind in ("argmax", "max") else "minimum"
-    if lmin < -tol:
+    d = np.diag(H)
+    s = np.where(d > 0, 1.0 / np.sqrt(np.where(d > 0, d, 1.0)), 1.0)
+    Hs = (H * s[:, None]) * s[None, :]
+    lam, vec = np.linalg.eigh(0.5 * (Hs + Hs.T))
+    lmax = float(np.max(np.abs(lam))) + 1e-300
+    tol = 1e3 * np.finfo(np.float64).eps * max(n, 4) * lmax
+    lmin = float(lam[0])
+    if lmin < -1e-8 * lmax:
+        # confidently negative curvature; mildly negative values near zero can
+        # be an epsilon-converged point's noise and go to the directional test
         return "saddle", (f"the gradient vanishes but this is a saddle point, not a {which}: "
                           f"the Hessian has a negative curvature direction -- try seeds 0..9 "
                           "or an explicit start")
-    if lmin <= tol:
-        return "flat", (f"the Hessian at the solution is singular (a flat direction), so the "
-                        f"{which[:5]}izer is not unique -- or the curvature test is inconclusive")
-    return "strict", (f"a strict local {which}: the Hessian at the solution is positive "
-                      "definite; global optimality is still not checked")
+    if lmin > tol:
+        return "strict", (f"a strict local {which}: the Hessian at the solution is positive "
+                          "definite; global optimality is still not checked")
+    ratio = lmin / lmax
+    v = s * vec[:, 0]
+    nv = float(np.linalg.norm(v))
+    if nv > 0:
+        v = jnp.asarray(v / nv)
+        t = 1.0 + float(jnp.linalg.norm(x))
+        try:
+            f0, fp, fm = float(F(x)), float(F(x + t * v)), float(F(x - t * v))
+            if all(map(np.isfinite, (f0, fp, fm))):
+                d2 = fp + fm - 2.0 * f0
+                floor = 64 * np.finfo(np.float64).eps * (1.0 + abs(f0) + abs(fp) + abs(fm))
+                if d2 > floor:
+                    return "strict", (
+                        f"a local {which}: the Hessian is badly conditioned "
+                        f"(lambda_min/lambda_max ~ {ratio:.1g}), but the objective rises "
+                        "along its softest direction; global optimality is still not checked")
+                if d2 < -floor:
+                    return "saddle", (f"the gradient vanishes but this is not a {which}: the "
+                                      "objective falls along the Hessian's softest direction "
+                                      "-- try seeds 0..9 or an explicit start")
+                return "flat", (f"the Hessian at the solution is singular (a flat direction), "
+                                f"so the {which[:5]}izer is not unique -- or the curvature "
+                                "test is inconclusive")
+        except Exception:
+            pass
+    return "flat", (f"the Hessian is badly conditioned (lambda_min/lambda_max ~ {ratio:.1g}); "
+                    f"the {which[:5]}izer may not be unique")
 
 
 def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:

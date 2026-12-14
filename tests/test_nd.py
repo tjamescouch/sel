@@ -99,9 +99,11 @@ cavity via newton disc w: cheb(12, 12)
 """)
     w = p.run("cavity")
     assert w.converged
-    # the biharmonic operator's conditioning exceeds the curvature tolerance,
-    # so the witness honestly reports the test as inconclusive rather than strict
-    assert "strict" in w.note or "inconclusive" in w.note
+    # the biharmonic operator is badly conditioned but positive definite: the
+    # verdict must confirm a minimum (via scaling or the directional test),
+    # never claim the minimiser is not unique
+    assert "strict" in w.note or "rises along its softest direction" in w.note
+    assert "not unique" not in w.note
     wf = w["w"]
     xs = np.linspace(0.1, 0.9, 5)
     for x in xs:
