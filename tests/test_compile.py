@@ -88,10 +88,16 @@ def test_classifier_trains_and_predictions_use_trained_weights(compiled_programs
 
 
 def test_unsupported_definitions_become_explicit_stubs(compiled_programs):
-    code, ns, _ = compiled_programs
-    assert "Not compiled" in code and "game:" in code
-    with pytest.raises(NotImplementedError, match="min-max"):
-        ns.game()
+    code, ns, interp = compiled_programs
+    # a bare @ inside an expression still needs explicit shapes to compile
+    assert "Not compiled" in code and "R:" in code
+    with pytest.raises(NotImplementedError, match="bare @"):
+        ns.R(0.1)
+    # min-max games compile now (gradient descent-ascent as one lax.scan)
+    params, info = ns.game_solve()
+    w = interp.run("game")
+    np.testing.assert_allclose(np.asarray(params["x"]), np.asarray(w["x"]), atol=1e-9)
+    np.testing.assert_allclose(np.asarray(params["y"]), np.asarray(w["y"]), atol=1e-9)
 
 
 def test_learning_file_text_and_images(example_data, tmp_path):
@@ -128,7 +134,7 @@ def test_skipped_selection_stubs_say_why(tmp_path):
 
 def test_strict_mode_raises():
     with pytest.raises(CompileError, match="min-max"):
-        compile_source("game = @[x: [2]] ^[y: [2]] x . y", strict=True)
+        compile_source("game = @[x: [2]] ^[y: [2]] x . y st x[0] >= 0", strict=True)
 
 
 def test_generated_code_runs_without_sel(tmp_path):

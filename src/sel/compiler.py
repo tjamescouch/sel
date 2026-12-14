@@ -58,6 +58,7 @@ SPECIAL_CALLS = {"par", "zeros", "ones", "logspace", "linspace", "windows", "voc
 PRELUDE_NAMES = {"jax", "jnp", "np", "math", "itertools", "contextlib", "ravel_pytree", "Ctx", "ap",
                  "contract", "norm2", "xent", "layer_norm", "entropy", "grid", "reduce_over",
                  "lift", "par", "solve_implicit", "solve_kkt", "solve_eq", "grad_converged",
+                 "cheb_fn", "clenshaw", "integrate_box", "gda_scan", "solve_al",
                  "integrate", "deriv", "compose", "fanout", "stack", "use_params", "Module",
                  "modules_in", "init_modules", "CHUNK_ROWS", "CHUNK", "Data", "Windows", "expect_data", "Cat", "probs_of",
                  "softmin", "expect_cat", "draw", "Normal", "N", "U", "logdensity", "expect_normal",
@@ -625,11 +626,19 @@ class Compiler:
         if k == "E":
             return self.expectation(list(e.binds), e.body, e, sc)
         if k == "int":
-            b = e.binds[0]
-            if not (isinstance(b, N.BindIn) and isinstance(b.domain, N.BinOp) and b.domain.op == ".."):
-                raise CompileError("write integrals as int[t: a..b] f")
-            f = self.function((self.py(b.name),), e.body, sc.child({b.name: Sym(self.py(b.name), "tensor", 0)}), "f")
-            return f"integrate({f}, {self.expr(b.domain.left, sc)}, {self.expr(b.domain.right, sc)})"
+            if not e.binds or not all(isinstance(b, N.BindIn) and isinstance(b.domain, N.BinOp)
+                                      and b.domain.op == ".." for b in e.binds):
+                raise CompileError("write integrals as int[t: a..b] f or int[x: a..b, y: c..d] f")
+            if len(e.binds) == 1:
+                b = e.binds[0]
+                f = self.function((self.py(b.name),), e.body,
+                                  sc.child({b.name: Sym(self.py(b.name), "tensor", 0)}), "f")
+                return f"integrate({f}, {self.expr(b.domain.left, sc)}, {self.expr(b.domain.right, sc)})"
+            syms = {b.name: Sym(self.py(b.name), "tensor", 0) for b in e.binds}
+            f = self.function(tuple(self.py(b.name) for b in e.binds), e.body, sc.child(syms), "f")
+            doms = ", ".join(f"({self.expr(b.domain.left, sc)}, {self.expr(b.domain.right, sc)})"
+                             for b in e.binds)
+            return f"integrate_box({f}, [{doms}])"
         if k == "grad":
             (b,) = e.binds
             w = self.expr(N.Name(b.name), sc)
@@ -987,10 +996,102 @@ class Compiler:
 
     @staticmethod
     def is_equality(c) -> bool:
-        from .evaluator import Let
         while isinstance(c, Let):
             c = c.body
         return isinstance(c, N.BinOp) and c.op == "="
+
+    def free_index_names(self, body, sc: Scope) -> list:
+        """Index names in body that nothing defines: the 'for all' indices of a constraint."""
+        known = lambda n: (sc.get(n) is not None or n in self.data or n in self.defs
+                           or n in self.modules or n in BUILTINS or n in ("pi", "inf"))
+        names, bound = set(), set()
+        for n in walk(body):
+            if isinstance(n, N.Index):
+                names |= {a.id for a in n.args if isinstance(a, N.Name)}
+            elif isinstance(n, N.Binder):
+                for b in n.binds:
+                    bound |= set(getattr(b, "names", ())) | {getattr(b, "name", None)}
+            elif isinstance(n, N.Lambda):
+                bound |= set(n.params)
+        return sorted(n for n in names if n not in bound and not known(n))
+
+    def constraint_code(self, c, sc: Scope) -> str:
+        """One constraint as a raveled residual (eq: = 0; ineq oriented <= 0).
+        Free indices make it one residual per index value, on a grid."""
+        sc2 = sc.child()
+        while isinstance(c, Let):
+            for nm, dd in group_defs(c.defs).items():
+                self.local_def(nm, dd, sc2)
+            c = c.body
+        if not (isinstance(c, N.BinOp) and c.op in ("=", "<=", "<", ">=", ">")):
+            raise CompileError(f"constraint {src(c)} must be a comparison (=, <=, >=)")
+        left, right = (c.right, c.left) if c.op in (">=", ">") else (c.left, c.right)
+        body = N.BinOp("-", left, right)
+        free = self.free_index_names(body, sc2)
+        if free:
+            rs = self.ranges(tuple(free), body, sc2)
+            inner = sc2.child({n: Sym(self.py(n), "index", 0) for n in free})
+            f = self.function(tuple(self.py(n) for n in free), body, inner, "c")
+            return f"jnp.ravel(grid({f}, {self.range_list(rs)}))"
+        return f"jnp.ravel(jnp.asarray({self.expr(body, sc2)}, dtype=jnp.float64))"
+
+    def compile_game(self, name, d):
+        """A min-max game: gradient descent-ascent as one lax.scan (gda_scan)."""
+        from .solvers import strategy_plan
+        nd = push_where(d.body, d.where)
+        inner = nd.body
+        py = self.py(name)
+        if nd.constraints or inner.constraints:
+            raise CompileError(f"'{name}': constraints in min-max games are not compiled yet")
+
+        def one_typed(binds):
+            if len(binds) != 1 or not isinstance(binds[0], N.BindType) \
+                    or isinstance(binds[0].type, N.TFun):
+                raise CompileError(f"'{name}': games compile with one typed tensor variable "
+                                   "per player, e.g. @[x: [3]] ^[y: [3]] ...")
+            b = binds[0]
+            t = b.type
+            dims = [self.expr(s, Scope()) for s in
+                    (t.shape if isinstance(t, N.TShape) else (t.shape or ()))]
+            return b, "(" + ", ".join(dims) + ("," if len(dims) == 1 else "") + ")", len(dims)
+
+        bx, xshape, xr = one_typed(nd.binds)
+        by, yshape, yr = one_typed(inner.binds)
+        plan = strategy_plan(self.prog.ev, name, None)
+        if plan.method not in (None, "gda"):
+            raise CompileError(f"'{name}': games compile via gda(lr, steps)")
+        lr = float(plan.args[0]) if plan.args else 0.05
+        steps = int(plan.args[1]) if len(plan.args) > 1 else 5000
+        outer_sign = 1.0 if nd.kind in ("argmin", "min") else -1.0
+        xv, yv = self.py(bx.name), self.py(by.name)
+        self.emit("")
+        self.emit(f"# ---- {name}: min-max game, gradient descent-ascent as one lax.scan")
+        self.emit(f"def {py}_objective(params, cx=CX):")
+        outer_blk = self.in_block(self.block.indent + 1)
+        self.emit(f"{xv} = params[{bx.name!r}]")
+        self.emit(f"{yv} = params[{by.name!r}]")
+        sc = Scope(None, {bx.name: Sym(xv, "tensor", xr), by.name: Sym(yv, "tensor", yr)})
+        code = self.expr(inner.body, sc)
+        self.emit(f"return {outer_sign} * ({code})")
+        fb = self.block
+        self.block = outer_blk
+        self.block.lines.extend(fb.lines)
+        self.emit(f"def {py}_init():")
+        self.emit(f"    return {{{bx.name!r}: jnp.zeros({xshape}), {by.name!r}: jnp.zeros({yshape})}}")
+        self.emit(f"def {py}_solve(params=None, seed=0):")
+        self.emit(f"    params = {py}_init() if params is None else params")
+        self.emit(f"    f = lambda a, b: {py}_objective({{{bx.name!r}: a, {by.name!r}: b}})")
+        self.emit(f"    x, y, info = gda_scan(f, params[{bx.name!r}], params[{by.name!r}], {lr}, {steps})")
+        self.emit(f"    info['objective'] = {outer_sign} * float(f(x, y))")
+        self.emit(f"    info['violation'] = 0.0")
+        self.emit(f"    return {{{bx.name!r}: x, {by.name!r}: y}}, info")
+        self.emit("@cached")
+        self.emit(f"def {py}():")
+        if nd.kind in ("argmin", "argmax"):
+            self.emit(f"    return {py}_solve()[0][{bx.name!r}]")
+        else:
+            self.emit(f"    return {py}_solve()[1]['objective']")
+        self.selections.append(name)
 
     @staticmethod
     def bounds_literal(bb) -> str:
@@ -1014,26 +1115,26 @@ class Compiler:
         return sel, plan, pb
 
     def compile_selection(self, name, d):
-        from .solvers import box_bounds
+        from .solvers import box_bounds, is_quadratic, nonsmooth_parts
+        from .values import ChebNFn
+        nd = push_where(d.body, d.where)
+        if isinstance(nd.body, N.Binder) and nd.body.kind in ("min", "max") and \
+                any(isinstance(b, (N.BindType, N.BindRel)) for b in nd.body.binds):
+            return self.compile_game(name, d)
         sel, plan, pb = self.selection_info(name)
         node = sel.node
         py = self.py(name)
         if pb.nested_constrained:
             raise CompileError(f"'{name}': an inner selection with inequality constraints "
                                "cannot be differentiated, so it is not compiled")
-        if node.body.__class__ is N.Binder and node.body.kind in ("min", "max") and \
-                any(isinstance(b, (N.BindType, N.BindRel)) for b in node.body.binds):
-            raise CompileError(f"'{name}': min-max games are not compiled yet")
-        bounds, eq_cons = None, False
+        bounds, eq_list, ineq_list = None, [], []
         if pb.cons:
             bb = box_bounds(self.prog.ev, pb)
             if bb is not None:
                 bounds = bb
-            elif all(self.is_equality(c) for c in pb.cons):
-                eq_cons = True
             else:
-                raise CompileError(f"'{name}': only simple bounds (x >= c) and equality "
-                                   "constraints are compiled; general inequalities are not yet")
+                for c in pb.cons:
+                    (eq_list if self.is_equality(c) else ineq_list).append(c)
         sc = Scope()
         var_lines, init_items, module_groups = [], [], []
         for g in pb.groups:
@@ -1043,12 +1144,25 @@ class Compiler:
                 sc.syms[g.name] = Sym(pv, "tensor", len(s.shape))
                 var_lines.append(f"{pv} = params[{g.name!r}]")
                 init_items.append(f"{g.name!r}: jnp.zeros({tuple(s.shape)!r})")
+            elif g.kind == "fun":
+                # a function unknown is a coefficient tensor plus Clenshaw evaluation
+                obj = g.obj
+                doms = obj.domains if isinstance(obj, ChebNFn) else [(obj.a, obj.b)]
+                out = getattr(obj, "out", None)
+                pv = self.py(g.name)
+                sc.syms[g.name] = Sym(pv, "fn")
+                var_lines.append(f"{pv} = cheb_fn(params[{g.name!r}], {doms!r}, out={out!r})")
+                init_items.append(f"{g.name!r}: jnp.zeros({tuple(obj.slot.shape)!r})")
             elif g.kind in ("module", "params"):
                 module_groups.append(g)
             else:
-                raise CompileError(f"'{name}': function variables (u: R -> R) are not compiled yet")
+                raise CompileError(f"'{name}': {g.kind} variables are not compiled yet")
         sign = -1.0 if node.kind == "argmax" else 1.0
-        method = plan.method or ("lbfgs" if module_groups or pb.x0.size > 400 else "newton")
+        method = plan.method or (
+            "lbfgs" if module_groups
+            else "newton" if pb.x0.size <= 400
+            else "newton" if not pb.cons and not nonsmooth_parts(node) and is_quadratic(pb.F, pb.x0)
+            else "lbfgs")
         if bounds is not None:
             method = "lbfgs"           # simple bounds go to L-BFGS-B
         self.emit("")
@@ -1069,21 +1183,14 @@ class Compiler:
         else:
             self.block.lines.extend(fb.lines)
             self.emit(f"    return {code}")
-        if eq_cons:
-            from .evaluator import Let
-            self.emit(f"def {py}_constraints(params, cx=CX):")
+        for suffix, lst in (("constraints", eq_list), ("ineq", ineq_list)):
+            if not lst:
+                continue
+            self.emit(f"def {py}_{suffix}(params, cx=CX):")
             outer = self.in_block(self.block.indent + 1)
             for line in var_lines:
                 self.emit(line)
-            parts = []
-            for c in pb.cons:
-                sc2 = sc.child()
-                while isinstance(c, Let):
-                    for nm, dd in group_defs(c.defs).items():
-                        self.local_def(nm, dd, sc2)
-                    c = c.body
-                parts.append(f"jnp.ravel(jnp.asarray({self.expr(c.left, sc2)} - "
-                             f"({self.expr(c.right, sc2)}), dtype=jnp.float64))")
+            parts = [self.constraint_code(c, sc) for c in lst]
             self.emit(f"return jnp.concatenate([{', '.join(parts)}])")
             fb = self.block
             self.block = outer
@@ -1110,13 +1217,15 @@ class Compiler:
             extra += f", measure={int(plan.measure)}"
         if bounds is not None:
             extra += f", bounds={self.bounds_literal(bounds)}"
-        if eq_cons:
+        if eq_list:
             extra += f", eq={py}_constraints"
+        if ineq_list:
+            extra += f", ineq={py}_ineq"
         call = (f"solve({method!r}, {py}_objective, {{}}, args=({args}{',' if len(plan.args) == 1 else ''}),"
                 f" seed={{}}, batch={plan.batch!r}, sign={sign}, cx=CX{extra})")
         self.emit(f"def {py}_solve(params=None, seed=0):")
         if plan.seeds and not mods:
-            shapes = {g.name: tuple(g.slots[0].shape) for g in pb.groups if g.kind == "var"}
+            shapes = {g.name: tuple(g.slots[0].shape) for g in pb.groups if g.kind in ("var", "fun")}
             self.emit(f"    # multi-start: {len(plan.seeds)} random starts, keep the best")
             self.emit(f"    best = None")
             self.emit(f"    for s in {list(plan.seeds)!r}:")

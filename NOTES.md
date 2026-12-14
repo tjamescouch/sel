@@ -218,6 +218,20 @@ reference to machine epsilon).
   over arrays (plotting), without changing what juxtaposition means in the
   language. `div`, `div3` and `curl` join the prelude as SEL definitions.
 
+### v0.8: compile what runs
+
+* The compiler catches up with the interpreter. Function unknowns of any
+  arity compile (`cheb_fn`: the coefficient tensor plus Clenshaw); N-D
+  integrals compile (`integrate_box`); min-max games compile to gradient
+  descent-ascent as a single `lax.scan` (`gda_scan`), matching the
+  interpreter's iterates to 1e-9; general inequality constraints compile to
+  the same augmented Lagrangian (`solve_al`), and free-index constraints
+  (MPC dynamics) compile to residual grids. The compiled prelude's Newton is
+  matrix-free above 400 unknowns, like the interpreter's.
+* The stub list in GUIDE section 10 shrank from "constraints, nested
+  selections, games, function unknowns" to edge cases (bare `?w` inner
+  selections, constrained games, continuum-collocated constraints).
+
 ## The front end
 
 ```

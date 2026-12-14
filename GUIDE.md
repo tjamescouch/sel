@@ -469,12 +469,18 @@ solve that is differentiable by the implicit function theorem
 (`solve_implicit` / `solve_kkt` in the generated prelude), so bilevel
 programs run as standalone JAX (see `examples/bilevel/`). Equality
 constraints compile through the KKT system; simple bounds (`x >= 0`) go to
-L-BFGS-B. Coupled recurrences in `where` blocks compile to one `lax.scan`.
+L-BFGS-B; general inequality constraints run the same augmented Lagrangian
+as the interpreter (`solve_al`). Function unknowns of any arity compile as a
+coefficient tensor plus Clenshaw evaluation (`cheb_fn`); min-max games
+compile to gradient descent-ascent as one `lax.scan` (`gda_scan`); coupled
+recurrences in `where` blocks compile to one `lax.scan`.
 
 Not compiled yet (they become stubs raising `NotImplementedError` with the
-reason, or an error with `--strict`): general inequality constraints,
-min-max games, function unknowns (`u: R -> R`), and coupled recurrences at
-the top level (put them in a `where` block).
+reason, or an error with `--strict`): bare `@ ... ?w` *inside an expression*
+(name the variable and its shape), constrained or module-valued min-max
+games, nested selections over several variables or function unknowns,
+continuum-collocated constraints (`st div(u)(x, y) = 0`), and coupled
+recurrences at the top level (put them in a `where` block).
 
 ---
 

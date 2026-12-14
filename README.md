@@ -118,11 +118,12 @@ minibatch draws and reparameterised noise are derived identically, so even
 stochastic training runs match (hello world to ~1e-15, GRPO's 41 iterates
 to 1e-12) — and exports through `jax.export` to StableHLO. Smooth nested
 selections compile too — the inner argmin becomes a Newton solve that is
-differentiable by the implicit function theorem — as do equality
-constraints (KKT), simple bounds (L-BFGS-B), and coupled recurrences
-(one `lax.scan`). Min-max games, general inequality constraints and
-function unknowns are not compiled yet; they become stubs that say why
-(or errors with `--strict`).
+differentiable by the implicit function theorem — as do function unknowns
+of any arity (Clenshaw evaluation of the coefficient tensor), min-max games
+(descent–ascent as one `lax.scan`), equality constraints (KKT), simple
+bounds (L-BFGS-B), general inequality constraints (augmented Lagrangian),
+and coupled recurrences (one `lax.scan`). The few remaining gaps become
+stubs that say why (or errors with `--strict`).
 
 ## What is guaranteed
 

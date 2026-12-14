@@ -11,6 +11,7 @@ import os
 import jax
 import jax.numpy as jnp
 import jax.scipy.optimize  # noqa: F401  (used by bfgs)
+import jax.scipy.sparse.linalg  # noqa: F401  (matrix-free newton)
 import numpy as np
 from jax.flatten_util import ravel_pytree
 
@@ -123,6 +124,51 @@ def deriv(f):
         g = jax.grad(lambda s: jnp.asarray(f(s), dtype=jnp.float64))
         return g(t) if t.ndim == 0 else jax.vmap(g)(t)
     return df
+
+
+def integrate_box(f, domains, n=32):
+    """Tensor-product Gauss-Legendre over a box; f takes one scalar per axis."""
+    x, w = np.polynomial.legendre.leggauss(n)
+    ts = [0.5 * (hi - lo) * x + 0.5 * (hi + lo) for lo, hi in domains]
+    ws = [0.5 * (hi - lo) * w for lo, hi in domains]
+    P = np.stack([g.ravel() for g in np.meshgrid(*ts, indexing="ij")], axis=1)
+    W = np.prod(np.stack([g.ravel() for g in np.meshgrid(*ws, indexing="ij")], axis=1), axis=1)
+    vals = jax.vmap(lambda p: f(*p))(jnp.asarray(P))
+    return jnp.tensordot(jnp.asarray(W), vals, axes=(0, 0))
+
+
+def clenshaw(c, x):
+    """Sum of c[k] T_k(x) over c's leading axis; trailing axes broadcast with x."""
+    c = jnp.asarray(c)
+    shape = jnp.broadcast_shapes(c.shape[1:], jnp.shape(x))
+    if c.shape[0] == 1:
+        return c[0] * jnp.ones(shape, dtype=c.dtype)
+
+    def step(carry, ck):
+        b1, b2 = carry
+        return (ck + 2.0 * x * b1 - b2, b1), None
+
+    zero = jnp.zeros(shape, dtype=c.dtype)
+    (b1, b2), _ = jax.lax.scan(step, (zero, zero), c[:0:-1])
+    return c[0] + x * b1 - b2
+
+
+def cheb_fn(C, domains, out=None):
+    """A function unknown: a tensor-product Chebyshev series as a callable.
+    out=k means a vector-valued unknown (the leading axis of C is the component)."""
+    def at1(c, ts):
+        v = c
+        for (a, b), t in zip(domains, ts):
+            v = clenshaw(v, (2.0 * t - a - b) / (b - a))
+        return v
+
+    def run(*ts):
+        ts = [jnp.asarray(t, dtype=jnp.float64) for t in ts]
+        if out is not None:
+            return jax.vmap(lambda c: at1(c, ts))(jnp.asarray(C))
+        return at1(jnp.asarray(C), ts)
+
+    return run
 
 
 # ---- functions and modules -----------------------------------------------------
@@ -427,6 +473,66 @@ def solve_eq(f, ceq, x0):
                "grad_norm": res, "violation": viol}
 
 
+def gda_scan(f, x0, y0, lr, steps):
+    """A min-max game: alternating gradient descent-ascent as one lax.scan
+    (the minimiser moves first, the maximiser responds -- the interpreter's
+    update order exactly)."""
+    gx, gy = jax.grad(f, argnums=0), jax.grad(f, argnums=1)
+
+    def step(c, _):
+        x, y = c
+        x = x - lr * gx(x, y)
+        y = y + lr * gy(x, y)
+        return (x, y), None
+
+    (x, y), _ = jax.jit(lambda c: jax.lax.scan(step, c, None, length=int(steps)))((
+        jnp.asarray(x0, dtype=jnp.float64), jnp.asarray(y0, dtype=jnp.float64)))
+    gn = float(max(jnp.linalg.norm(gx(x, y)), jnp.linalg.norm(gy(x, y))))
+    return x, y, {"method": "gda", "iterations": int(steps),
+                  "converged": gn <= 1e-6 * (1.0 + abs(float(f(x, y)))) or None,
+                  "grad_norm": gn}
+
+
+def solve_al(f, res_eq, res_ineq, x0, inner="newton", outer=25):
+    """Augmented Lagrangian around a smooth inner solver (the interpreter's
+    constrained() loop): minimise f subject to res_eq = 0 and res_ineq <= 0."""
+    x0 = jnp.asarray(x0, dtype=jnp.float64)
+    eq0 = jnp.ravel(jnp.asarray(res_eq(x0), dtype=jnp.float64)) if res_eq else jnp.zeros(0)
+    in0 = jnp.ravel(jnp.asarray(res_ineq(x0), dtype=jnp.float64)) if res_ineq else jnp.zeros(0)
+
+    def penalty(val, eq, ineq, lam, mu, rho):
+        val = val + lam @ eq + 0.5 * rho * (eq @ eq)
+        return val + (jnp.sum(jnp.maximum(0.0, mu + rho * ineq) ** 2) - jnp.sum(mu ** 2)) / (2 * rho)
+
+    def L(z, lam, mu, rho):
+        eq = jnp.ravel(jnp.asarray(res_eq(z), dtype=jnp.float64)) if res_eq else jnp.zeros(0)
+        ineq = jnp.ravel(jnp.asarray(res_ineq(z), dtype=jnp.float64)) if res_ineq else jnp.zeros(0)
+        return penalty(f(z), eq, ineq, lam, mu, rho)
+
+    solver = {"newton": newton, "lbfgs": lbfgs}.get(inner, newton)
+    lam, mu, rho = jnp.zeros(eq0.size), jnp.zeros(in0.size), 10.0
+    x, total, prev, info, viol = x0, 0, np.inf, {}, np.inf
+    for _ in range(int(outer)):
+        x, info = solver(lambda z: L(z, lam, mu, jnp.asarray(rho)), x)
+        total += info["iterations"]
+        eq = jnp.ravel(jnp.asarray(res_eq(x), dtype=jnp.float64)) if res_eq else jnp.zeros(0)
+        ineq = jnp.ravel(jnp.asarray(res_ineq(x), dtype=jnp.float64)) if res_ineq else jnp.zeros(0)
+        viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
+        lam = lam + rho * eq
+        mu = jnp.maximum(0.0, mu + rho * ineq)
+        if viol < 1e-9:
+            break
+        if viol > 0.25 * prev:
+            rho *= 10.0
+        prev = viol
+    info["iterations"] = total
+    info["violation"] = max(viol, 0.0)
+    if viol > 1e-6 and rho >= 1e6:
+        info["infeasible"] = True
+        info["converged"] = False
+    return x, info
+
+
 def grad_converged(gn, fx, tol=1e-6):
     """Small gradient relative to |f|, capped so an unbounded objective's huge
     |f| cannot make any gradient look small; same test as the interpreter."""
@@ -435,9 +541,12 @@ def grad_converged(gn, fx, tol=1e-6):
 
 
 def newton(f, x0, max_iter=100):
-    """Damped Newton with backtracking; exact in one step on quadratics."""
+    """Damped Newton with backtracking; exact in one step on quadratics.
+    Above 400 unknowns the step is matrix-free (CG on Hessian-vector products)."""
     fj, gj, Hj = jax.jit(f), jax.jit(jax.grad(f)), jax.jit(jax.hessian(f))
     x = jnp.asarray(x0, dtype=jnp.float64)
+    big = x.size > 400
+    hvp = jax.jit(lambda z, v: jax.jvp(gj, (z,), (v,))[1]) if big else None
     fx = fj(x)
     reg, it, converged, gn = 0.0, 0, False, float("nan")
     for it in range(1, max_iter + 1):
@@ -448,10 +557,14 @@ def newton(f, x0, max_iter=100):
         if grad_converged(gn, float(fx), 1e-9):
             converged = True
             break
-        Hx = Hj(x)
+        Hx = None if big else Hj(x)
         p, r = None, reg
         for _ in range(16):
-            cand = jnp.linalg.solve(Hx + r * jnp.eye(x.size), -gx)
+            if big:
+                cand, _ = jax.scipy.sparse.linalg.cg(
+                    lambda v, rr=r: hvp(x, v) + rr * v, -gx, maxiter=int(x.size), tol=1e-12)
+            else:
+                cand = jnp.linalg.solve(Hx + r * jnp.eye(x.size), -gx)
             if bool(jnp.all(jnp.isfinite(cand))) and float(cand @ gx) < 0:
                 p = cand
                 break
@@ -574,14 +687,22 @@ def unrolled(rule, f, x0, lr, steps, base):
 
 
 def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, cx=None,
-          warmup=0, decay=None, measure=None, bounds=None, eq=None):
+          warmup=0, decay=None, measure=None, bounds=None, eq=None, ineq=None):
     """Minimise sign * objective(params, cx) with the named method; returns (params, info).
 
     `seed` drives the solver's own step keys; the context `cx` carries the
-    program's noise. `bounds` are simple box bounds for L-BFGS-B; `eq` is a
-    function of (params, cx) whose equality residuals must vanish (KKT)."""
+    program's noise. `bounds` are simple box bounds for L-BFGS-B; `eq`/`ineq`
+    are functions of (params, cx) whose residuals must vanish / stay <= 0:
+    equalities alone solve by KKT, inequalities by augmented Lagrangian."""
     cx = cx or Ctx(0)
     x0, unravel = ravel_pytree(params)
+    if ineq is not None:
+        f = lambda x: sign * objective(unravel(x), cx)
+        req = (lambda x: eq(unravel(x), cx)) if eq is not None else None
+        rin = lambda x: ineq(unravel(x), cx)
+        x, info = solve_al(f, req, rin, x0, inner="lbfgs" if method == "lbfgs" else "newton")
+        info["objective"] = float(objective(unravel(x), cx))
+        return unravel(x), info
     if eq is not None:
         f = lambda x: sign * objective(unravel(x), cx)
         ceq = lambda x: jnp.ravel(jnp.asarray(eq(unravel(x), cx), dtype=jnp.float64))
