@@ -255,7 +255,8 @@ curve[k] = score(th[k])
 
 `name(args) ? params = body` declares a constructor. Each call makes fresh
 parameters (normal init scaled by 1/sqrt(fan-in) for matrices, zeros for
-vectors).
+vectors), drawn at instantiation in declaration order -- so the random stream
+does not depend on how the body happens to read them.
 
 ```sel
 lin(n, m) ? W[m, n], b[m] = \x. W x + b

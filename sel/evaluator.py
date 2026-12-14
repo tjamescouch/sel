@@ -483,6 +483,7 @@ class Evaluator:
         for d in s.decls:
             shape = tuple(int(np.asarray(self.value(self.eval(e, env_c)))) for e in d.shape)
             slot = Slot(f"{s.name}{k}.{d.name}", shape, init="glorot", owner=f"{s.name}{k}")
+            self.store.init(slot)      # eagerly, so parameters draw keys in declaration order
             own.append(slot)
             refs[d.name] = SlotRef(slot)
         inner = self.eval(push_where(s.body, s.where), env_c.child(refs))

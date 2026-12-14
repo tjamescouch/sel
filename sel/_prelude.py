@@ -139,7 +139,7 @@ def stack(make, n):
 
 
 _SCOPE = [{}]
-_IDS = itertools.count()
+_IDS = {}      # per-constructor instance counters, so names match the interpreter (lin0, lin1, ...)
 
 
 @contextlib.contextmanager
@@ -155,7 +155,7 @@ class Module:
     """A layer with parameters; calling it reads them from the current parameter scope."""
 
     def __init__(self, name, shapes, body):
-        self.id = f"{name}{next(_IDS)}"
+        self.id = f"{name}{next(_IDS.setdefault(name, itertools.count()))}"
         self.shapes = {k: tuple(int(s) for s in v) for k, v in shapes.items()}
         self.body = body                       # params -> function
 

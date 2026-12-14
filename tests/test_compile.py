@@ -156,3 +156,29 @@ elbo via adam(0.02, 60) batch 32 samples 8
     params, info = ns.elbo_solve()
     w = Program(src, data=dict(X=X)).run("elbo")
     assert float(ns.elbo_objective(params)) == pytest.approx(w.objective, rel=1e-9)
+
+
+def test_module_init_order_is_declaration_order(tmp_path):
+    """A body that reads its parameters out of declaration order (W2 before
+    W1) must still initialise them identically in the interpreter and the
+    compiled code: keys are drawn at instantiation, in declaration order."""
+    r = np.random.default_rng(5)
+    X, Y = r.normal(size=(40, 3)), r.integers(0, 2, size=40)
+    src = """
+blk(n, h, m) ? W1[h, n], b1[h], W2[m, h], b2[m] = \\x. W2 relu(W1 x + b1) + b2
+net = blk(3, 8, 2)
+D   = data(X, Y)
+fit = @ E[(x, y) ~ D] xent(net x, y)
+fit via adam(0.05, 40)
+"""
+    data = dict(X=X, Y=Y)
+    m = module_from(compile_source(src, data, name="order", strict=True), tmp_path, "order_c")
+    ns = m.program(X=X, Y=Y)
+    init = ns.fit_init()["blk0"]
+    interp = Program(src, data=data)
+    w = interp.run("fit", via="adam(0.05, 0)")        # 0 steps: the initial parameters
+    for name in ("W1", "b1", "W2", "b2"):
+        np.testing.assert_array_equal(init[name], w[f"blk0.{name}"])
+    params, info = ns.fit_solve()
+    full = interp.run("fit")
+    assert info["objective"] == pytest.approx(full.objective, rel=1e-9)
