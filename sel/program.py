@@ -44,6 +44,7 @@ class Program:
         self.ev = Evaluator(self, seed)
         self.ev.samples = samples
         self.globals = make_builtins().child()
+        self._published: set = set()      # solution names run() has written into scope
         self.strategies: dict[str, list] = {}
         self.types: dict[str, object] = {}
         self.exprs: list = []
@@ -77,11 +78,22 @@ class Program:
         return out
 
     def run(self, name: str, via: str | None = None) -> Witness:
-        """Solve the selection called `name` (optionally with a strategy, e.g. "adam(0.01, 500)")."""
+        """Solve the selection called `name` (optionally with a strategy, e.g. "adam(0.01, 500)").
+
+        The solution's values become readable names in the program's scope
+        (so after `fit = @ ||y - X ?w||^2`, `p.eval("X w")` works), unless
+        the name is already taken by a definition or builtin."""
         v = self[name]
         if not isinstance(v, Selection):
             raise SelError(f"'{name}' is not a selection")
-        return self.ev.solve(v, via=via, fresh=True)
+        w = self.ev.solve(v, via=via, fresh=True)
+        for k, val in w.values.items():
+            if "." in k:                      # module parameters keep their owner's name
+                continue
+            if k in self._published or not self.globals.has(k):
+                self._published.add(k)
+                self.globals.vars[k] = val.fn if hasattr(val, "fn") else jnp.asarray(val)
+        return w
 
     def fn(self, name: str):
         """A SEL function as a Python callable, using the current (trained) parameters:

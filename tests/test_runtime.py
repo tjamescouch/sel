@@ -492,3 +492,33 @@ th via newton iterations 5
     sm = lambda W: np.exp(W - W.max(1, keepdims=True)) / np.exp(W - W.max(1, keepdims=True)).sum(1, keepdims=True)
     for k in (1, 3, 5):
         np.testing.assert_allclose(sm(th[k]), sm(W0 + k * eta * R), atol=1e-6)
+
+
+def test_solved_parameters_become_readable_names():
+    """The README's promise: after p.run("fit"), the solution's names are in
+    the program's scope, so p.eval("X w") works -- scalars included."""
+    r = rng(31)
+    X = r.normal(size=(30, 3))
+    y = X @ np.array([1.0, -2.0, 0.5])
+    p = Program("fit = @ ||y - X ?w||^2", data=dict(X=X, y=y))
+    p.run("fit")
+    np.testing.assert_allclose(p.eval("X w"), y, atol=1e-6)
+
+    xs = np.linspace(-2, 3, 6)
+    ys = 1.5 * xs ** 2 - 0.3 * xs + 1.1
+    p2 = Program("D = data(xs, ys)\n"
+                 "loss = @[a: R, b: R, c: R] E[(x, y2) ~ D] (a x^2 + b x + c - y2)^2\n"
+                 "loss via lbfgs", data=dict(xs=xs, ys=ys))
+    p2.run("loss")
+    np.testing.assert_allclose(float(np.asarray(p2.eval("a + b + c"))), 2.3, atol=1e-4)
+
+    # an existing definition is never clobbered by a colliding solution name
+    p3 = Program("w = 7\nfit = @ ||y - X ?w||^2", data=dict(X=X, y=y))
+    p3.run("fit")
+    assert float(np.asarray(p3.eval("w"))) == 7.0
+
+
+def test_solver_argument_mistakes_fail_with_guidance():
+    with pytest.raises(SelError, match="lbfgs takes at most"):
+        Program("fit = @ ||y - X ?w||^2\nfit via lbfgs(0.01, 500)",
+                data=dict(X=np.eye(3), y=np.ones(3))).run("fit")

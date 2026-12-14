@@ -81,6 +81,12 @@ def strategy_plan(ev, label: str, via) -> Plan:
     if plan.method not in GRADIENT_METHODS | FREE_METHODS:
         raise SelError(f"unknown solver '{plan.method}'; available: "
                        + ", ".join(sorted(GRADIENT_METHODS | FREE_METHODS)))
+    max_args = {"adam": 2, "sgd": 2, "gda": 2, "newton": 1, "lsq": 1, "lbfgs": 1,
+                "grid": 1, "nelder": 0}[plan.method]
+    if len(plan.args) > max_args:
+        raise SelError(f"{plan.method} takes at most {max_args} argument(s) "
+                       f"({'its iteration count' if max_args == 1 else 'none' if max_args == 0 else '(lr, steps)'}); "
+                       f"learning rates belong to the stochastic solvers: via adam(lr, steps)")
 
     for opt in stmt.options:
         if opt.key == "disc":

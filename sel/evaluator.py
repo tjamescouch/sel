@@ -213,8 +213,8 @@ class Evaluator:
             return v
         if slot.shape is None:
             if not self.discovery:
-                raise SelError(f"cannot infer the shape of '{slot.name}'; "
-                               f"give it a type, e.g. @[{slot.name}: [n]]")
+                raise SelError(f"cannot infer the shape of '{slot.name}'; give it a type, "
+                               f"e.g. @[{slot.name}: R] for a scalar or @[{slot.name}: [n]] for a vector")
             self.uninit[slot.id] = slot
             return Uninit(slot)
         return self.store.init(slot)
@@ -252,7 +252,8 @@ class Evaluator:
                     self.store.init(s)
         names = ", ".join(sorted({s.name for s in uninit.values()}))
         first = next(iter(uninit.values())).name
-        raise SelError(f"cannot infer the shape of {names}; give it a type, e.g. @[{first}: [n]]")
+        raise SelError(f"cannot infer the shape of {names}; give it a type, "
+                       f"e.g. @[{first}: R] for a scalar or @[{first}: [n]] for a vector")
 
     # ---------------------------------------------------------------- names
 
