@@ -443,7 +443,11 @@ found: a **strict local minimum** (positive definite), a **flat direction**
 x^3), or a **saddle point** -- which is reported as NOT converged, with the
 advice to try `seeds`. Multi-start runs of an argmin also compare the *points*
 the starts reached, not just their objectives: "10 starts: objectives agree,
-but 4 distinct solutions (not unique)". Notes also flag non-smooth objectives,
+but 4 distinct solutions (not unique)". A converged objective containing an
+integral is re-evaluated once at double quadrature; if the two disagree, the
+run is NOT converged and the note says the integral is under-resolved (a
+solution can game a fixed Gauss rule). Notes also flag non-smooth objectives,
+unresolved Chebyshev series on function unknowns,
 optima on the edge of a grid, constraint violation, constraints that appear
 infeasible (the violation stays put while the penalty grows), and objectives
 that appear unbounded (the iterates ran away).

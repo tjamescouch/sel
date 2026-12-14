@@ -233,6 +233,8 @@ class Evaluator:
         self.step_key = None        # set by stochastic solvers: fresh noise and batches each step
         self.batch = None           # minibatch size for data expectations (stochastic solvers only)
         self.measure = None         # measure N: witnesses evaluate on N fixed sampled rows
+        self.quad = None            # quad N: Gauss-Legendre points per axis (64 / 32 default)
+        self.quad_scale = 1         # the witness re-checks integrals at double resolution
         self.warm_start = None      # previous iterate, for a selection inside its own recurrence
         self.warm_label = None
         self.inner_log = None       # list collecting inner witnesses for the outer one
@@ -448,7 +450,9 @@ class Evaluator:
         lags = [lag_of(n.args[0], t) for n in walk(body)
                 if isinstance(n, N.Index) and n.base == N.Name(name) and len(n.args) == 1]
         if not lags or any(k is None or k < 1 for k in lags):
-            raise SelError(f"'{name}': inside its own equation, {name} may only appear as {name}[{t}-k] with k >= 1")
+            raise SelError(f"'{name}': inside its own equation, {name} may only be read at "
+                           f"earlier steps ({name}[{t} - 1], {name}[{t} - 2], ...); a step that "
+                           "reads no earlier iterate is not a recurrence")
         K = max(lags)
         base_vals = {}
         for d in bases:
@@ -461,6 +465,10 @@ class Evaluator:
                            + ", ".join(f"{name}[{k}]" for k in range(K)))
         if any(poison(base_vals[k]) for k in range(K)):
             return UNKNOWN
+        if any(isinstance(base_vals[k], Fn) for k in range(K)):
+            raise SelError(f"'{name}': recurrences over function values are not supported yet; "
+                           "iterate over a coefficient vector instead (@[v: [n]]), or run the "
+                           "continuation from Python, one Program per step")
         carry0 = jnp.stack([jnp.asarray(base_vals[k], dtype=jnp.float64) for k in range(K)])
 
         if any(isinstance(n, N.Binder) and n.kind in N.SELECTION_KINDS for n in walk(body)):
@@ -581,7 +589,33 @@ class Evaluator:
         if not plan.iterations:
             raise SelError(f"'{name}' is a recurrence of selections; say how many steps with a "
                            f"strategy line such as:  {name} via adam(0.1, 20) iterations 30")
+        sel_node = next(n for n in walk(body)
+                        if isinstance(n, N.Binder) and n.kind in N.SELECTION_KINDS)
+        if any(isinstance(b, N.BindType) and isinstance(b.type, N.TFun) for b in sel_node.binds):
+            raise SelError(f"'{name}': iterated selections over function unknowns are not "
+                           "supported yet; iterate over a coefficient vector instead "
+                           "(@[v: [n]]), or run the continuation from Python, one step at a time")
         T = K + int(plan.iterations)
+        # a step index that would read past the end of a schedule must fail
+        # loudly here, not clamp silently inside the scan
+        for nd_ in walk(body):
+            if not (isinstance(nd_, N.Index) and isinstance(nd_.base, N.Name)
+                    and nd_.base.id != name and len(nd_.args) == 1):
+                continue
+            a = nd_.args[0]
+            off = 0 if a == N.Name(t) else (-(lag_of(a, t) or 0) if lag_of(a, t) else None)
+            if off is None:
+                continue
+            try:
+                base = self.value(self.eval(nd_.base, env))
+            except SelError:
+                continue
+            if poison(base) or isinstance(base, Fn):
+                continue
+            size = jnp.shape(jnp.asarray(base))
+            if size and T - 1 + off >= size[0]:
+                raise SelError(f"'{name}' runs for steps 0..{T - 1}, but step {T - 1} reads "
+                               f"{src(nd_)} and {nd_.base.id} has only {size[0]} entries")
         if self.discovery:
             return jnp.broadcast_to(carry0[-1], (T,) + carry0.shape[1:])
 
@@ -910,8 +944,19 @@ class Evaluator:
             if poison(v):
                 return UNKNOWN
             if isinstance(v, Range):                 # A[0..3]: rows 0 to 3 inclusive
-                out.append(slice(int(np.asarray(v.lo)), int(np.asarray(v.hi)) + 1))
+                lo_i, hi_i = int(np.asarray(v.lo)), int(np.asarray(v.hi))
+                if lo_i < -b.shape[k] or hi_i >= b.shape[k]:
+                    raise SelError(f"{src(node)}: the slice {lo_i}..{hi_i} runs past "
+                                   f"axis {k}, which has {b.shape[k]} entries")
+                out.append(slice(lo_i, hi_i + 1))
                 continue
+            # a concrete index past the end would silently clamp (JAX gather
+            # semantics); raise instead. Traced indices stay unchecked.
+            if is_number(v) or (not isinstance(v, jax.core.Tracer) and jnp.ndim(v) == 0):
+                vi = int(np.asarray(v))
+                if vi >= b.shape[k] or vi < -b.shape[k]:
+                    raise SelError(f"{src(node)}: index {vi} is out of bounds for "
+                                   f"axis {k}, which has {b.shape[k]} entries")
             out.append(v if is_number(v) else jnp.asarray(v).astype(jnp.int32))
         return b[tuple(out)]
 
@@ -1178,14 +1223,14 @@ class Evaluator:
             return self.value(self.eval(node.body, env.child(mid)))
         if len(doms) == 1:
             name, lo, hi = doms[0]
-            x, w = np.polynomial.legendre.leggauss(64)
+            x, w = np.polynomial.legendre.leggauss(int((self.quad or 64) * self.quad_scale))
             t = 0.5 * (hi - lo) * x + 0.5 * (hi + lo)
             w = 0.5 * (hi - lo) * w
             vals = jax.vmap(lambda ti: jnp.asarray(self.value(self.eval(node.body, env.child({name: ti})))))(
                 jnp.asarray(t))
             return jnp.tensordot(jnp.asarray(w), vals, axes=(0, 0))
         # several variables: a tensor-product Gauss-Legendre grid, 32 points per axis
-        x, w = np.polynomial.legendre.leggauss(32)
+        x, w = np.polynomial.legendre.leggauss(int((self.quad or 32) * self.quad_scale))
         ts = [0.5 * (hi - lo) * x + 0.5 * (hi + lo) for _, lo, hi in doms]
         ws = [0.5 * (hi - lo) * w for _, lo, hi in doms]
         P = np.stack([g.ravel() for g in np.meshgrid(*ts, indexing="ij")], axis=1)

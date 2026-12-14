@@ -53,6 +53,7 @@ class Plan:
     warmup: int | None = None       # linear learning-rate warmup steps (adam, sgd)
     decay: str | None = None        # "cosine": decay the learning rate to 0 after warmup
     measure: int | None = None      # stochastic witnesses measure on N sampled rows
+    quad: int | None = None         # Gauss-Legendre points per integral axis
 
 
 def strategy_plan(ev, label: str, via) -> Plan:
@@ -119,6 +120,8 @@ def strategy_plan(ev, label: str, via) -> Plan:
             plan.decay = "cosine"
         elif opt.key == "measure":
             plan.measure = int(ev.value(ev.eval(opt.value, ev.prog.globals)))
+        elif opt.key == "quad":
+            plan.quad = int(ev.value(ev.eval(opt.value, ev.prog.globals)))
         elif opt.key == "inner":
             pass            # inner strategies are chosen by the inner selection's own label
         else:
@@ -309,8 +312,13 @@ def solve(ev, sel: Selection, via=None, fresh: bool = False) -> Witness:
 def _solve(ev, sel: Selection, via) -> Witness:
     label = sel.label or sel.node.kind
     plan = strategy_plan(ev, label, via)
+    modes = {}
     if plan.samples:
-        with ev.mode(samples=plan.samples):
+        modes["samples"] = plan.samples
+    if plan.quad:
+        modes["quad"] = plan.quad
+    if modes:
+        with ev.mode(**modes):
             return _solve_plan(ev, sel, plan, label)
     return _solve_plan(ev, sel, plan, label)
 
@@ -867,6 +875,20 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
                 picks.append({s.name: values[s.name] for s in g.slots})
         value = picks[0] if len(picks) == 1 else tuple(picks)
 
+    # re-quadrature check: a solution can game a fixed Gauss rule by hiding all
+    # the area between the last node and the wall; one extra evaluation at
+    # double resolution catches that (the catenoid past critical separation)
+    if (any(isinstance(n_, N.Binder) and n_.kind == "int" for n_ in walk(node))
+            and method not in STOCHASTIC and info.get("converged") and np.isfinite(fx)):
+        try:
+            with ev.mode(quad_scale=2):
+                fx2 = float(F(jnp.asarray(x)))
+        except Exception:
+            fx2 = fx
+        if abs(fx2 - fx) > 1e-6 * (1.0 + abs(fx)):
+            info["converged"] = False
+            info["requad"] = (sign * fx, sign * fx2)
+
     # second-order evidence at the solution (unconstrained smooth deterministic
     # problems up to the dense-Newton size): saddle / flat / strict verdict
     verdict, curv_note = None, ""
@@ -901,6 +923,21 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         note += ("; the zero start is a stationary point and the solver never left it -- when "
                  "unknowns multiply each other (U V) this is usually a saddle, not an optimum; "
                  "try seeds 0..9 or an explicit start")
+    if info.get("requad"):
+        a, b = info["requad"]
+        note += (f"; the integral is under-resolved: the objective is {a:.6g} with the current "
+                 f"quadrature but {b:.6g} with twice the points -- raise it with quad N "
+                 "in the strategy")
+    for g in groups:
+        if g.kind != "fun":
+            continue
+        c = np.asarray(ev.store.values[g.slots[0].id])
+        lead = float(np.max(np.abs(c))) + 1e-300
+        start = 1 if getattr(g.obj, "out", None) else 0
+        if any(float(np.max(np.abs(np.take(c, -1, axis=a2)))) > 1e-2 * lead
+               for a2 in range(start, c.ndim)):
+            note += (f"; the Chebyshev series for '{g.name}' is not resolved (its trailing "
+                     f"coefficients are not small) -- raise disc {g.name}: cheb(...) and quad N")
     if "edge" in info:
         note += (f"; the best value is at the edge of the search grid ({info['edge']:g}), "
                  "so the optimum may lie outside it -- widen the grid with via grid(...)")

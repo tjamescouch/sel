@@ -232,6 +232,23 @@ reference to machine epsilon).
   selections, games, function unknowns" to edge cases (bare `?w` inner
   selections, constrained games, continuum-collocated constraints).
 
+### Witness round 2: integrals the solver can game
+
+* A converged objective containing an integral is re-evaluated once at double
+  quadrature; disagreement means NOT converged with an "integral is
+  under-resolved" note. Found by the catenoid past critical separation, where
+  the solver hid all the area between the last Gauss node and the wall and
+  reported J = 6e-9 for a functional whose infimum is 1.
+* `quad N` strategy option sets the Gauss-Legendre order (interpreter and
+  compiled code); unresolved trailing Chebyshev coefficients on a `disc`
+  unknown are flagged in the note.
+* Concrete out-of-bounds indices and slices raise instead of silently
+  clamping (JAX gather semantics no longer leak through); an iterated
+  selection whose step count would read past a schedule fails before the
+  scan. Function-valued recurrences fail with a clean SelError naming the
+  coefficient-vector workaround, and the recurrence error message names real
+  lags (u[k - 1], ...) instead of u[k-k].
+
 ## The front end
 
 ```

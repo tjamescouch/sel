@@ -126,6 +126,7 @@ class Compiler:
                 self.defs.setdefault(name, d)
         self.modules = {s.name: s for s in self.stmts if isinstance(s, N.Module)}
         self.counter = itertools.count()
+        self.quad_opt = None
         self.block: Block | None = None
         self.kinds: dict = {}
         self.needs_cx: set = set()
@@ -629,16 +630,18 @@ class Compiler:
             if not e.binds or not all(isinstance(b, N.BindIn) and isinstance(b.domain, N.BinOp)
                                       and b.domain.op == ".." for b in e.binds):
                 raise CompileError("write integrals as int[t: a..b] f or int[x: a..b, y: c..d] f")
+            nq = f", n={int(self.quad_opt)}" if getattr(self, "quad_opt", None) else ""
             if len(e.binds) == 1:
                 b = e.binds[0]
                 f = self.function((self.py(b.name),), e.body,
                                   sc.child({b.name: Sym(self.py(b.name), "tensor", 0)}), "f")
-                return f"integrate({f}, {self.expr(b.domain.left, sc)}, {self.expr(b.domain.right, sc)})"
+                return (f"integrate({f}, {self.expr(b.domain.left, sc)}, "
+                        f"{self.expr(b.domain.right, sc)}{nq})")
             syms = {b.name: Sym(self.py(b.name), "tensor", 0) for b in e.binds}
             f = self.function(tuple(self.py(b.name) for b in e.binds), e.body, sc.child(syms), "f")
             doms = ", ".join(f"({self.expr(b.domain.left, sc)}, {self.expr(b.domain.right, sc)})"
                              for b in e.binds)
-            return f"integrate_box({f}, [{doms}])"
+            return f"integrate_box({f}, [{doms}]{nq})"
         if k == "grad":
             (b,) = e.binds
             w = self.expr(N.Name(b.name), sc)
@@ -1157,6 +1160,7 @@ class Compiler:
                 module_groups.append(g)
             else:
                 raise CompileError(f"'{name}': {g.kind} variables are not compiled yet")
+        self.quad_opt = plan.quad
         sign = -1.0 if node.kind == "argmax" else 1.0
         method = plan.method or (
             "lbfgs" if module_groups
@@ -1244,6 +1248,7 @@ class Compiler:
         if mods:
             self.emit("    _SCOPE[0].update({k: v for k, v in params.items() if k in _SCOPE[0]})")
         self.emit(f"    return params, info")
+        self.quad_opt = None
         self.emit(f"@cached")
         self.emit(f"def {py}():")
         vals = [repr(g.name) for g in pb.groups if g.kind == "var"]
