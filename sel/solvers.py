@@ -649,15 +649,25 @@ def solve_differentiable(ev, sel: Selection):
     grad = jax.grad(f)
     n = pb.x0.size
 
+    def min_norm(a, b):
+        # the least-squares solution via SVD rather than jnp.linalg.lstsq:
+        # lstsq also builds its residual (norm(...)**2, lax.integer_pow),
+        # which has no transpose rule on some JAX versions and breaks
+        # reverse mode through custom_root. Min-norm steps are exact on
+        # nonsingular Hessians, and gauge-singular ones (softmax logits)
+        # get no junk along null directions.
+        u, s, vt = jnp.linalg.svd(a, full_matrices=False)
+        tol = jnp.finfo(a.dtype).eps * max(a.shape) * s[0]
+        s_inv = jnp.where(s > tol, 1.0 / s, 0.0)
+        return vt.T @ (s_inv * (u.T @ b))
+
     def newton_solve(g, x):
-        # least-squares (min-norm) steps: exact on nonsingular Hessians, and
-        # gauge-singular ones (softmax logits) get no junk along null directions
         def step(_, z):
-            return z - jnp.linalg.lstsq(jax.jacobian(g)(z), g(z))[0]
+            return z - min_norm(jax.jacobian(g)(z), g(z))
         return jax.lax.fori_loop(0, 30, step, x)
 
     def tangent_solve(g, y):
-        return jnp.linalg.lstsq(jax.jacobian(g)(y), y)[0]
+        return min_norm(jax.jacobian(g)(y), y)
 
     x = jax.lax.custom_root(grad, pb.x0, newton_solve, tangent_solve)
     if pb.node.kind in ("min", "max"):

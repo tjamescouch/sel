@@ -8,7 +8,7 @@ version = "0.5.0"
 description = "SEL: a terse language where optimization is first class, on JAX"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["jax>=0.4.30", "numpy", "scipy"]
+dependencies = ["jax>=0.6", "numpy", "scipy"]
 license = "MIT"
 
 [project.optional-dependencies]
