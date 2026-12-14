@@ -315,6 +315,8 @@ print(to_unicode(tree))   # argmin ‖y - X ?w‖^2 + l ‖w‖^2
 | `examples/hello/` | The hello world: Tiny Shakespeare, a bigram model and an MLP |
 | `examples/transformer/` | A causal transformer LM in 30 lines; the causal mask is a softmin score, and the data is built so the held-out loss proves the mask works |
 | `examples/soapfilm/` | A nonlinear PDE in three lines: the minimal surface over a wavy wire frame, cross-checked against a finite-difference solve |
+| `examples/pendulum/` | A nonlinear ODE as an argmin: the damped pendulum's phase portrait, every trajectory sitting on an RK45 reference |
+| `examples/zoo/` | Nine post-training methods (DPO, IPO, SimPO, ORPO, REINFORCE, RLOO, GRPO, Dr. GRPO, an exact oracle) in ~100 lines; variants are one-line edits, every loss is scipy-verified, and they all land on one reward-vs-KL frontier |
 | `examples/learning.sel` | A character model and an image classifier trained from files |
 | `examples/programs.sel` | Runnable programs (data from `examples/make_data.py`) |
 | `tests/` | Golden round-trips, precedence tests, round-trip fuzzing, end-to-end runtime tests |

@@ -1,0 +1,14 @@
+-- A damped nonlinear pendulum: choose the motion th: R -> R minimising the
+-- squared ODE residual
+--     th'' + c th' + sin(th) = 0,    th(0) = th0,  th'(0) = 0.
+-- Solving an ODE as an argmin over a function is not a numerically gentle
+-- method, yet the Chebyshev solution matches an RK45 integration to ~1e-5
+-- even when launched near the inverted saddle (run.py checks, and draws the
+-- phase portrait: trajectories spiralling through the vector field).
+-- The initial angle th0 comes from data, so run.py solves a family of them.
+
+c = 0.25
+
+swing = @[th: R -> R] int[t: 0..20] (th''(t) + c th'(t) + sin(th(t)))^2
+          st  th(0) = th0,  th'(0) = 0
+swing via lsq disc th: cheb(48)
