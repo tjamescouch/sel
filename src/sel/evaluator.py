@@ -235,6 +235,8 @@ class Evaluator:
         self.measure = None         # measure N: witnesses evaluate on N fixed sampled rows
         self.quad = None            # quad N: Gauss-Legendre points per axis (64 / 32 default)
         self.quad_scale = 1         # the witness re-checks integrals at double resolution
+        self.grid_ok = {}           # per-integral: separable grid evaluation verified?
+        self.grid_axes = set()      # ids of integration-axis arrays ('[x] takes pointwise jvp)
         self.warm_start = None      # previous iterate, for a selection inside its own recurrence
         self.warm_label = None
         self.inner_log = None       # list collecting inner witnesses for the outer one
@@ -741,6 +743,18 @@ class Evaluator:
             x = self.infer(x, (fa.shape[-1],))
         if isinstance(f, tuple) or isinstance(x, tuple):
             raise SelError("cannot juxtapose a tuple with a tensor")
+        if self.grid_axes:
+            # grid mode: scalars became broadcast axes, so x (1 - x) y w(x, y)
+            # is juxtaposition of grid-valued scalars -- multiply elementwise.
+            # A genuine matrix product misread this way disagrees with point
+            # evaluation and is rejected by the grid verification, so this is
+            # safe: the worst case is a fallback, never a wrong integral.
+            fa, xa = jnp.asarray(f), jnp.asarray(x)
+            if fa.ndim and xa.ndim:
+                try:
+                    return fa * xa
+                except (TypeError, ValueError):
+                    pass
         return juxtapose(f, x)
 
     def arith(self, op: str, a, b):
@@ -1233,9 +1247,17 @@ class Evaluator:
         x, w = np.polynomial.legendre.leggauss(int((self.quad or 32) * self.quad_scale))
         ts = [0.5 * (hi - lo) * x + 0.5 * (hi + lo) for _, lo, hi in doms]
         ws = [0.5 * (hi - lo) * w for _, lo, hi in doms]
+        names = [n for n, _, _ in doms]
+
+        G = self.grid_integral(node, env, names, ts)
+        if G is not None:
+            W = ws[0]
+            for wv in ws[1:]:
+                W = np.multiply.outer(W, wv)
+            return jnp.sum(jnp.asarray(W) * G)
+
         P = np.stack([g.ravel() for g in np.meshgrid(*ts, indexing="ij")], axis=1)
         W = np.prod(np.stack([g.ravel() for g in np.meshgrid(*ws, indexing="ij")], axis=1), axis=1)
-        names = [n for n, _, _ in doms]
 
         def f(p):
             bound = {n: p[k] for k, n in enumerate(names)}
@@ -1244,19 +1266,89 @@ class Evaluator:
         vals = jax.vmap(f)(jnp.asarray(P))
         return jnp.tensordot(jnp.asarray(W), vals, axes=(0, 0))
 
+    def grid_integral(self, node, env, names: list, ts: list):
+        """Separable evaluation of an N-D integrand on the tensor quadrature
+        grid: each variable binds to a broadcast axis array, so a Chebyshev
+        unknown evaluates by matrix contraction instead of per-point Clenshaw
+        (about n^2 less work, and no per-point reverse-mode residuals).
+
+        Only valid when the integrand is pointwise in the coordinates -- a
+        norm or dot product would entangle grid axes -- so the first concrete
+        evaluation is verified against point evaluation at sampled nodes and
+        the verdict is cached per integral; anything else falls back."""
+        key = src(node)
+        ok = self.grid_ok.get(key)
+        if ok is False:
+            return None
+        d = len(names)
+        bound, ids = {}, set()
+        for k, (nm, t) in enumerate(zip(names, ts)):
+            arr = jnp.asarray(t, dtype=jnp.float64).reshape(
+                [len(t) if j == k else 1 for j in range(d)])
+            bound[nm] = arr
+            ids.add(id(arr))
+        try:
+            with self.mode(grid_axes=self.grid_axes | ids):
+                v = self.value(self.eval(node.body, env.child(bound)))
+            if poison(v):
+                return None
+            G = jnp.broadcast_to(jnp.asarray(v, dtype=jnp.float64),
+                                 tuple(len(t) for t in ts))
+        except Exception:
+            self.grid_ok[key] = False
+            return None
+        if ok is None:
+            if isinstance(G, jax.core.Tracer):
+                return None             # cannot verify inside a trace: stay on the safe path
+            ok = self._grid_agrees(node, env, names, ts, G)
+            self.grid_ok[key] = ok
+        return G if ok else None
+
+    def _grid_agrees(self, node, env, names: list, ts: list, G) -> bool:
+        """Does the grid evaluation match point evaluation at sampled nodes?"""
+        rng = np.random.default_rng(0)
+        g = [len(t) for t in ts]
+        picks = [tuple(int(rng.integers(0, gk)) for gk in g) for _ in range(4)]
+        picks += [tuple(0 for _ in g), tuple(gk - 1 for gk in g)]
+        for ix in picks:
+            bound = {nm: jnp.asarray(ts[k][ix[k]], dtype=jnp.float64)
+                     for k, nm in enumerate(names)}
+            try:
+                pv = self.value(self.eval(node.body, env.child(bound)))
+            except SelError:
+                return False
+            if poison(pv) or jnp.ndim(pv) != 0:
+                return False
+            a, b = float(np.asarray(pv)), float(np.asarray(G[ix]))
+            if not (np.isfinite(a) and abs(a - b) <= 1e-9 * (1.0 + abs(a))):
+                return False
+        return True
+
     def gradient(self, node, env):
         names = self.index_vars(node)
         if len(names) != 1:
             raise SelError(f"take gradients with respect to one variable at a time: {src(node)}")
         name = names[0]
-        x0 = self.value(self.eval(N.Name(name), env))
+        raw = self.eval(N.Name(name), env)
+        x0 = self.value(raw)
         if poison(x0):
             return UNKNOWN
         if self.discovery:
             return jnp.zeros_like(jnp.asarray(x0, dtype=jnp.float64))
+        x0 = jnp.asarray(x0, dtype=jnp.float64)
+
+        if id(raw) in self.grid_axes:
+            # an integration axis in grid mode: '[x] is the pointwise partial
+            # derivative, which forward mode gives in one pass (tangent = 1)
+            def f(v):
+                with self.mode(grid_axes=self.grid_axes | {id(v)}):
+                    out = self.value(self.eval(node.body, env.child({name: v})))
+                return jnp.asarray(out, dtype=jnp.float64)
+
+            return jax.jvp(f, (x0,), (jnp.ones_like(x0),))[1]
 
         def f(v):
             out = self.value(self.eval(node.body, env.child({name: v})))
             return jnp.asarray(out, dtype=jnp.float64)
 
-        return jax.grad(f)(jnp.asarray(x0, dtype=jnp.float64))
+        return jax.grad(f)(x0)

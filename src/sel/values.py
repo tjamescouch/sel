@@ -438,9 +438,50 @@ class ChebNFn(Fn):
         if all(t.shape == () for t in ts):
             return self.at(C, ts)
         shape = jnp.broadcast_shapes(*(t.shape for t in ts))     # elementwise over grids
+        if self.out is None:
+            sep = self.at_separable(C, ts, shape)
+            if sep is not None:
+                return sep
         flat = [jnp.broadcast_to(t, shape).ravel() for t in ts]
         v = jax.vmap(lambda *p: self.at(C, p))(*flat)
         return v.reshape(shape + v.shape[1:])
+
+    def at_separable(self, C, ts, shape):
+        """When each argument varies along its own broadcast axis (a tensor
+        quadrature grid), evaluate by contracting one Chebyshev design matrix
+        per axis -- about n^2 less work than per-point Clenshaw. Returns None
+        when the arguments are not separable."""
+        nd = len(shape)
+        axes = []
+        for t in ts:
+            nz = [i for i, s in enumerate(t.shape) if s != 1]
+            if len(nz) > 1:
+                return None
+            axes.append(nz[0] + (nd - t.ndim) if nz else None)   # align trailing
+        varying = [a for a in axes if a is not None]
+        if len(set(varying)) != len(varying):
+            return None                                          # two variables share an axis
+        v = C
+        for k in reversed(range(len(ts))):
+            a, b = self.domains[k]
+            u = (2.0 * ts[k].reshape(-1) - a - b) / (b - a)
+            n = v.shape[k]
+            cols = [jnp.ones_like(u)]
+            if n > 1:
+                cols.append(u)
+            for _ in range(n - 2):
+                cols.append(2.0 * u * cols[-1] - cols[-2])
+            T = jnp.stack(cols[:n], axis=-1)                     # (points_k, n_k)
+            v = jnp.tensordot(v, T, axes=(k, 1))                 # point axes append at the back
+        # v's trailing point axes are in reverse variable order; place each at
+        # its broadcast axis
+        order = sorted(range(len(ts)), key=lambda k: -1 if axes[k] is None else axes[k])
+        v = jnp.transpose(v, [len(ts) - 1 - k for k in order])
+        out = [1] * nd
+        for k in range(len(ts)):
+            if axes[k] is not None:
+                out[axes[k]] = ts[k].size
+        return jnp.broadcast_to(v.reshape(out), shape)
 
     def slots(self, ev):
         return [self.slot]

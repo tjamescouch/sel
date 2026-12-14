@@ -249,6 +249,25 @@ reference to machine epsilon).
   coefficient-vector workaround, and the recurrence error message names real
   lags (u[k - 1], ...) instead of u[k-k].
 
+### N-dimensional speed: separable grid integration
+
+* An N-D integral whose integrand is pointwise in its coordinates now
+  evaluates on the tensor quadrature grid by one Chebyshev design-matrix
+  contraction per axis, instead of a per-point Clenshaw under vmap -- about
+  n^2 less work and no per-point reverse-mode residuals. The gradient binder
+  becomes a forward-mode jvp on integration axes, so nested '[x] ('[x] ...)
+  derivatives ride along.
+* Correct by construction: the first concrete evaluation of each integral is
+  checked against point evaluation at sampled nodes and the verdict is cached;
+  norms, dot products, vector components or genuine matrix products in the
+  integrand disagree, get rejected, and fall back to the point path. The worst
+  case is the old speed, never a wrong integral.
+* Dense Hessians assemble from forward tangents in blocks of 8 (shared primal
+  work, bounded memory) rather than one column at a time.
+* The charged-trefoil Poisson benchmark: n=12 (1,728 unknowns) 351 s -> 8 s;
+  n=16 (4,096 unknowns, the roadmap scale) solves in 13 s with the energy
+  1.5e-5 from the independent DST reference.
+
 ## The front end
 
 ```

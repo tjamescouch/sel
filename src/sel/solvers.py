@@ -439,6 +439,18 @@ def setup(ev, sel: Selection, plan: Plan, label: str) -> Problem:
     if not decision:
         raise SelError(f"'{label}' has nothing to choose: add ?x variables or name them in @[...]")
 
+    # one eager evaluation at a generic random point decides (and verifies)
+    # separable grid integration, so the traced solve can use the fast path
+    if not nested and any(isinstance(n_, N.Binder) and n_.kind == "int" and len(n_.binds) > 1
+                          for n_ in walk(node)):
+        try:
+            rnd = {s: jax.random.normal(jax.random.fold_in(jax.random.PRNGKey(23), s.id),
+                                        s.shape or ()) for s in decision}
+            with ev.override(rnd), ev.mode(tracing=False):
+                ev.eval(node.body, env2)
+        except Exception:
+            pass
+
     # 3. objective and constraints as functions of one flat vector
     sign = -1.0 if node.kind in ("argmax", "max") else 1.0
     x0, unravel = ravel_pytree([jnp.asarray(ev.read(s), dtype=jnp.float64) for s in decision])
@@ -1180,17 +1192,33 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
 NEWTON_DENSE_MAX = 400     # above this, Newton goes matrix-free (CG on Hessian-vector products)
 
 
-def _hessian_fn(fun):
-    """A dense Hessian whose peak memory is one Hessian-vector product.
+HESSIAN_BLOCK = 8          # forward tangents per block when assembling a dense Hessian
+
+
+def _hessian_blocks(g, x, block: int = HESSIAN_BLOCK):
+    """Dense Hessian from forward tangents in blocks.
 
     jax.hessian pushes all n tangents at once, which multiplies every
-    intermediate of the objective (a 32^3-point quadrature, say) by n;
-    above a small n, build it column by column with lax.map instead."""
+    intermediate of the objective (a 32^3-point quadrature, say) by n -- the
+    79 GB failure mode. One tangent at a time is memory-safe but repeats the
+    shared primal/reverse work n times. Blocks share that work within a vmap
+    while capping memory at `block` tangents."""
+    n = x.size
+    nb = -(-n // block)
+    pad = nb * block - n
+    T = jnp.concatenate([jnp.eye(n), jnp.zeros((pad, n))]) if pad else jnp.eye(n)
+    blk = lambda V: jax.vmap(lambda v: jax.jvp(g, (x,), (v,))[1])(V)
+    H = jax.lax.map(blk, T.reshape(nb, block, n)).reshape(nb * block, n)
+    return H[:n]
+
+
+def _hessian_fn(fun):
+    """A dense Hessian with bounded peak memory (see _hessian_blocks)."""
     def H(x, *params):
         g = lambda z: jax.grad(fun)(z, *params)
         if x.size <= 64:
             return jax.jacfwd(g)(x)
-        return jax.lax.map(lambda v: jax.jvp(g, (x,), (v,))[1], jnp.eye(x.size))
+        return _hessian_blocks(g, x)
     return H
 
 
@@ -1223,7 +1251,7 @@ def newton(fun, x0, max_iter: int = 100, params=(), compiled=None):
             scale = float(jnp.max(jnp.abs(a))) + 1e-12
             if bool(jnp.all(jnp.isfinite(a))) and bool(jnp.all(jnp.isfinite(b2))) \
                     and float(jnp.max(jnp.abs(a - b2))) <= 1e-9 * scale:
-                Hconst = jax.lax.map(lambda v: hvp(x, v), jnp.eye(x.size))
+                Hconst = _hessian_blocks(lambda z: gj(z, *params), x)
         except Exception:
             Hconst = None
     fx = f(x)

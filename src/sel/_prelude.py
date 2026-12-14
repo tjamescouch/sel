@@ -540,13 +540,23 @@ def grad_converged(gn, fx, tol=1e-6):
             and gn <= max(1e-9, min(tol * (1.0 + abs(fx)), 1e-3)))
 
 
+def _hessian_blocks(g, x, block=8):
+    """Dense Hessian from forward tangents in blocks: shared primal work
+    within a block, memory capped at `block` tangents."""
+    n = x.size
+    nb = -(-n // block)
+    pad = nb * block - n
+    T = jnp.concatenate([jnp.eye(n), jnp.zeros((pad, n))]) if pad else jnp.eye(n)
+    blk = lambda V: jax.vmap(lambda v: jax.jvp(g, (x,), (v,))[1])(V)
+    return jax.lax.map(blk, T.reshape(nb, block, n)).reshape(nb * block, n)[:n]
+
+
 def _dense_hessian(f):
-    """Column-by-column above a small size: the peak memory is one HVP."""
+    """A dense Hessian with bounded peak memory (see _hessian_blocks)."""
     def H(x):
         if x.size <= 64:
             return jax.hessian(f)(x)
-        g = jax.grad(f)
-        return jax.lax.map(lambda v: jax.jvp(g, (x,), (v,))[1], jnp.eye(x.size))
+        return _hessian_blocks(jax.grad(f), x)
     return H
 
 
@@ -569,7 +579,7 @@ def newton(f, x0, max_iter=100):
             scale = float(jnp.max(jnp.abs(a))) + 1e-12
             if bool(jnp.all(jnp.isfinite(a))) and bool(jnp.all(jnp.isfinite(b2))) \
                     and float(jnp.max(jnp.abs(a - b2))) <= 1e-9 * scale:
-                Hconst = jax.lax.map(lambda v: hvp(x, v), jnp.eye(x.size))
+                Hconst = _hessian_blocks(gj, x)
         except Exception:
             Hconst = None
     fx = fj(x)
