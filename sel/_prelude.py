@@ -310,6 +310,8 @@ def logdensity(D, x):
 
 
 def expect_normal(D, shape, fn, cx, tag, samples):
+    if shape is None:    # z ~ N(mu, s): the draw's shape is the parameters' broadcast
+        shape = jnp.broadcast_shapes(jnp.shape(D.mu), jnp.shape(D.sigma))
     key = cx.noise_key(tag)
     eps = jax.random.normal(key, (int(samples),) + tuple(shape))
     draws = jnp.asarray(D.mu) + jnp.asarray(D.sigma) * eps
@@ -318,6 +320,10 @@ def expect_normal(D, shape, fn, cx, tag, samples):
 
 
 def KL(p, q):
+    if callable(p):      # bare N: the standard normal
+        p = p()
+    if callable(q):
+        q = q()
     mp, sp = jnp.asarray(p.mu), jnp.asarray(p.sigma)
     mq, sq = jnp.asarray(q.mu), jnp.asarray(q.sigma)
     shape = jnp.broadcast_shapes(mp.shape, sp.shape, mq.shape, sq.shape)

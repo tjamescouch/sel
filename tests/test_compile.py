@@ -134,3 +134,25 @@ def test_strict_mode_raises():
 def test_generated_code_runs_without_sel(tmp_path):
     code = compile_source("fit = @ ||y - X ?w||^2", dict(X=np.eye(3), y=np.ones(3)), name="lsq")
     assert "from sel" not in code and "import sel" not in code
+
+
+def test_vae_style_program_compiles_and_matches(tmp_path):
+    """Modules parameterising N(mu, s), nested E with a run-time draw shape,
+    KL against a bare N, and a strategy `samples` override."""
+    r = np.random.default_rng(7)
+    X = np.where(r.integers(0, 2, size=120), 2.0, -2.0)[:, None] + 0.4 * r.normal(size=(120, 1))
+    src = """
+lin(n, m) ? W[m, n], b[m] = \\x. W x + b
+enc_m = lin(1, 1)
+enc_s = lin(1, 1)
+dec   = lin(1, 4) >> tanh >> lin(4, 1)
+Xd = data(X)
+elbo = @+ E[x ~ Xd] ((E[z ~ N(enc_m x, exp(enc_s x))] log N(dec z, 0.5) x)
+         - KL(N(enc_m x, exp(enc_s x)), N))
+elbo via adam(0.02, 60) batch 32 samples 8
+"""
+    m = module_from(compile_source(src, dict(X=X), name="vae", strict=True), tmp_path, "vae_c")
+    ns = m.program(X=X)
+    params, info = ns.elbo_solve()
+    w = Program(src, data=dict(X=X)).run("elbo")
+    assert float(ns.elbo_objective(params)) == pytest.approx(w.objective, rel=1e-9)

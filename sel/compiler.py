@@ -816,7 +816,8 @@ class Compiler:
         method = plan.method or ("lbfgs" if module_groups or pb.x0.size > 400 else "newton")
         self.emit("")
         self.emit(f"# ---- {name}: {node.kind}" + (f", solved with {plan.text}" if plan.text else ""))
-        self.emit(f"def {py}_objective(params, cx=CX):")
+        smp = f", samples={plan.samples}" if plan.samples else ""      # strategy `samples S`
+        self.emit(f"def {py}_objective(params, cx=CX{smp}):")
         outer = self.in_block(self.block.indent + 1)
         for line in var_lines:
             self.emit(line)
