@@ -433,6 +433,14 @@ argmin km: objective 12.5351 via lbfgs
         convergence is unreliable -- check the solution directly
 ```
 
+A solved function unknown is called like a function: `w["v"](0.5, 0.5, 0.5)`.
+To evaluate it on a grid, pass **broadcast axes** -- `v(x[:, None, None],
+y[None, :, None], z[None, None, :])` -- or `np.meshgrid` arrays (detected):
+both take the separable Chebyshev path (milliseconds, no extra memory).
+Flattened point lists are for genuinely scattered points and evaluate in
+bounded-memory blocks. A `where`-definition is read with `w.fn("psi")`, and
+`w.fn(name, grid=True)` broadcasts any SEL function elementwise over arrays.
+
 Stochastic runs report a step budget ("ran 3000 steps"), with the objective
 and gradient norm measured on the full data.
 

@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 
 if os.environ.get("SEL_F32", "") == "1":
     # single precision: 2-30x faster on GPUs, results match f64 to ~1e-6
@@ -439,12 +440,41 @@ class ChebNFn(Fn):
             return self.at(C, ts)
         shape = jnp.broadcast_shapes(*(t.shape for t in ts))     # elementwise over grids
         if self.out is None:
-            sep = self.at_separable(C, ts, shape)
+            sep = self.at_separable(C, self.as_axes(ts, shape) or ts, shape)
             if sep is not None:
                 return sep
-        flat = [jnp.broadcast_to(t, shape).ravel() for t in ts]
-        v = jax.vmap(lambda *p: self.at(C, p))(*flat)
+        # scattered points: evaluate in blocks, so the Clenshaw recurrence
+        # carries block x n^(d-1) intermediates instead of points x n^(d-1)
+        flat = jnp.stack([jnp.broadcast_to(t, shape).ravel() for t in ts], axis=1)
+        v = jax.lax.map(lambda p: self.at(C, tuple(p[k] for k in range(len(ts)))),
+                        flat, batch_size=4096)
         return v.reshape(shape + v.shape[1:])
+
+    @staticmethod
+    def as_axes(ts, shape):
+        """Concrete meshgrid arguments (each constant along all axes but one)
+        reduced to broadcast axes, so np.meshgrid output takes the separable
+        path too. None when any argument is traced or genuinely scattered."""
+        nd = len(shape)
+        out = []
+        for t in ts:
+            if t.ndim == 0 or sum(s != 1 for s in t.shape) <= 1:
+                out.append(t)                        # scalar or already an axis
+                continue
+            if isinstance(t, jax.core.Tracer) or t.shape != tuple(shape):
+                return None
+            a = np.asarray(t)
+            axis = None
+            for k in range(nd):
+                others = tuple(j for j in range(nd) if j != k)
+                if a.shape[k] > 1 and float(np.max(np.ptp(a, axis=others))) == 0.0:
+                    axis = k
+                    break
+            if axis is None:
+                return None
+            idx = tuple(slice(None) if j == axis else slice(0, 1) for j in range(nd))
+            out.append(jnp.asarray(a[idx]))
+        return out
 
     def at_separable(self, C, ts, shape):
         """When each argument varies along its own broadcast axis (a tensor

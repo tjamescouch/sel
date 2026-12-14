@@ -69,3 +69,26 @@ fit via newton disc u: cheb(4, 4)
     w = p.run("fit")
     assert w.converged and w.objective < 1e-20
     np.testing.assert_allclose(np.asarray(w["u"](0.3, 0.8)), [0.24, -0.5], atol=1e-8)
+
+
+def test_meshgrid_and_scattered_evaluation_agree():
+    # broadcast axes, np.meshgrid arrays and flattened point lists must give
+    # the same values; meshgrids take the separable path, scattered points
+    # evaluate in bounded-memory blocks (bug report 4)
+    p = Program("""
+fit3 = @[u: (R, R, R) -> R] int[x: 0..1, y: 0..1, z: 0..1] (u(x, y, z) - (x * y + z^2))^2
+fit3 via newton disc u: cheb(4, 4, 4)
+""")
+    u = p.run("fit3")["u"]
+    G = np.linspace(0, 1, 9)
+    X, Y, Z = np.meshgrid(G, G, G, indexing="ij")
+    a = np.asarray(u(G[:, None, None], G[None, :, None], G[None, None, :]))
+    b = np.asarray(u(X, Y, Z))
+    c = np.asarray(u(X.ravel(), Y.ravel(), Z.ravel())).reshape(X.shape)
+    np.testing.assert_allclose(b, a, atol=1e-14)
+    np.testing.assert_allclose(c, a, atol=1e-12)
+    np.testing.assert_allclose(a, X * Y + Z ** 2, atol=1e-8)
+    # genuinely scattered points still evaluate pointwise
+    pts = np.random.default_rng(0).uniform(0, 1, (3, 50))
+    s = np.asarray(u(*pts))
+    np.testing.assert_allclose(s, pts[0] * pts[1] + pts[2] ** 2, atol=1e-8)

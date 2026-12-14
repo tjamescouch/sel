@@ -284,6 +284,17 @@ reference to machine epsilon).
   (lambda_min/lambda_max ~ 3e-9); the minimizer may not be unique" only when
   the directional test could not run.
 
+### Evaluating solved functions on grids (bug report 4)
+
+* Scattered-point evaluation of a solved function unknown is now chunked
+  (lax.map over blocks of 4,096 points), so memory is bounded by block x n^2
+  instead of points x n^2 -- an 81^3 flattened-grid evaluation at n = 16 used
+  to be killed at 7.6 GB and now adds ~0.1 GB.
+* np.meshgrid arguments (each constant along all axes but one) are detected
+  and reduced to broadcast axes, taking the separable Chebyshev path; the
+  three forms -- broadcast axes, meshgrids, flattened points -- agree to
+  ~1e-17 and GUIDE section 9 documents the broadcast form as the fast one.
+
 ## The front end
 
 ```
