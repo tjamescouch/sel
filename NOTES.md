@@ -178,7 +178,9 @@ Not compiled (function unknowns become stubs, as in 1-D).
 Constraints in min-max games, differentiating through constrained inner
 selections or inner selections over network parameters, neural discretisation
 of function variables, and optimal transport's entropic objective at P = 0
-(needs a log-barrier or Sinkhorn strategy).
+(needs a log-barrier or Sinkhorn strategy as a *selection* — though Sinkhorn
+itself is expressible today as a five-line recurrence, matching a numpy
+reference to machine epsilon).
 
 ## The front end
 
