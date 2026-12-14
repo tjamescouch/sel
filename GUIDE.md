@@ -427,8 +427,19 @@ argmin km: objective 12.5351 via lbfgs
 ```
 
 Stochastic runs report a step budget ("ran 3000 steps"), with the objective
-and gradient norm measured on the full data. Notes flag non-smooth objectives,
-optima on the edge of a grid, and constraint violation.
+and gradient norm measured on the full data.
+
+For smooth unconstrained problems up to the dense-Newton size (400 unknowns),
+the witness checks the Hessian's eigenvalues at the solution and says what it
+found: a **strict local minimum** (positive definite), a **flat direction**
+(singular -- the minimiser is not unique, or the test is inconclusive, as for
+x^3), or a **saddle point** -- which is reported as NOT converged, with the
+advice to try `seeds`. Multi-start runs of an argmin also compare the *points*
+the starts reached, not just their objectives: "10 starts: objectives agree,
+but 4 distinct solutions (not unique)". Notes also flag non-smooth objectives,
+optima on the edge of a grid, constraint violation, constraints that appear
+infeasible (the violation stays put while the penalty grows), and objectives
+that appear unbounded (the iterates ran away).
 
 ---
 

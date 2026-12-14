@@ -608,6 +608,27 @@ def box_bounds(ev, pb: Problem):
     return lo, hi
 
 
+def curvature_verdict(F, x, kind: str):
+    """Second-order evidence at the returned point: eigenvalues of the Hessian
+    of the (sign-folded) objective. Returns (verdict, note)."""
+    H = jax.hessian(lambda z: F(z))(jnp.asarray(x, dtype=jnp.float64))
+    lam = np.asarray(jnp.linalg.eigvalsh(jnp.atleast_2d(H)))
+    if not np.all(np.isfinite(lam)):
+        return None, ""
+    tol = 1e-8 * max(1e-12, float(np.max(np.abs(lam))))
+    lmin = float(lam.min())
+    which = "maximum" if kind in ("argmax", "max") else "minimum"
+    if lmin < -tol:
+        return "saddle", (f"the gradient vanishes but this is a saddle point, not a {which}: "
+                          f"the Hessian has a negative curvature direction -- try seeds 0..9 "
+                          "or an explicit start")
+    if lmin <= tol:
+        return "flat", (f"the Hessian at the solution is singular (a flat direction), so the "
+                        f"{which[:5]}izer is not unique -- or the curvature test is inconclusive")
+    return "strict", (f"a strict local {which}: the Hessian at the solution is positive "
+                      "definite; global optimality is still not checked")
+
+
 def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     if is_saddle(ev, sel.node, sel.env):
         return solve_saddle(ev, sel, plan, label)
@@ -647,7 +668,7 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         raise SelError(f"'{label}': warmup and decay schedule the learning rate of adam or sgd")
 
     bounds = box_bounds(ev, pb) if (pb.cons and method == "lbfgs" and not nested) else None
-    starts, best = [], None
+    starts, points, best = [], [], None
     for seed in (plan.seeds or [None]):
         if seed is None:
             xs = x0
@@ -698,10 +719,23 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         score = fx + 1e6 * info["violation"] ** 2
         if not np.isfinite(score):
             score = np.inf              # a non-finite run never wins multi-start (BUG-3)
+        points.append((score, np.asarray(x, dtype=np.float64)))
         if best is None or score < best[0]:
             best = (score, x, info, fx)
 
     _, x, info, fx = best
+
+    # for an argmin/argmax, the point is the answer: count distinct solutions
+    distinct = None
+    if len(starts) > 1 and node.kind in ("argmin", "argmax"):
+        pts = [q for s, q in points if np.isfinite(s)]
+        if pts:
+            scale = 1.0 + max(float(np.linalg.norm(q)) for q in pts)
+            reps: list = []
+            for q in pts:
+                if all(float(np.linalg.norm(q - r)) > 1e-3 * scale for r in reps):
+                    reps.append(q)
+            distinct = len(reps)
 
     # 5. commit and report
     for s, v in zip(decision, unravel(jnp.asarray(x))):
@@ -745,8 +779,26 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
                 picks.append({s.name: values[s.name] for s in g.slots})
         value = picks[0] if len(picks) == 1 else tuple(picks)
 
+    # second-order evidence at the solution (unconstrained smooth deterministic
+    # problems up to the dense-Newton size): saddle / flat / strict verdict
+    kinks = nonsmooth_parts(node)
+    verdict, curv_note = None, ""
+    if (method in GRADIENT_METHODS and method not in STOCHASTIC and not kinks
+            and not pb.cons and info.get("converged") and 0 < x0.size <= 400
+            and np.isfinite(fx)):
+        try:
+            verdict, curv_note = curvature_verdict(F, x, node.kind)
+        except Exception:
+            verdict = None
+    if verdict == "saddle":
+        info["converged"] = False       # the gradient test passed, the point is still no optimum
+
     note = ("best point of a grid search, then refined locally" if method == "grid"
+            else curv_note if verdict is not None
             else "local search; convexity is not checked, so this may be a local optimum")
+    if distinct is not None and distinct > 1:
+        note += (f"; the {len(starts)} starts reached {distinct} distinct solutions, "
+                 "so the solution is not unique -- the reported one is the best found")
     if pb.nested and not pb.nested_constrained:
         note += "; gradients pass through inner selections by implicit differentiation"
     if method in STOCHASTIC:
@@ -755,7 +807,8 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
                 + "; objective and gradient norm are measured on "
                 + (f"{plan.measure} sampled rows" if plan.measure else "the full data")
                 + " with fixed noise")
-    if (method in GRADIENT_METHODS and plan.seeds is None and ev.warm_start is None
+    if (verdict is None and method in GRADIENT_METHODS and plan.seeds is None
+            and ev.warm_start is None
             and len(groups) >= 2 and info.get("converged") and x0.size
             and bool(jnp.all(x0 == 0)) and bool(jnp.array_equal(jnp.asarray(x), x0))):
         note += ("; the zero start is a stationary point and the solver never left it -- when "
@@ -764,7 +817,6 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     if "edge" in info:
         note += (f"; the best value is at the edge of the search grid ({info['edge']:g}), "
                  "so the optimum may lie outside it -- widen the grid with via grid(...)")
-    kinks = nonsmooth_parts(node)
     if kinks and method in GRADIENT_METHODS | {"lsq"}:
         note += (f"; the objective is not smooth ({', '.join(kinks)}), so the gradient test of "
                  "convergence is unreliable -- check the solution directly")
@@ -772,13 +824,22 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         note += "; the simple bounds are enforced by L-BFGS-B projection"
     if not info.get("converged") and info.get("stop"):
         note += f"; stopped early: {info['stop']}"
+    if info.get("infeasible"):
+        note += ("; the constraints appear infeasible: the violation stays at "
+                 f"{info['violation']:.2g} while the penalty grows")
     if not np.isfinite(objective):
         note += "; the objective is not finite -- it is probably unbounded or overflows float64"
+    elif info.get("converged") is False:
+        xn = float(np.linalg.norm(np.asarray(x, dtype=np.float64)))
+        if xn >= 1e6 or abs(objective) >= 1e12:
+            direction = "above" if node.kind in ("argmax", "max") else "below"
+            note += (f"; the objective appears unbounded {direction}: the iterates ran away "
+                     f"(|x| ~ {xn:.1g})")
     return Witness(label=label, kind=node.kind, values=values, value=value, objective=objective,
                    violation=info["violation"], method=describe(method, plan),
                    iterations=info["iterations"], converged=info["converged"],
                    grad_norm=info.get("grad_norm"), starts=starts if len(starts) > 1 else [],
-                   note=note, inner=inner)
+                   note=note, inner=inner, distinct=distinct)
 
 
 def solve_differentiable(ev, sel: Selection):
@@ -973,6 +1034,10 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
         prev = viol
     info["iterations"] = total
     info["violation"] = max(viol, 0.0)
+    if viol > 1e-6 and rho >= 1e6:
+        # the violation stayed bounded away from zero while the penalty ran up
+        info["infeasible"] = True
+        info["converged"] = False
     return x, info
 
 

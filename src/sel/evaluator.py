@@ -727,6 +727,8 @@ class Evaluator:
             return b
         ua, ub = isinstance(a, Uninit), isinstance(b, Uninit)
         if ua and ub:
+            if op in ("+", "-"):
+                return a        # x + y: whatever shape the sum turns out to have, x has too
             return UNKNOWN
         if ua:
             a = self.infer(a, jnp.shape(b))

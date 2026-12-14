@@ -672,6 +672,7 @@ class Witness:
     starts: list = field(default_factory=list)
     note: str = ""
     inner: list = field(default_factory=list)      # witnesses of inner selections
+    distinct: int | None = None                    # distinct multi-start solutions (argmin/argmax)
 
     def __getitem__(self, name):
         return self.values[name]
@@ -692,10 +693,15 @@ class Witness:
             finite = [s for s in self.starts if math.isfinite(s)]
             lo, hi = (min(finite), max(finite)) if finite else (min(self.starts), max(self.starts))
             line = f"  {len(self.starts)} starts: objectives {lo:.6g} .. {hi:.6g}"
+            agree = bool(finite) and abs(hi - lo) <= 1e-6 * (1 + abs(lo))
             if len(finite) < len(self.starts):
                 line += f" ({len(self.starts) - len(finite)} non-finite run(s) excluded) (DISAGREE)"
+            elif agree and (self.distinct or 1) > 1:
+                line += f" agree, but {self.distinct} distinct solutions (not unique)"
+            elif agree:
+                line += " (agree)"
             else:
-                line += " (agree)" if abs(hi - lo) <= 1e-6 * (1 + abs(lo)) else " (DISAGREE)"
+                line += " (DISAGREE)"
             lines.append(line)
         for w in self.inner:
             status = ("ran" if w.converged is None

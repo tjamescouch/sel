@@ -390,10 +390,12 @@ def test_quantifier_body_takes_the_comparison_at_run_time():
 def test_zero_start_saddle_is_noted():
     A = rng(11).normal(size=(4, 2)) @ rng(12).normal(size=(2, 3))
     w = Program("mf = @[U: [4, 2], V: [2, 3]] ||A - U V||^2", data=dict(A=A)).run("mf")
-    assert "stationary" in w.note and "seeds" in w.note
+    # the curvature check names the zero start for what it is: a saddle
+    assert "saddle" in w.note and "seeds" in w.note
+    assert w.converged is False
     w2 = Program("mf = @[U: [4, 2], V: [2, 3]] ||A - U V||^2\nmf via lbfgs seeds 0..3",
                  data=dict(A=A)).run("mf")
-    assert w2.objective < 1e-8 and "stationary" not in w2.note
+    assert w2.objective < 1e-8 and "saddle" not in w2.note
 
 
 def test_objective_undefined_at_start_fails_with_guidance():
