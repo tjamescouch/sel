@@ -64,3 +64,26 @@ at every one.
 Held-out loss is measured on the last 256k characters of the stream, never
 trained on -- a contiguous tail, because random window splits leak almost
 every character of a test window into training.
+
+## The same hour in float32
+
+`SEL_F32=1 python examples/stories/run.py` runs the identical program in
+single precision: half the memory (14 GB peak instead of 27), about 1.5x
+the speed (this run took 30 minutes against 45), and every witness stamps
+`[float32]` so the regime is never silent. The cost, measured -- same
+seeds, same data order:
+
+| chars seen | float64 | float32 |
+| --- | --- | --- |
+| 2.9M | 1.645 | 1.619 |
+| 8.6M | 1.099 | 1.117 |
+| 11.5M | 1.037 | 1.050 |
+| 17.2M | **0.970** | **0.988** |
+
+A consistent ~0.015 nats from mid-run on: gradient round-off acting as a
+little extra noise in Adam, not a measurement artifact. Both runs cross the
+4-gram yardstick between 8.6M and 11.5M characters, and the samples read
+alike. Per hour of wall clock, float32 comes out ahead -- it sees 1.5x the
+data in the same time. The independent numpy check still runs (in float64,
+from the float32 parameters): agreement lands near 3e-8 instead of 1e-12,
+which is exactly what single precision costs, made visible.

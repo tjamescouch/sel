@@ -77,6 +77,7 @@ def solve(d):
         print(f"[{time.time() - t0:6.0f} s] {toks:>10,} chars seen   "
               f"train {w.objective:.3f}   held-out {held:.3f} nats/char")
         print("    " + text.replace("\n", " / ")[:150])
+    print(w)                              # the final witness, precision stamp and all
     return p, w, params, history, samples
 
 
@@ -89,7 +90,10 @@ def check(p, w, params, d):
     ref_loss = reference.loss(params, d["Xte"], d["Yte"])
     print(f"held-out loss: SEL {sel_loss:.12f}, numpy forward {ref_loss:.12f} "
           f"(diff {abs(sel_loss - ref_loss):.1e})")
-    assert abs(sel_loss - ref_loss) < 1e-8
+    # the numpy replay always runs in float64; under SEL_F32=1 the sel side
+    # computes in f32, so agreement is at f32 resolution, not 1e-12
+    from sel.values import PRECISION
+    assert abs(sel_loss - ref_loss) < (1e-8 if PRECISION.name == "float64" else 1e-3)
 
     # 2. the classical yardsticks: smoothed n-gram counts of the full
     # training stream, scored on the same held-out tail
