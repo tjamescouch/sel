@@ -220,14 +220,34 @@ class Parser:
                 self.i = save
                 return None
         if self.peek().is_op("[") and self.prev().glued_next:
-            # Indices are usually names (y[i]) but base cases use values (s[0]).
+            # Indices are usually names (y[i]) but base cases use values (s[0])
+            # and a recurrence may give its range explicitly (e[t: 0..T]).
             self.advance()
             try:
-                index = self.delimited(lambda: self.expr_list("]"))
+                index = self.delimited(self.index_items)
             except ParseError:
                 self.i = save
                 return None
         return t.value, params, index
+
+    def index_items(self) -> tuple:
+        """Index items on a definition's left side; consumes the closing ']'."""
+        if self.peek().is_op("]"):
+            self.advance()
+            return ()
+        items = [self.index_item()]
+        while self.peek().is_op(","):
+            self.advance()
+            items.append(self.index_item())
+        self.expect_op("]")
+        return tuple(items)
+
+    def index_item(self):
+        if self.peek().kind == "NAME" and self.peek(1).is_op(":"):
+            name = self.advance().value
+            self.advance()
+            return N.BindIn(name, self.expr(0))
+        return self.expr(0)
 
     def name_list(self, close: str):
         self.advance()

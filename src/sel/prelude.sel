@@ -18,3 +18,6 @@ lap3(f) = \x y z. ('[x] ('[x] f(x, y, z))) + ('[y] ('[y] f(x, y, z)))
 div(u)  = \x y. ('[x] u(x, y)[0]) + ('[y] u(x, y)[1])
 div3(u) = \x y z. ('[x] u(x, y, z)[0]) + ('[y] u(x, y, z)[1]) + ('[z] u(x, y, z)[2])
 curl(u) = \x y. ('[x] u(x, y)[1]) - ('[y] u(x, y)[0])
+
+-- Matrix transpose, by index notation
+transpose(X)[i, j] = X[j, i]

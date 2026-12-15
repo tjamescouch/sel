@@ -15,8 +15,13 @@ from sel.builtins import make_builtins  # noqa: E402
 
 # v0.6 baseline. Raising either number needs a justification in the release
 # notes that cites the admission tests (roadmap section 4).
+# v0.6: +4 builtins (sg, topk, sort, concat), admitted by the December 2026
+# stress-test report (MeanFlow/TRM detach, block-sparse attention, ranking,
+# input assembly); none is expressible in SEL (sg needs the stop_gradient
+# primitive, topk/sort need lax sorting, concat changes shape). transpose,
+# from the same report, went to prelude.sel instead.
 SYNTAX_FORMS = 33
-BUILTINS = 54
+BUILTINS = 58
 
 
 def test_syntax_form_count():

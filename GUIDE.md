@@ -70,6 +70,11 @@ x : R[n]                          -- a type declaration (optional, documentation
 Local definitions, after the expression. Separate them with commas or put one
 per line.
 
+A `where` after a binder body can use the binder's variables: a definition
+that mentions a draw or an index is evaluated inside the binder, one that
+does not stays outside (so the binder's own line, `x ~ D2` with
+`where D2 = ...`, still works).
+
 ```sel
 ppo = @+ E[(s, a, A) ~ buf] min(r A, clip(r, 1 - e, 1 + e) A)
         where r = pi(s)[a] / pold(s)[a]
@@ -132,6 +137,17 @@ rnn(n, h) ? Wh[h, h], Wx[h, n] = \xs. s
 ```
 
 Offsets (`x[t+1]`, `s[t-1]`) narrow an index's range to where they are defined.
+
+A recurrence (or pointwise definition) that indexes no tensor gives its range
+explicitly, the same `i: a..b` form reductions use -- no dummy tensor of zeros:
+
+```sel
+W[k: 0..K] = W[k-1] - lr ns(m[k-1])
+e[t: 0..T] = (1 + be - al l) e[t-1] - be e[t-2]
+```
+
+The range is inclusive (`0..K` is K+1 steps) and starts at 0. If the equation
+also indexes a schedule, the explicit range must fit inside it.
 
 Mutually recursive recurrences unroll together as one scan, as long as each
 reads the others only at earlier steps (`om[t-1]`, not `om[t]`):
@@ -273,6 +289,10 @@ th via adam(0.05, 4) iterations 40
 curve[k] = score(th[k])
 ```
 
+An explicit range on the recurrence (`th[k: 0..40] = ...`) replaces the
+`iterations` option. `samples S` on the via line holds inside the scan, which
+is what keeps a multi-draw expectation's memory bounded.
+
 ---
 
 ## 6. Modules (layers with parameters)
@@ -390,8 +410,9 @@ th   via adam(0.05, 4) iterations 40
 | `batch B` | minibatches of B rows from every data set (stochastic solvers) |
 | `seeds a..b` | restart from each seed, keep the best; the witness reports the spread |
 | `disc u: cheb(n)` | discretise a function unknown with n Chebyshev coefficients; `cheb(n1, ..., nd)` for a d-variable unknown (required for d >= 3) |
-| `samples S` | draws per expectation of a continuous distribution |
-| `iterations N` | number of steps of an iterated selection |
+| `samples S` | draws per expectation of a continuous distribution (holds inside iterated selections too) |
+| `iterations N` | number of steps of an iterated selection (or give the recurrence an explicit range, `th[k: 0..N]`) |
+| `start v0` / `start a: a0` | start the solve from an explicit point (continuation, comparing solvers, leaving a symmetric saddle); also from Python, `p.run("fit", start={"a": a0})` |
 | `warmup W` | linear learning-rate warmup over the first W steps (adam, sgd) |
 | `decay cosine` | cosine-decay the learning rate to 0 after warmup (adam, sgd) |
 | `measure N` | stochastic witnesses measure the final objective and gradient norm on N fixed sampled rows instead of the full data -- the big time saver on large data sets; evaluated in chunks, so memory stays bounded for any N |
@@ -540,7 +561,8 @@ D : Data[(R[n], R)]
 | --- | --- |
 | Elementwise | `exp log sqrt abs sign sin cos tanh sigmoid relu softplus clip` |
 | Reductions | `sum prod mean min max std var logsumexp top` (`top`: index of the largest) |
-| Learning | `softmax xent` (cross-entropy from logits and a label), `norm` (layer norm), `onehot(i, k)`, `flat`, `standard(X)`, `H` (entropy) |
+| Learning | `softmax xent` (cross-entropy from logits and a label), `norm` (layer norm), `onehot(i, k)`, `flat`, `standard(X)`, `H` (entropy), `sg(x)` (stop-gradient: evaluates to x, contributes no gradient -- MeanFlow / consistency / EMA targets, detach between supervision cycles) |
+| Tensors | `topk(v, k)` (0/1 mask over the last axis marking the k largest; block-sparse attention is `softmax(s + log(topk(s, k)))`), `sort(v)` (last axis), `concat(a, b, ...)` (last axis, scalars allowed); `transpose(X)` is a prelude definition (`transpose(X)[i, j] = X[j, i]`) |
 | Distributions | `N U draw KL` |
 | Calculus | `dx dy lap lap3 div div3 curl` -- not builtins: SEL definitions in `prelude.sel`, written with the gradient binder (`dx(f) = \\x y. '[x] f(x, y)`); the canonical partial derivative of any arity is `'[x] u(x, y, z)` |
 | Combinators | `map(f)` (apply f to every row), `par(n, f)` (n fresh copies, outputs concatenated) |

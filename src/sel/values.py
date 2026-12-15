@@ -124,11 +124,23 @@ class SlotRef:
         self.slot = slot
 
 
+class _SlotValues(dict):
+    """Slot values plus a version stamp: every write invalidates thunk caches."""
+
+    def __init__(self):
+        super().__init__()
+        self.version = 0
+
+    def __setitem__(self, k, v):
+        self.version += 1
+        super().__setitem__(k, v)
+
+
 class Store:
     """Current values of every slot: the session's parameter memory."""
 
     def __init__(self, seed: int = 0):
-        self.values: dict[int, object] = {}
+        self.values: _SlotValues = _SlotValues()
         self.seed = seed
         self.key = jax.random.PRNGKey(seed)
 
@@ -158,6 +170,7 @@ class Thunk:
         self.compute = compute
         self.name = name
         self.running = False
+        self.cached = None       # (store version, value) when the value read slots
 
 
 class Env:

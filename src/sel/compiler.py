@@ -42,12 +42,15 @@ BUILTINS = {
     "relu": ("jax.nn.relu", "tensor"), "tanh": ("jnp.tanh", "tensor"), "exp": ("jnp.exp", "tensor"),
     "log": ("jnp.log", "tensor"), "sqrt": ("jnp.sqrt", "tensor"), "sigmoid": ("jax.nn.sigmoid", "tensor"),
     "softplus": ("jax.nn.softplus", "tensor"), "abs": ("jnp.abs", "tensor"), "sin": ("jnp.sin", "tensor"),
-    "cos": ("jnp.cos", "tensor"), "sign": ("jnp.sign", "tensor"), "min": ("jnp.minimum", "tensor"),
+    "cos": ("jnp.cos", "tensor"), "sign": ("jnp.sign", "tensor"),
+    "sg": ("jax.lax.stop_gradient", "tensor"), "min": ("jnp.minimum", "tensor"),
     "max": ("jnp.maximum", "tensor"), "clip": ("jnp.clip", "tensor"), "sum": ("jnp.sum", "tensor"),
     "prod": ("jnp.prod", "tensor"), "mean": ("jnp.mean", "tensor"), "std": ("jnp.std", "tensor"),
     "var": ("jnp.var", "tensor"), "softmax": ("jax.nn.softmax", "tensor"),
     "logsumexp": ("jax.scipy.special.logsumexp", "tensor"), "H": ("entropy", "tensor"),
     "xent": ("xent", "tensor"), "norm": ("layer_norm", "tensor"), "top": ("top", "tensor"),
+    "topk": ("topk", "tensor"), "sort": ("jnp.sort", "tensor"),
+    "concat": ("concat", "tensor"),
     "onehot": ("jax.nn.one_hot", "tensor"), "flat": ("jnp.ravel", "tensor"),
     "standard": ("standard", "tensor"), "KL": ("KL", "tensor"), "N": ("N", "normal"),
     "U": ("U", "dist"), "data": ("Data", "data"), "map": ("lift", "fn"),
@@ -56,7 +59,8 @@ SPECIAL_CALLS = {"par", "zeros", "ones", "logspace", "linspace", "windows", "voc
                  "inputs", "targets", "rows", "classes", "column", "draw", "text", "csv", "npz", "images",
                  "corpus"}
 PRELUDE_NAMES = {"jax", "jnp", "np", "math", "itertools", "contextlib", "ravel_pytree", "Ctx", "ap",
-                 "contract", "norm2", "xent", "layer_norm", "entropy", "grid", "reduce_over",
+                 "contract", "norm2", "xent", "layer_norm", "entropy", "topk", "concat",
+                 "grid", "reduce_over",
                  "lift", "par", "solve_implicit", "solve_kkt", "solve_eq", "grad_converged",
                  "cheb_fn", "clenshaw", "integrate_box", "gda_scan", "solve_al",
                  "integrate", "deriv", "compose", "fanout", "stack", "use_params", "Module",
@@ -841,12 +845,22 @@ class Compiler:
     def pointwise(self, d, body, sc):
         return self.pointwise_body(d.index, body, sc)
 
+    def bindin_range(self, b: N.BindIn, sc) -> tuple:
+        """(0, hi_code) for an explicit index range i: 0..n (a..b is inclusive)."""
+        dom = b.domain
+        if not (isinstance(dom, N.BinOp) and dom.op == ".."):
+            raise CompileError(f"'{b.name}' needs a range a..b, e.g. {b.name}: 0..9")
+        if dom.left != N.Num("0"):
+            raise CompileError(f"the explicit range of a definition's index starts at 0: {b.name}: 0..n")
+        return 0, f"{self.expr(dom.right, sc)} + 1"
+
     def pointwise_body(self, index, body, sc):
-        if not all(isinstance(i, N.Name) for i in index):
+        if not all(isinstance(i, (N.Name, N.BindIn)) for i in index):
             raise CompileError("base cases belong to recurrences")
-        names = tuple(i.id for i in index)
+        names = tuple(i.name if isinstance(i, N.BindIn) else i.id for i in index)
+        fixed = {i.name: self.bindin_range(i, sc) for i in index if isinstance(i, N.BindIn)}
         body = self.einstein(body, set(names), sc)
-        rs = self.ranges(names, body, sc)
+        rs = self.ranges(names, body, sc, fixed=fixed or None)
         if any(lo != 0 for lo, _ in rs):
             raise CompileError("a pointwise definition must start at index 0")
         inner = sc.child({n: Sym(self.py(n), "index", 0) for n in names})
@@ -890,20 +904,23 @@ class Compiler:
         for nm in names:
             defs = groups[nm]
             defs = defs if isinstance(defs, tuple) else (defs,)
-            general = [d for d in defs if d.index and all(isinstance(i, N.Name) for i in d.index)]
+            general = [d for d in defs if d.index and all(isinstance(i, (N.Name, N.BindIn)) for i in d.index)]
             bases = sorted((d for d in defs if d not in general),
                            key=lambda d: int(d.index[0].text) if isinstance(d.index[0], N.Num) else 0)
             if len(general) != 1 or len(general[0].index) != 1 or any(d.params is not None for d in defs):
                 raise CompileError(f"'{nm}': a recurrence is one equation {nm}[t] = ... "
                                    f"plus base cases {nm}[0] = ...")
             g = general[0]
-            info[nm] = (g.index[0].id, push_where(g.body, g.where), bases)
+            gi = g.index[0]
+            tname = gi.name if isinstance(gi, N.BindIn) else gi.id
+            info[nm] = (tname, push_where(g.body, g.where), bases,
+                        gi if isinstance(gi, N.BindIn) else None)
 
         K = {}
         for m in names:
             lags = []
             for nm in names:
-                t, body, _ = info[nm]
+                t, body, _, _ = info[nm]
                 for node in walk(body):
                     if isinstance(node, N.Index) and node.base == N.Name(m) and len(node.args) == 1:
                         lags.append(lag_of(node.args[0], t))
@@ -928,7 +945,10 @@ class Compiler:
 
         his = []
         for m in names:
-            t, body, _ = info[m]
+            t, body, _, gi = info[m]
+            if gi is not None:
+                his.append(self.bindin_range(gi, sc)[1])
+                continue
             try:
                 (_, hi), = self.ranges((t,), body, sc, exclude=names)
                 his.append(hi)
@@ -945,7 +965,7 @@ class Compiler:
         outer = self.in_block(self.block.indent + 1)
         vs = {}
         for m in names:
-            t, body, _ = info[m]
+            t, body, _, _ = info[m]
             syms = {t: Sym(tpy, "index", 0)}
             for i, mm in enumerate(names):
                 syms[mm] = Sym(f"carry[{i}]", "rec", extra={"t": t, "K": Kk})
@@ -969,17 +989,21 @@ class Compiler:
             sc.syms[m] = Sym(py, "tensor")
 
     def recurrence(self, name, defs, sc: Scope, py: str):
-        general = [d for d in defs if all(isinstance(i, N.Name) for i in d.index)]
+        general = [d for d in defs if all(isinstance(i, (N.Name, N.BindIn)) for i in d.index)]
         bases = sorted((d for d in defs if d not in general), key=lambda d: int(d.index[0].text))
         g = general[0]
-        t = g.index[0].id
+        gi = g.index[0]
+        t = gi.name if isinstance(gi, N.BindIn) else gi.id
         body = push_where(g.body, g.where)
         K = max(lag_of(n.args[0], t) for n in walk(body)
                 if isinstance(n, N.Index) and n.base == N.Name(name))
         carry0 = self.tmp("carry")
         base_codes = [self.expr(push_where(d.body, d.where), sc) for d in bases[:K]]
         self.emit(f"{carry0} = jnp.stack([{', '.join(f'jnp.asarray({c}, dtype=jnp.float64)' for c in base_codes)}])")
-        (lo, hi), = self.ranges((t,), body, sc, exclude=name)
+        if isinstance(gi, N.BindIn):
+            lo, hi = self.bindin_range(gi, sc)
+        else:
+            (lo, hi), = self.ranges((t,), body, sc, exclude=name)
         step = self.tmp("step")
         carry = self.tmp("c")
         self.emit(f"def {step}({carry}, {self.py(t)}):")
@@ -1262,11 +1286,12 @@ class Compiler:
         from .solvers import strategy_plan
         ev = self.prog.ev
         plan = strategy_plan(ev, name, None)
-        if plan.method not in ("adam", "sgd") or not plan.iterations:
+        general = [d for d in defs if all(isinstance(i, (N.Name, N.BindIn)) for i in d.index)][0]
+        gi = general.index[0]
+        if plan.method not in ("adam", "sgd") or (not plan.iterations and not isinstance(gi, N.BindIn)):
             raise CompileError(f"'{name}': iterated selections compile with  {name} via adam(lr, steps) iterations N")
-        general = [d for d in defs if all(isinstance(i, N.Name) for i in d.index)][0]
         bases = sorted((d for d in defs if d is not general), key=lambda d: int(d.index[0].text))
-        t = general.index[0].id
+        t = gi.name if isinstance(gi, N.BindIn) else gi.id
         body = push_where(general.body, general.where)
         if not (isinstance(body, N.Binder) and body.kind in ("argmin", "argmax")):
             raise CompileError(f"'{name}': the step of an iterated selection must be a selection")
@@ -1303,7 +1328,8 @@ class Compiler:
         self.emit(f"    x = unrolled({plan.method!r}, f, jnp.ravel(carry[-1]), {lr}, {steps}, base)")
         self.emit(f"    v = x.reshape(shape)")
         self.emit(f"    return jnp.concatenate([carry[1:], v[None]]), v")
-        self.emit(f"_, rest = jax.lax.scan(step, carry0, jnp.arange({K}, {K + int(plan.iterations)}))")
+        T = self.bindin_range(gi, sc)[1] if isinstance(gi, N.BindIn) else K + int(plan.iterations)
+        self.emit(f"_, rest = jax.lax.scan(step, carry0, jnp.arange({K}, {T}))")
         self.emit(f"return jnp.concatenate([carry0, rest])")
         fb = self.block
         self.block = outer

@@ -55,7 +55,7 @@ class Program:
         self.base_dir = base_dir          # where relative paths in csv("..."), images("...") start
         self.stmts = parse(source)
         self.ev = Evaluator(self, seed)
-        self.ev.samples = samples
+        self.ev.samples = self.ev.samples0 = samples
         prelude = make_builtins().child()
         self.ev.bind_defs(prelude, [s for s in prelude_stmts() if isinstance(s, N.Def)])
         self.globals = prelude.child()
@@ -90,8 +90,9 @@ class Program:
                 out.append(s.name)
         return out
 
-    def run(self, name: str, via: str | None = None) -> Witness:
-        """Solve the selection called `name` (optionally with a strategy, e.g. "adam(0.01, 500)").
+    def run(self, name: str, via: str | None = None, start: dict | None = None) -> Witness:
+        """Solve the selection called `name` (optionally with a strategy, e.g. "adam(0.01, 500)",
+        and explicit starting values, e.g. start={"a": a0}).
 
         The solution's values become readable names in the program's scope
         (so after `fit = @ ||y - X ?w||^2`, `p.eval("X w")` works), unless
@@ -99,7 +100,7 @@ class Program:
         v = self[name]
         if not isinstance(v, Selection):
             raise SelError(f"'{name}' is not a selection")
-        w = self.ev.solve(v, via=via, fresh=True)
+        w = self.ev.solve(v, via=via, fresh=True, start=start)
         for k, val in w.values.items():
             if "." in k:                      # module parameters keep their owner's name
                 continue

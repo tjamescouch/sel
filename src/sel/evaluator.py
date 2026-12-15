@@ -49,6 +49,31 @@ def src(node) -> str:
         return type(node).__name__
 
 
+def binder_bound_names(binder) -> set:
+    """The names a binder's binds put in scope for its body."""
+    out = set()
+    for b in binder.binds:
+        out |= set(getattr(b, "names", ()))
+        n = getattr(b, "name", None)
+        if n is not None:
+            out.add(n)
+    return out
+
+
+def def_free_names(d) -> set:
+    """Names a where-definition's body may read from the enclosing scope."""
+    bound = set(d.params or ()) | {i.id for i in (d.index or ()) if isinstance(i, N.Name)} \
+        | {i.name for i in (d.index or ()) if isinstance(i, N.BindIn)}
+    for node in walk(d.body):
+        if isinstance(node, N.Binder):
+            bound |= binder_bound_names(node)
+        elif isinstance(node, N.Lambda):
+            bound |= set(node.params)
+        elif isinstance(node, Let):
+            bound |= {x.name for x in node.defs}
+    return {n.id for n in walk(d.body) if isinstance(n, N.Name)} - bound
+
+
 def push_where(body, where):
     """`(\\x. e) where d` means `\\x. (e where d)`: the defs may use x."""
     if not where:
@@ -59,6 +84,25 @@ def push_where(body, where):
         # the defs may mention the selection's variables, e.g. a trajectory x[t] driven by u
         return N.Binder(body.kind, body.binds, push_where(body.body, where), body.temp,
                         tuple(Let(tuple(where), c) for c in body.constraints), body.bare)
+    if isinstance(body, N.Binder):
+        # a def that mentions a name the binder binds (a draw x ~ D, an index)
+        # belongs inside the body, where that name is in scope; the rest stay
+        # outside so the binder's own line (a distribution, a range) can use them
+        bound = binder_bound_names(body)
+        inside: set = set()
+        changed = True
+        while changed:        # a def that uses an inside def moves inside too
+            changed = False
+            for d in where:
+                if d.name not in inside and def_free_names(d) & (bound | inside):
+                    inside.add(d.name)
+                    changed = True
+        inner = tuple(d for d in where if d.name in inside)
+        outer = tuple(d for d in where if d.name not in inside)
+        if inner:
+            body = N.Binder(body.kind, body.binds, push_where(body.body, inner),
+                            body.temp, body.constraints, body.bare)
+        return Let(outer, body) if outer else body
     return Let(tuple(where), body)
 
 
@@ -174,7 +218,8 @@ def recurrence_sccs(groups: dict) -> list:
     return out
 
 
-ELEMENTWISE = {"relu", "tanh", "exp", "log", "sqrt", "sigmoid", "softplus", "abs", "sin", "cos", "sign"}
+ELEMENTWISE = {"relu", "tanh", "exp", "log", "sqrt", "sigmoid", "softplus", "abs", "sin", "cos",
+               "sign", "sg"}
 
 
 PY_OPS = {"+": lambda a, b: a + b, "-": lambda a, b: a - b, "*": lambda a, b: a * b,
@@ -230,6 +275,7 @@ class Evaluator:
         self.noise_ctx: tuple = ()  # indices of enclosing data rows, for per-row randomness
         self.noise_slots: dict = {}
         self.samples = 64           # Monte Carlo samples per expectation
+        self.samples0 = None        # the program-level default, for cache safety
         self.step_key = None        # set by stochastic solvers: fresh noise and batches each step
         self.batch = None           # minibatch size for data expectations (stochastic solvers only)
         self.measure = None         # measure N: witnesses evaluate on N fixed sampled rows
@@ -329,9 +375,20 @@ class Evaluator:
             e = e.parent
         raise SelError(f"unknown name '{name}'")
 
+    def plain_state(self) -> bool:
+        """No mode is active that could make a definition's value differ from
+        what a later plain evaluation would see: safe to cache by store version."""
+        return (not self.discovery and not self.tracing and self.step_key is None
+                and not self.overrides and self.touched is None and self.measure is None
+                and self.noise_ctx == () and self.quad_scale == 1 and not self.grid_axes
+                and (self.samples0 is None or self.samples == self.samples0))
+
     def force_thunk(self, env: Env, name: str, t: Thunk):
         if t.running:
             raise SelError(f"'{name}' is defined in terms of itself")
+        if t.cached is not None and t.cached[0] == self.store.values.version \
+                and self.plain_state():
+            return t.cached[1]
         t.running = True
         reads = self.slot_reads
         try:
@@ -343,6 +400,12 @@ class Evaluator:
                  and not isinstance(v, jax.core.Tracer) and not poison(v))
         if structural or plain:
             env.vars[name] = v
+        elif (self.slot_reads != reads and self.plain_state() and not poison(v)
+              and not isinstance(v, jax.core.Tracer)):
+            # the value depends on slots (say, the scan of an iterated selection),
+            # so it cannot replace the thunk -- but re-forcing it on every lookup
+            # makes p.fn(...) re-solve per call; cache it until the store changes
+            t.cached = (self.store.values.version, v)
         return v
 
     def value(self, v, keep_probe: bool = False):
@@ -375,9 +438,9 @@ class Evaluator:
             key = jax.random.fold_in(key, k)
         return key
 
-    def solve(self, sel: Selection, via=None, fresh: bool = False):
+    def solve(self, sel: Selection, via=None, fresh: bool = False, start: dict | None = None):
         from .solvers import solve
-        return solve(self, sel, via=via, fresh=fresh)
+        return solve(self, sel, via=via, fresh=fresh, start=start)
 
     def scalar(self, v, label: str):
         v = self.value(v)
@@ -402,34 +465,82 @@ class Evaluator:
         for scc in recurrence_sccs(groups):
             for n in scc:
                 coupled[n] = scc
+        # step indices of sibling recurrences: y = ys[s-1] next to ys[s] = ...
+        # reads the step index s outside the only scope that binds it, which
+        # would otherwise surface as a baffling "defined in terms of itself"
+        rec_index = {}
+        for name, group in groups.items():
+            if isinstance(group, tuple):
+                for d in group:
+                    if d.index and len(d.index) == 1 and isinstance(d.index[0], (N.Name, N.BindIn)):
+                        i = d.index[0]
+                        rec_index[i.name if isinstance(i, N.BindIn) else i.id] = name
         for name, group in groups.items():
             if name in coupled:
                 scc = coupled[name]
                 sub = {m: groups[m] for m in scc}
                 env.vars[name] = Thunk(
                     lambda n=name, s=scc, sub=sub: self.mutual_recurrence(s, sub, env)[n], name)
-            else:
-                env.vars[name] = Thunk(lambda g=group: self.def_value(g, env), name)
+                continue
+            if not isinstance(group, tuple) and group.params is None and group.index is None:
+                loose = [t for t in sorted(def_free_names(group) & set(rec_index))
+                         if t not in groups and not env.has(t)]
+                if loose:
+                    t, rec = loose[0], rec_index[loose[0]]
+
+                    def alias_error(nm=name, t=loose[0], rec=rec_index[loose[0]]):
+                        raise SelError(
+                            f"'{nm}' uses '{t}', the step index of '{rec}', outside that "
+                            f"recurrence's equation; write the expression inline in the "
+                            f"equation for {rec}[{t}] (e.g. {rec}[{t}-1]), or make '{nm}' "
+                            f"a function of what it reads")
+                    env.vars[name] = Thunk(alias_error, name)
+                    continue
+            env.vars[name] = Thunk(lambda g=group: self.def_value(g, env), name)
 
     def def_value(self, d, env: Env):
         if isinstance(d, tuple):                      # several equations for one name
             return self.recurrence(d, env)
         body = push_where(d.body, d.where)
         if d.index is not None:
-            if not all(isinstance(i, N.Name) for i in d.index):
+            if not all(isinstance(i, (N.Name, N.BindIn)) for i in d.index):
                 raise SelError(f"'{d.name}': recurrences with base cases (s[0] = ...) are not supported yet")
-            names = tuple(i.id for i in d.index)
             if d.params is not None:
-                return Closure(d.params, body, env, d.name, index=names)
-            return self.pointwise(names, body, env, d.name)
+                return Closure(d.params, body, env, d.name, index=d.index)
+            return self.pointwise(d.index, body, env, d.name)
         if d.params is not None:
             return Closure(d.params, body, env, d.name)
         return self.label(self.eval(body, env), d.name)
 
-    def pointwise(self, names: tuple, body, env: Env, name: str):
+    def def_index(self, items: tuple, env: Env, name: str):
+        """A definition's index names, plus [lo, hi) for explicit ranges (y[i: 0..n])."""
+        names, fixed = [], {}
+        for i in items:
+            if not isinstance(i, N.BindIn):
+                names.append(i.id)
+                continue
+            names.append(i.name)
+            dom = self.eval(i.domain, env)
+            if not isinstance(dom, Range):
+                raise SelError(f"'{name}[{i.name}: ...]': the range of '{i.name}' must be "
+                               f"a..b, e.g. {i.name}: 0..9")
+            lo, hi = self.value(dom.lo), self.value(dom.hi)
+            if poison(lo) or poison(hi):
+                continue
+            lo, hi = int(np.asarray(lo)), int(np.asarray(hi))
+            if lo != 0:
+                raise SelError(f"'{name}[{i.name}: {lo}..{hi}]': the explicit range of a "
+                               f"definition's index starts at 0")
+            fixed[i.name] = (0, hi + 1)                  # a..b is inclusive
+        return tuple(names), fixed
+
+    def pointwise(self, items: tuple, body, env: Env, name: str):
         """y[i] = ... : build the tensor by evaluating the body for every i."""
+        names, fixed = self.def_index(items, env, name)
         body = self.einstein(body, set(names), env)
-        rep, ranges, vals = self.index_grid(names, body, env)
+        rep, ranges, vals = self.index_grid(names, body, env, fixed)
+        if ranges is None:               # discovery: a shape is still unknown
+            return rep
         for (lo, _), n in zip(ranges, names):
             if lo != 0:
                 raise SelError(f"'{name}[{n}]' refers below index 0 (e.g. {n}-1); "
@@ -439,15 +550,24 @@ class Evaluator:
             return UNKNOWN if poison(rep) else jnp.broadcast_to(jnp.asarray(rep), sizes + jnp.shape(rep))
         return vals
 
+    def rec_head(self, g, env: Env):
+        """A recurrence's index name and explicit total length (s[t: 0..T] gives T + 1), if any."""
+        idx = g.index[0]
+        if not isinstance(idx, N.BindIn):
+            return idx.id, None
+        _, fixed = self.def_index((idx,), env, g.name)
+        rng = fixed.get(idx.name)
+        return idx.name, (rng[1] if rng else None)
+
     def recurrence(self, defs: tuple, env: Env):
         """s[t] = f(s[t-1], ..., t) with base cases s[0] = ..., run as a scan."""
-        general = [d for d in defs if d.index and all(isinstance(i, N.Name) for i in d.index)]
+        general = [d for d in defs if d.index and all(isinstance(i, (N.Name, N.BindIn)) for i in d.index)]
         bases = [d for d in defs if d not in general]
         name = defs[0].name
         if len(general) != 1 or len(general[0].index) != 1 or any(d.params is not None for d in defs):
             raise SelError(f"'{name}': a recurrence is one equation {name}[t] = ... plus base cases {name}[0] = ...")
         g = general[0]
-        t = g.index[0].id
+        t, explicit = self.rec_head(g, env)
         body = push_where(g.body, g.where)
         lags = [lag_of(n.args[0], t) for n in walk(body)
                 if isinstance(n, N.Index) and n.base == N.Name(name) and len(n.args) == 1]
@@ -474,13 +594,19 @@ class Evaluator:
         carry0 = jnp.stack([jnp.asarray(base_vals[k], dtype=jnp.float64) for k in range(K)])
 
         if any(isinstance(n, N.Binder) and n.kind in N.SELECTION_KINDS for n in walk(body)):
-            return self.selection_recurrence(name, t, body, env, carry0, K)
+            return self.selection_recurrence(name, t, body, env, carry0, K, explicit)
 
         probe = Probe(t)
         rep = self.value(self.eval(body, env.child({t: probe, name: RecView(name, carry0, K)})))
-        if probe.hi is None:
-            raise SelError(f"cannot tell how long '{name}' is: index something with {t} in its equation")
         T = probe.hi
+        if explicit is not None:
+            if T is not None and explicit > T:
+                raise SelError(f"'{name}[{t}: 0..{explicit - 1}]' runs past the end of something "
+                               f"its equation indexes with {t} (length {T})")
+            T = explicit
+        if T is None:
+            raise SelError(f"cannot tell how long '{name}' is: index something with {t} in its "
+                           f"equation, or give the range explicitly: {name}[{t}: 0..n] = ...")
         if self.discovery or poison(rep):
             return UNKNOWN if poison(rep) else jnp.broadcast_to(jnp.asarray(rep), (T,) + jnp.shape(rep))
 
@@ -495,20 +621,23 @@ class Evaluator:
     def mutual_recurrence(self, names: tuple, groups: dict, env: Env) -> dict:
         """Coupled recurrences th[t] = f(om[t-1]), om[t] = g(th[t-1]), unrolled
         together as one scan over their shared time axis."""
-        info = {}
+        info, explicit = {}, None
         for nm in names:
             defs = groups[nm]
             defs = defs if isinstance(defs, tuple) else (defs,)
-            general = [d for d in defs if d.index and all(isinstance(i, N.Name) for i in d.index)]
+            general = [d for d in defs if d.index and all(isinstance(i, (N.Name, N.BindIn)) for i in d.index)]
             bases = [d for d in defs if d not in general]
             if len(general) != 1 or len(general[0].index) != 1 or any(d.params is not None for d in defs):
                 raise SelError(f"'{nm}': a recurrence is one equation {nm}[t] = ... "
                                f"plus base cases {nm}[0] = ...")
             g = general[0]
+            t, exp = self.rec_head(g, env)
+            if exp is not None:
+                explicit = exp if explicit is None else min(explicit, exp)
             body = push_where(g.body, g.where)
             if any(isinstance(n, N.Binder) and n.kind in N.SELECTION_KINDS for n in walk(body)):
                 raise SelError(f"'{nm}': selections inside coupled recurrences are not supported yet")
-            info[nm] = (g.index[0].id, body, bases)
+            info[nm] = (t, body, bases)
 
         # how far back each name is read, across every equation in the group
         K = {}
@@ -555,11 +684,14 @@ class Evaluator:
             reps[m] = self.value(self.eval(body, env.child({t: probe, **views(carry0)})))
             if probe.hi is not None:
                 T = probe.hi if T is None else min(T, probe.hi)
+        if explicit is not None:
+            T = explicit if T is None else min(T, explicit)
         if T is None:
             if self.discovery and any(poison(reps[m]) for m in names):
                 return {m: UNKNOWN for m in names}
             raise SelError(f"cannot tell how long {', '.join(names)} are: index something "
-                           "with the time index in one of their equations")
+                           "with the time index in one of their equations, or give a range "
+                           "explicitly (name[t: 0..n] = ...)")
         if self.discovery or any(poison(reps[m]) for m in names):
             return {m: (UNKNOWN if poison(reps[m])
                         else jnp.broadcast_to(jnp.asarray(reps[m]), (T,) + jnp.shape(reps[m])))
@@ -578,7 +710,7 @@ class Evaluator:
         _, rest = jax.lax.scan(step, carry0, jnp.arange(Kk, T))
         return {m: jnp.concatenate([carry0[m], rest[m]]) for m in names}
 
-    def selection_recurrence(self, name, t, body, env, carry0, K):
+    def selection_recurrence(self, name, t, body, env, carry0, K, explicit=None):
         """th[k] = @ J(?W, th[k-1]): an iterated selection, e.g. a policy-improvement loop.
 
         Each step's selection is solved by its strategy (a fixed number of Adam
@@ -588,16 +720,17 @@ class Evaluator:
         """
         from .solvers import strategy_plan
         plan = strategy_plan(self, name, None)
-        if not plan.iterations:
+        if explicit is None and not plan.iterations:
             raise SelError(f"'{name}' is a recurrence of selections; say how many steps with a "
-                           f"strategy line such as:  {name} via adam(0.1, 20) iterations 30")
+                           f"strategy line such as:  {name} via adam(0.1, 20) iterations 30, "
+                           f"or an explicit range: {name}[{t}: 0..30] = ...")
         sel_node = next(n for n in walk(body)
                         if isinstance(n, N.Binder) and n.kind in N.SELECTION_KINDS)
         if any(isinstance(b, N.BindType) and isinstance(b.type, N.TFun) for b in sel_node.binds):
             raise SelError(f"'{name}': iterated selections over function unknowns are not "
                            "supported yet; iterate over a coefficient vector instead "
                            "(@[v: [n]]), or run the continuation from Python, one step at a time")
-        T = K + int(plan.iterations)
+        T = explicit if explicit is not None else K + int(plan.iterations)
         # a step index that would read past the end of a schedule must fail
         # loudly here, not clamp silently inside the scan
         for nd_ in walk(body):
@@ -1051,8 +1184,10 @@ class Evaluator:
             else:
                 lo, hi = p.lo, p.hi
                 if hi is None:
-                    raise SelError(f"cannot tell the range of index '{p.name}' in {src(body)}: "
+                    err = SelError(f"cannot tell the range of index '{p.name}' in {src(body)}: "
                                    f"use it to index a tensor, or give it a range ({p.name}: 0..n)")
+                    err.index_range = p.name     # a constraint retries this as collocation;
+                    raise err                    # any other failure must surface as itself
             if hi <= lo:
                 raise SelError(f"index '{n}' has an empty range in {src(body)}")
             sizes.append((lo, hi))
@@ -1334,6 +1469,14 @@ class Evaluator:
         if poison(x0):
             return UNKNOWN
         if self.discovery:
+            # the gradient's shape is already known (it is x0's), but the body
+            # must still be evaluated: module parameters read only under '[y]
+            # would otherwise never be touched, and a bare @ selection would
+            # miss them ("nothing to choose")
+            try:
+                self.value(self.eval(node.body, env.child({name: jnp.asarray(x0, dtype=jnp.float64)})))
+            except SelError:
+                pass
             return jnp.zeros_like(jnp.asarray(x0, dtype=jnp.float64))
         x0 = jnp.asarray(x0, dtype=jnp.float64)
 

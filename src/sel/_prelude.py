@@ -798,6 +798,17 @@ def top(v):
     return jnp.argmax(jnp.asarray(v), axis=-1)
 
 
+def topk(v, k):
+    """A 0/1 mask over the last axis marking the k largest entries."""
+    v = jnp.asarray(v)
+    _, idx = jax.lax.top_k(v, int(k))
+    return jnp.sum(jax.nn.one_hot(idx, v.shape[-1], dtype=v.dtype), axis=-2)
+
+
+def concat(*xs):
+    return jnp.concatenate([jnp.atleast_1d(jnp.asarray(x)) for x in xs], axis=-1)
+
+
 def standard(x):
     x = jnp.asarray(x, dtype=jnp.float64)
     sd = jnp.std(x, axis=0)

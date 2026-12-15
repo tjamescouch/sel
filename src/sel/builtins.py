@@ -35,12 +35,31 @@ def _entropy(p):
     return -jnp.sum(jnp.where(p > 0, p * jnp.log(jnp.where(p > 0, p, 1.0)), 0.0))
 
 
+def _topk(v, k):
+    """A 0/1 mask over the last axis marking the k largest entries of v."""
+    v = jnp.asarray(v)
+    k = int(k)
+    if not 1 <= k <= v.shape[-1]:
+        raise SelError(f"topk(v, k): k must be between 1 and {v.shape[-1]} (the last axis), got {k}")
+    _, idx = jax.lax.top_k(v, k)
+    return jnp.sum(jax.nn.one_hot(idx, v.shape[-1], dtype=v.dtype), axis=-2)
+
+
+def _concat(*xs):
+    if len(xs) < 2:
+        raise SelError("concat(a, b, ...) takes at least two tensors")
+    return jnp.concatenate([jnp.atleast_1d(jnp.asarray(x)) for x in xs], axis=-1)
+
+
 FUNCTIONS = {
     # elementwise
     "relu": jax.nn.relu, "tanh": jnp.tanh, "exp": jnp.exp, "log": jnp.log,
     "sqrt": jnp.sqrt, "sigmoid": jax.nn.sigmoid, "softplus": jax.nn.softplus,
     "abs": jnp.abs, "sin": jnp.sin, "cos": jnp.cos, "sign": jnp.sign,
     "min": jnp.minimum, "max": jnp.maximum, "clip": jnp.clip,
+    # sg(x) is x with no gradient: regress onto a target built from the model
+    # itself and held fixed (MeanFlow, consistency and EMA targets, detach)
+    "sg": jax.lax.stop_gradient,
     # reductions and friends
     "sum": jnp.sum, "prod": jnp.prod, "mean": jnp.mean, "std": jnp.std, "var": jnp.var,
     "softmax": jax.nn.softmax,
@@ -48,6 +67,10 @@ FUNCTIONS = {
     # learning
     "xent": _xent, "norm": _layer_norm,
     "top": lambda v: jnp.argmax(jnp.asarray(v), axis=-1),
+    # tensor shuffling: block-sparse attention, ranking, input assembly
+    # (transpose is not a builtin: it is a SEL definition in prelude.sel)
+    "topk": _topk, "sort": lambda v: jnp.sort(jnp.asarray(v), axis=-1),
+    "concat": _concat,
     # construction
     "logspace": lambda a, b, n: jnp.logspace(a, b, int(n)),
     "linspace": lambda a, b, n: jnp.linspace(a, b, int(n)),

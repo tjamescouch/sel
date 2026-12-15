@@ -210,7 +210,8 @@ class Printer:
         if params is not None:
             s += "(" + ", ".join(self.name(p) for p in params) + ")"
         if index is not None:
-            s += "[" + ", ".join(self.ex(i) for i in index) + "]"
+            s += "[" + ", ".join(self.bind(i) if isinstance(i, N.BindIn) else self.ex(i)
+                                 for i in index) + "]"
         return s
 
     def where(self, defs: tuple) -> str:

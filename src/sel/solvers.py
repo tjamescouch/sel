@@ -26,7 +26,7 @@ import scipy.optimize as so
 from jax.flatten_util import ravel_pytree
 
 from . import nodes as N
-from .evaluator import group_defs, poison, src, walk
+from .evaluator import Let, group_defs, poison, src, walk
 from .values import (UNKNOWN, ChebConst, ChebFn, ChebNFn, Fn, Range, SelError, Selection, Slot,
                      SlotRef, Thunk, Uninit, Witness)
 
@@ -54,6 +54,7 @@ class Plan:
     decay: str | None = None        # "cosine": decay the learning rate to 0 after warmup
     measure: int | None = None      # stochastic witnesses measure on N sampled rows
     quad: int | None = None         # Gauss-Legendre points per integral axis
+    start: dict = field(default_factory=dict)   # explicit starting values by variable name
 
 
 def strategy_plan(ev, label: str, via) -> Plan:
@@ -122,6 +123,9 @@ def strategy_plan(ev, label: str, via) -> Plan:
             plan.measure = int(ev.value(ev.eval(opt.value, ev.prog.globals)))
         elif opt.key == "quad":
             plan.quad = int(ev.value(ev.eval(opt.value, ev.prog.globals)))
+        elif opt.key == "start":
+            # start x0 (one variable) or start a: a0, named per variable
+            plan.start[opt.target or ""] = ev.value(ev.eval(opt.value, ev.prog.globals))
         elif opt.key == "inner":
             pass            # inner strategies are chosen by the inner selection's own label
         else:
@@ -242,7 +246,6 @@ def collocate(ev, c, env, free: tuple, fun):
 
 
 def residual(ev, c, env, fun=None):
-    from .evaluator import Let
     while isinstance(c, Let):                     # constraints that use where-definitions
         env = env.child()
         for name, group in group_defs(c.defs).items():
@@ -256,7 +259,12 @@ def residual(ev, c, env, fun=None):
         if free:                                  # continuous free names hold at collocation points
             try:
                 _, _, vals = ev.index_grid(free, N.BinOp("-", c.left, c.right), env)
-            except SelError:
+            except SelError as err:
+                # only the free index's own missing range makes this a collocation
+                # constraint; an unrelated failure inside the body (say, a
+                # recurrence whose length cannot be told) is the real error
+                if getattr(err, "index_range", None) not in free:
+                    raise
                 vals = collocate(ev, c, env, free, fun)
         else:
             vals = collocate(ev, c, env, loose, fun)
@@ -295,23 +303,25 @@ def maybe_jit(f):
     return jax.jit(f) if _DEPTH[0] <= 1 else f
 
 
-def solve(ev, sel: Selection, via=None, fresh: bool = False) -> Witness:
+def solve(ev, sel: Selection, via=None, fresh: bool = False, start: dict | None = None) -> Witness:
     if sel.witness is not None and via is None and not fresh:
         return sel.witness
     _DEPTH[0] += 1
     try:
         with ev.mode(discovery=False, tracing=False, touched=None, uninit=None, nested_seen=False):
-            w = _solve(ev, sel, via)
+            w = _solve(ev, sel, via, start)
     finally:
         _DEPTH[0] -= 1
-    if via is None:
+    if via is None and start is None:
         sel.witness = w
     return w
 
 
-def _solve(ev, sel: Selection, via) -> Witness:
+def _solve(ev, sel: Selection, via, start: dict | None = None) -> Witness:
     label = sel.label or sel.node.kind
     plan = strategy_plan(ev, label, via)
+    if start:
+        plan.start.update(start)
     modes = {}
     if plan.samples:
         modes["samples"] = plan.samples
@@ -411,10 +421,36 @@ class Problem:
     nested_constrained: bool
 
 
+def apply_start(ev, groups: list, start: dict, label: str):
+    """Seed the store with explicit starting values (start a: a0 / run(start={...}))."""
+    import jax.numpy as jnp
+    named = {g.name: g for g in groups if g.kind in ("var", "fun")}
+    for key, val in start.items():
+        if key == "":
+            if len(named) != 1:
+                raise SelError(f"'{label}' selects over several variables; name the start's "
+                               f"target, e.g. start {sorted(named)[0] if named else 'x'}: v0")
+            g = next(iter(named.values()))
+        elif key in named:
+            g = named[key]
+        else:
+            raise SelError(f"'{label}' has no variable '{key}' to start from; its variables are: "
+                           + (", ".join(sorted(named)) or "only module parameters"))
+        slot = g.slots[0]
+        v = jnp.asarray(val, dtype=jnp.float64)
+        if slot.shape is not None and tuple(v.shape) != tuple(slot.shape):
+            raise SelError(f"the start for '{g.name}' has shape {tuple(v.shape)}, "
+                           f"but '{g.name}' has shape {tuple(slot.shape)}")
+        slot.shape = tuple(v.shape)
+        ev.store.values[slot.id] = v
+
+
 def setup(ev, sel: Selection, plan: Plan, label: str) -> Problem:
     """Decision variables, shapes, and the objective/constraints as functions of one flat vector."""
     node, env = sel.node, sel.env
     local, groups, cons, positive = declare(ev, node, env, plan, label)
+    if plan.start:
+        apply_start(ev, groups, plan.start, label)
     env2 = env.child(local)
 
     fun0 = next((g.obj for g in groups if g.kind == "fun"), None)
@@ -437,7 +473,13 @@ def setup(ev, sel: Selection, plan: Plan, label: str) -> Problem:
             groups.append(Group("parameters", extra, "params"))
     decision = [s for g in groups for s in g.slots]
     if not decision:
-        raise SelError(f"'{label}' has nothing to choose: add ?x variables or name them in @[...]")
+        msg = f"'{label}' has nothing to choose: add ?x variables or name them in @[...]"
+        if nested:
+            msg += ("; the objective calls an inner selection, and what that selection solves "
+                    "for (its variables, and any network parameters its objective touches) "
+                    "belongs to it, not to '" + label + "' -- differentiating through an inner "
+                    "selection over network parameters is not supported yet")
+        raise SelError(msg)
 
     # one eager evaluation at a generic random point decides (and verifies)
     # separable grid integration, so the traced solve can use the fast path
@@ -503,6 +545,8 @@ def solve_saddle(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     i_local, i_groups, i_cons, _ = declare(ev, inner, env2, plan, label)
     if o_cons or i_cons:
         raise SelError(f"'{label}': bounds on min-max variables are not supported yet")
+    if plan.start:
+        apply_start(ev, o_groups + i_groups, plan.start, label)
     env3 = env2.child(i_local)
     touched = ev.discover(lambda: ev.eval(inner.body, env3))
     if node.bare:
@@ -649,7 +693,6 @@ def box_bounds(ev, pb: Problem):
     bound (x >= c, x[i] <= c) on a decision variable with a constant other
     side; None otherwise. Simple bounds go straight to L-BFGS-B instead of
     the augmented-Lagrangian outer loop (BUG-7)."""
-    from .evaluator import Let
     var_slots = {g.name: g.slots[0] for g in pb.groups if g.kind == "var"}
     offsets, off = {}, 0
     for s in pb.decision:
@@ -742,7 +785,7 @@ def curvature_verdict(F, x, kind: str, H=None):
         # be an epsilon-converged point's noise and go to the directional test
         return "saddle", (f"the gradient vanishes but this is a saddle point, not a {which}: "
                           f"the Hessian has a negative curvature direction -- try seeds 0..9 "
-                          "or an explicit start")
+                          "or an explicit start (start x: v0 on the strategy line)")
     if lmin > tol:
         return "strict", (f"a strict local {which}: the Hessian at the solution is positive "
                           "definite; global optimality is still not checked")
@@ -765,7 +808,7 @@ def curvature_verdict(F, x, kind: str, H=None):
                 if d2 < -floor:
                     return "saddle", (f"the gradient vanishes but this is not a {which}: the "
                                       "objective falls along the Hessian's softest direction "
-                                      "-- try seeds 0..9 or an explicit start")
+                                      "-- try seeds 0..9 or an explicit start (start x: v0 on the strategy line)")
                 return "flat", (f"the Hessian at the solution is singular (a flat direction), "
                                 f"so the {which[:5]}izer is not unique -- or the curvature "
                                 "test is inconclusive")
@@ -977,7 +1020,7 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
             and bool(jnp.all(x0 == 0)) and bool(jnp.array_equal(jnp.asarray(x), x0))):
         note += ("; the zero start is a stationary point and the solver never left it -- when "
                  "unknowns multiply each other (U V) this is usually a saddle, not an optimum; "
-                 "try seeds 0..9 or an explicit start")
+                 "try seeds 0..9 or an explicit start (start x: v0 on the strategy line)")
     if info.get("requad"):
         a, b = info["requad"]
         note += (f"; the integral is under-resolved: the objective is {a:.6g} with the current "
@@ -999,6 +1042,19 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     if kinks and method in GRADIENT_METHODS | {"lsq"}:
         note += (f"; the objective is not smooth ({', '.join(kinks)}), so the gradient test of "
                  "convergence is unreliable -- check the solution directly")
+    inner_red = node.body
+    while isinstance(inner_red, Let):
+        inner_red = inner_red.body
+    if (isinstance(inner_red, N.Binder) and inner_red.kind in ("min", "max")
+            and inner_red.kind != {"argmin": "min", "min": "min",
+                                   "argmax": "max", "max": "max"}[node.kind]):
+        # a direct minimax over a discrete index: every solver stalls on the
+        # kinks where the active index switches; the epigraph form is smooth
+        f_ = "f(x, j)" if inner_red.kind == "max" else "-f(x, j)"
+        note += ("; the objective is an inner "
+                 + inner_red.kind + " over an index -- solvers stall where the active index "
+                 "switches; rewrite it in epigraph form, @[x, s] s st " + f_ + " <= s, "
+                 "which the augmented Lagrangian handles cleanly")
     if bounds is not None:
         note += "; the simple bounds are enforced by L-BFGS-B projection"
     if not info.get("converged") and info.get("stop"):
@@ -1016,7 +1072,6 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
                      f"(|x| ~ {xn:.1g})")
     # the selection's scope, with its where-definitions bound over the solved
     # values, so w.fn("psi") works without defining psi twice
-    from .evaluator import Let
     env3 = pb.env
     if isinstance(node.body, Let):
         env3 = pb.env.child()
@@ -1040,6 +1095,16 @@ def solve_differentiable(ev, sel: Selection):
     """
     label = sel.label or sel.node.kind
     plan = strategy_plan(ev, label, None)
+    modes = {}
+    if plan.samples:        # samples/quad on the via line hold here too, not
+        modes["samples"] = plan.samples     # only on the non-traced path
+    if plan.quad:
+        modes["quad"] = plan.quad
+    with ev.mode(**modes):
+        return _solve_differentiable(ev, sel, plan, label)
+
+
+def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
     if plan.method in ("adam", "sgd"):
         return solve_unrolled(ev, sel, plan, label)
     if plan.method in FREE_METHODS | SADDLE_METHODS:

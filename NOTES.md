@@ -295,6 +295,64 @@ reference to machine epsilon).
   three forms -- broadcast axes, meshgrids, flattened points -- agree to
   ~1e-17 and GUIDE section 9 documents the broadcast form as the fast one.
 
+### v0.9: gaps found in algorithmic stress tests (bug report 5)
+
+Driven by the December 2026 stress-test report: optimizer tuning, a
+boundary-layer PDE, multi-resolution attention, and the core of seven
+published methods (SIGReg, differential attention, Muon, Tiny Recursive
+Model, energy-based prediction, MeanFlow, block-sparse attention). Every fix
+landed with a differential test in `tests/test_report4.py`.
+
+* **Module parameters under a gradient binder are discovered.** `'[y]` now
+  evaluates its body once in discovery mode, so a selection whose network
+  appears only inside `'[y] En(x, y)` trains (energy models, score matching,
+  gradient penalties). Checked against the closed-form optimum of a linear
+  energy, and against the old `+ 0 En(x, y)` workaround.
+* **`sg(x)`, stop-gradient.** Evaluates to `x`, contributes no gradient;
+  compiles to `jax.lax.stop_gradient`. MeanFlow targets, the Tiny Recursive
+  Model's detach, EMA and consistency targets write as ordinary selections
+  over modules. No variants: `sg` plus recurrences covers them.
+* **`where` after a binder body sees the binder's variables.** A definition
+  that mentions a draw or index (`where r = pi(s)[a] / pold(s)[a]` under
+  `E[(s, a) ~ buf]`) is evaluated inside the binder; definitions that do not
+  stay outside, so the binder's own line (`x ~ D2` with `where D2 = ...`)
+  still works. The guide's ppo pattern now runs as written.
+* **`samples` (and `quad`) on the via line hold inside iterated selections.**
+  They previously applied only on the non-traced path, so a three-draw
+  expectation inside `th[k] = @[P] ...` tried to allocate 26.8 GB at the
+  default 64 samples regardless of the strategy line.
+* **Explicit recurrence range.** `W[k: 0..K] = ...` (the `[j: a..b]` form
+  reductions already had), so scalar and matrix recurrences that index no
+  data tensor need no `+ 0 tick[k]`. Works for pointwise definitions,
+  single and coupled recurrences, and iterated selections (where it replaces
+  `iterations N`). A range that runs past a schedule it indexes still fails
+  loudly before the scan.
+* **Explicit starts.** `via lbfgs start a: a0` (or `start a0` for a single
+  variable) and `p.run("fit", start={"a": a0})`: continuation across sweeps,
+  comparing solvers from one point, leaving symmetric saddles. The saddle
+  notes name the syntax.
+* **`topk(v, k)` (a 0/1 mask over the last axis), `sort(v)`, `concat(...)`**
+  as builtins; `transpose` as a SEL definition in prelude.sel
+  (`transpose(X)[i, j] = X[j, i]`). Block-sparse attention is
+  `softmax(s + log(topk(s, k)))`.
+* **Honest errors.** "nothing to choose" explains that an inner selection
+  owns its variables and network parameters (and that differentiating
+  through them is unsupported); aliasing a recurrence state in `where`
+  (`y = ys[s-1]` beside `ys[s] = ...`) names the step index and the inline
+  fix instead of "'ys' is defined in terms of itself"; a constraint whose
+  body fails for its own reasons (a recurrence with no inferable length)
+  surfaces that error instead of "free names that index nothing"; a direct
+  minimax over an index gets a witness note suggesting the epigraph form.
+* **`p.fn(...)` in a Python loop no longer re-solves per call.** Thunk values
+  that read slots are cached against a store version stamp (invalidated by
+  any solver commit), only while no solver mode is active. 2,000 scalar
+  calls reading an iterated selection's last iterate: over 7 minutes before,
+  ~0.1 ms per call after.
+* **Core budget**: 33 syntax forms (unchanged; the recurrence range reuses
+  `BindIn`); 58 builtins, **up four** (`sg`, `topk`, `sort`, `concat`) --
+  justified above; none is expressible in SEL, and `transpose` from the same
+  report went to the prelude instead.
+
 ## The front end
 
 ```
