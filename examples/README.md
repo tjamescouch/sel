@@ -5,6 +5,10 @@ against an independent reference (numpy, scipy, closed forms, RK45, finite
 differences, a DST spectral solve), and at most one picture, drawn from the
 solved program. Click through for the program and the story.
 
+```
+python examples/make_images.py        # regenerate every picture and verify each one landed (~5 min)
+```
+
 <table>
 <tr>
 <td align="center" width="50%">
