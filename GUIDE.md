@@ -404,6 +404,7 @@ th   via adam(0.05, 4) iterations 40
 | `extragradient(lr, steps)` | smooth deterministic games; stops early at a stationary point |
 | `grid(values)` | one scalar unknown, over a list of values |
 | `nelder` | derivative-free (Nelder–Mead) |
+| `rule(step)` | your own first-order optimizer, written in SEL (see "Step rules" below) |
 
 | Option | Meaning |
 | --- | --- |
@@ -412,10 +413,39 @@ th   via adam(0.05, 4) iterations 40
 | `disc u: cheb(n)` | discretise a function unknown with n Chebyshev coefficients; `cheb(n1, ..., nd)` for a d-variable unknown (required for d >= 3) |
 | `samples S` | draws per expectation of a continuous distribution (holds inside iterated selections too) |
 | `iterations N` | number of steps of an iterated selection (or give the recurrence an explicit range, `th[k: 0..N]`) |
+| `steps N` | step count of a step rule (`via rule(step) steps 500`); adam and sgd take theirs as a second argument |
 | `start v0` / `start a: a0` | start the solve from an explicit point (continuation, comparing solvers, leaving a symmetric saddle); also from Python, `p.run("fit", start={"a": a0})` |
 | `warmup W` | linear learning-rate warmup over the first W steps (adam, sgd) |
 | `decay cosine` | cosine-decay the learning rate to 0 after warmup (adam, sgd) |
 | `measure N` | stochastic witnesses measure the final objective and gradient norm on N fixed sampled rows instead of the full data -- the big time saver on large data sets; evaluated in chunks, so memory stays bounded for any N |
+
+### Step rules: optimizers written in SEL
+
+An optimizer that lives in the training procedure is a SEL function from
+`(x, gradient, state...)` to `(x', state'...)`:
+
+```sel
+step(W, g, m) = (W - lr ns(mu m + g), mu m + g)      -- Muon, with ns in SEL
+fit via rule(step) steps 500 batch 1024
+```
+
+The runtime keeps everything else: the gradient of the (minibatched)
+objective, fresh noise each step, the augmented Lagrangian for constraints,
+the witness, and the compile path. A rule also drives an iterated selection
+(`th via rule(step) steps 50 iterations 30`).
+
+* The rule is applied to **every decision tensor separately**, so `W` is the
+  actual matrix (a momentum of a weight matrix orthogonalises as a matrix,
+  not as a slice of a flat vector).
+* Each extra parameter after `(x, g)` is a **state tensor**, carried per
+  decision tensor, starting at zeros, keeping its tensor's shape. A stateless
+  rule `step(x, g) = x - lr g` returns just `x'`.
+* Learning rates and schedules are program values: write them into the rule
+  (carry a step counter as a state, `t + 1`, if the schedule needs one).
+  `warmup`/`decay` apply to adam and sgd only.
+* A rule with sgd's equations reproduces `via sgd` exactly, minibatch keys
+  included, so a hand-written optimizer can be checked against a built-in one
+  before it diverges from it.
 
 When every constraint is a simple bound (`x >= 0`, `p[i] <= 1`), `lbfgs`
 hands them to L-BFGS-B as box bounds instead of the augmented-Lagrangian

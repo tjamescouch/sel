@@ -61,7 +61,8 @@ SPECIAL_CALLS = {"par", "zeros", "ones", "logspace", "linspace", "windows", "voc
 PRELUDE_NAMES = {"jax", "jnp", "np", "math", "itertools", "contextlib", "ravel_pytree", "Ctx", "ap",
                  "contract", "norm2", "xent", "layer_norm", "entropy", "topk", "concat",
                  "grid", "reduce_over",
-                 "lift", "par", "solve_implicit", "solve_kkt", "solve_eq", "grad_converged",
+                 "lift", "par", "solve_implicit", "solve_kkt", "solve_eq", "rule_solve",
+                 "rule_unrolled", "grad_converged",
                  "cheb_fn", "clenshaw", "integrate_box", "gda_scan", "solve_al",
                  "integrate", "deriv", "compose", "fanout", "stack", "use_params", "Module",
                  "modules_in", "init_modules", "CHUNK_ROWS", "CHUNK", "Data", "Windows", "expect_data", "Cat", "probs_of",
@@ -1129,6 +1130,21 @@ class Compiler:
             for x in arr) + "]"
         return f"({fmt(lo)}, {fmt(hi)})"
 
+    def rule_step(self, name: str, plan) -> tuple:
+        """(SEL name, state count) of a strategy's step rule; it must be a
+        named, deterministic SEL function so the compiled module can call it."""
+        from .solvers import rule_arity
+        stmt = (self.prog.strategies.get(name) or [None])[0]
+        arg0 = stmt.solver.args[0] if stmt is not None and isinstance(stmt.solver, N.Call) \
+            and stmt.solver.args else None
+        if not isinstance(arg0, N.Name):
+            raise CompileError(f"'{name}': compile a step rule as rule(step) with a named "
+                               "SEL function")
+        if arg0.id in self.needs_cx:
+            raise CompileError(f"'{name}': a compiled step rule must be deterministic; "
+                               f"'{arg0.id}' draws randomness")
+        return arg0.id, rule_arity(plan.args[0], name)
+
     def selection_info(self, name):
         from .solvers import setup, strategy_plan
         from .values import Selection
@@ -1235,7 +1251,12 @@ class Compiler:
         self.emit(f"def {py}_init():")
         mod_init = f"**{{m.id: _SCOPE[0][m.id] for m in modules_in({', '.join(mods)})}}, " if mods else ""
         self.emit(f"    return {{{mod_init}{', '.join(init_items)}}}")
-        args = ", ".join(repr(a if not hasattr(a, 'item') else a.item()) for a in plan.args)
+        if method == "rule":
+            step_name, nstate = self.rule_step(name, plan)
+            steps = int(plan.steps) if plan.steps else 2000
+            args = f"{self.py(step_name)}, {steps}, {nstate}"
+        else:
+            args = ", ".join(repr(a if not hasattr(a, 'item') else a.item()) for a in plan.args)
         extra = ""
         if plan.warmup:
             extra += f", warmup={int(plan.warmup)}"
@@ -1288,8 +1309,8 @@ class Compiler:
         plan = strategy_plan(ev, name, None)
         general = [d for d in defs if all(isinstance(i, (N.Name, N.BindIn)) for i in d.index)][0]
         gi = general.index[0]
-        if plan.method not in ("adam", "sgd") or (not plan.iterations and not isinstance(gi, N.BindIn)):
-            raise CompileError(f"'{name}': iterated selections compile with  {name} via adam(lr, steps) iterations N")
+        if plan.method not in ("adam", "sgd", "rule") or (not plan.iterations and not isinstance(gi, N.BindIn)):
+            raise CompileError(f"'{name}': iterated selections compile with  {name} via adam(lr, steps) iterations N  (or via rule(step) steps N)")
         bases = sorted((d for d in defs if d is not general), key=lambda d: int(d.index[0].text))
         t = gi.name if isinstance(gi, N.BindIn) else gi.id
         body = push_where(general.body, general.where)
@@ -1300,7 +1321,11 @@ class Compiler:
         K = max(lag_of(n.args[0], t) for n in walk(body) if isinstance(n, N.Index) and n.base == N.Name(name))
         var = body.binds[0].name
         sign = -1.0 if body.kind == "argmax" else 1.0
-        lr, steps = (float(plan.args[0]), int(plan.args[1])) if len(plan.args) > 1 else (1e-2, 100)
+        if plan.method == "rule":
+            step_name, nstate = self.rule_step(name, plan)
+            lr, steps = None, int(plan.steps) if plan.steps else 100
+        else:
+            lr, steps = (float(plan.args[0]), int(plan.args[1])) if len(plan.args) > 1 else (1e-2, 100)
         py = self.py(name)
         self.emit("")
         self.emit(f"# ---- {name}: iterated {body.kind}, each step {plan.text}, {plan.iterations} iterations")
@@ -1311,7 +1336,8 @@ class Compiler:
         base_codes = [self.expr(push_where(d.body, d.where), sc) for d in bases[:K]]
         self.emit(f"carry0 = jnp.stack([{', '.join(f'jnp.asarray({c}, dtype=jnp.float64)' for c in base_codes)}])")
         self.emit(f"shape = carry0.shape[1:]")
-        self.emit(f"def objective({self.py(var)}, carry, {self.py(t)}, cx):")
+        obj_py, step_py = self.tmp("obj"), self.tmp("step")    # never shadow SEL names
+        self.emit(f"def {obj_py}({self.py(var)}, carry, {self.py(t)}, cx):")
         inner_sc = sc.child({var: Sym(self.py(var), "tensor", None), t: Sym(self.py(t), "index", 0),
                              name: Sym("carry", "rec", extra={"t": t, "K": K})})
         o2 = self.in_block(self.block.indent + 1)
@@ -1320,16 +1346,20 @@ class Compiler:
         self.block = o2
         self.block.lines.extend(fb.lines)
         self.emit(f"    return {code}")
-        self.emit(f"def step(carry, {self.py(t)}):")
+        self.emit(f"def {step_py}(carry, {self.py(t)}):")
         self.emit(f"    cx_t = CX.push({self.py(t)})")
         self.emit(f"    base = cx_t.noise_key({crc('solver|' + name)})")
-        self.emit(f"    f = lambda x, key: {sign} * jnp.asarray(objective(x.reshape(shape), carry, {self.py(t)}, "
+        self.emit(f"    f = lambda x, key: {sign} * jnp.asarray({obj_py}(x.reshape(shape), carry, {self.py(t)}, "
                   f"cx_t.stochastic(key, {plan.batch!r})), dtype=jnp.float64)")
-        self.emit(f"    x = unrolled({plan.method!r}, f, jnp.ravel(carry[-1]), {lr}, {steps}, base)")
+        if plan.method == "rule":
+            self.emit(f"    x = rule_unrolled({self.py(step_name)}, {nstate}, f, "
+                      f"jnp.ravel(carry[-1]), {steps}, base, shape)")
+        else:
+            self.emit(f"    x = unrolled({plan.method!r}, f, jnp.ravel(carry[-1]), {lr}, {steps}, base)")
         self.emit(f"    v = x.reshape(shape)")
         self.emit(f"    return jnp.concatenate([carry[1:], v[None]]), v")
         T = self.bindin_range(gi, sc)[1] if isinstance(gi, N.BindIn) else K + int(plan.iterations)
-        self.emit(f"_, rest = jax.lax.scan(step, carry0, jnp.arange({K}, {T}))")
+        self.emit(f"_, rest = jax.lax.scan({step_py}, carry0, jnp.arange({K}, {T}))")
         self.emit(f"return jnp.concatenate([carry0, rest])")
         fb = self.block
         self.block = outer

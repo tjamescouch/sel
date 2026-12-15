@@ -30,8 +30,8 @@ from .evaluator import Let, group_defs, poison, src, walk
 from .values import (UNKNOWN, ChebConst, ChebFn, ChebNFn, Fn, Range, SelError, Selection, Slot,
                      SlotRef, Thunk, Uninit, Witness)
 
-GRADIENT_METHODS = {"newton", "lbfgs", "adam", "sgd", "lsq", "gda"}
-STOCHASTIC = {"adam", "sgd", "gda"}         # fresh noise (and minibatches) every step
+GRADIENT_METHODS = {"newton", "lbfgs", "adam", "sgd", "lsq", "gda", "rule"}
+STOCHASTIC = {"adam", "sgd", "gda", "rule"}   # fresh noise (and minibatches) every step
 FREE_METHODS = {"grid", "nelder"}
 SADDLE_METHODS = {"eg"}                     # extragradient: min-max games only
 SELECTING = {"argmin", "argmax"}
@@ -55,6 +55,7 @@ class Plan:
     measure: int | None = None      # stochastic witnesses measure on N sampled rows
     quad: int | None = None         # Gauss-Legendre points per integral axis
     start: dict = field(default_factory=dict)   # explicit starting values by variable name
+    steps: int | None = None        # step count for via rule(step)
 
 
 def strategy_plan(ev, label: str, via) -> Plan:
@@ -89,10 +90,12 @@ def strategy_plan(ev, label: str, via) -> Plan:
         raise SelError(f"unknown solver '{plan.method}'; available: "
                        + ", ".join(sorted(GRADIENT_METHODS | FREE_METHODS | {"extragradient"})))
     max_args = {"adam": 2, "sgd": 2, "gda": 2, "eg": 2, "newton": 1, "lsq": 1, "lbfgs": 1,
-                "grid": 1, "nelder": 0}[plan.method]
+                "grid": 1, "nelder": 0, "rule": 1}[plan.method]
     if len(plan.args) > max_args:
-        raise SelError(f"{plan.method} takes at most {max_args} argument(s) "
-                       f"({'its iteration count' if max_args == 1 else 'none' if max_args == 0 else '(lr, steps)'}); "
+        what = ("the step function" if plan.method == "rule"
+                else "its iteration count" if max_args == 1
+                else "none" if max_args == 0 else "(lr, steps)")
+        raise SelError(f"{plan.method} takes at most {max_args} argument(s) ({what}); "
                        f"learning rates belong to the stochastic solvers: via adam(lr, steps)")
 
     for opt in stmt.options:
@@ -126,10 +129,15 @@ def strategy_plan(ev, label: str, via) -> Plan:
         elif opt.key == "start":
             # start x0 (one variable) or start a: a0, named per variable
             plan.start[opt.target or ""] = ev.value(ev.eval(opt.value, ev.prog.globals))
+        elif opt.key == "steps":
+            plan.steps = int(ev.value(ev.eval(opt.value, ev.prog.globals)))
         elif opt.key == "inner":
             pass            # inner strategies are chosen by the inner selection's own label
         else:
             raise SelError(f"unknown strategy option '{opt.key}'")
+    if plan.steps is not None and plan.method != "rule":
+        raise SelError("'steps' sets the step count of a step rule (via rule(step) steps 500); "
+                       "adam and sgd take it as their second argument: via adam(lr, steps)")
     return plan
 
 
@@ -859,7 +867,17 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         raise SelError(f"'{label}' contains an inner selection with inequality constraints, which "
                        "cannot be differentiated yet; use via grid(...) or via nelder")
     if (plan.warmup or plan.decay) and method not in ("adam", "sgd"):
-        raise SelError(f"'{label}': warmup and decay schedule the learning rate of adam or sgd")
+        raise SelError(f"'{label}': warmup and decay schedule the learning rate of adam or sgd; "
+                       "a step rule writes its own schedule")
+
+    rule_inner, solver_args = None, plan.args
+    if method == "rule":
+        if not plan.args:
+            raise SelError(f"'{label}': rule takes the step function, e.g. "
+                           f"{label} via rule(step) steps 500, with "
+                           "step(x, g, m) = (x - lr (mu m + g), mu m + g)")
+        rule_inner = make_rule_solver(ev, plan.args[0], unravel, label)
+        solver_args = [int(plan.steps)] if plan.steps else []
 
     bounds = box_bounds(ev, pb) if (pb.cons and method == "lbfgs" and not nested) else None
     starts, points, best = [], [], None
@@ -897,9 +915,9 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
             x, info = derivative_free(method, Fc, Rc, np.asarray(xs), plan.args,
                                       positive=bool(positive) and x0.size == 1)
         else:
-            x, info = constrained(method, F, RES, Rval, xs, plan.args,
+            x, info = constrained(method, F, RES, Rval, xs, solver_args,
                                   keyed=method in STOCHASTIC, seed=seed or 0,
-                                  warmup=plan.warmup, decay=plan.decay)
+                                  warmup=plan.warmup, decay=plan.decay, inner=rule_inner)
             if method in STOCHASTIC:
                 # judge the result with fixed noise on the full data (or on `measure`
                 # sampled rows), not on the last minibatch
@@ -1105,7 +1123,7 @@ def solve_differentiable(ev, sel: Selection):
 
 
 def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
-    if plan.method in ("adam", "sgd"):
+    if plan.method in ("adam", "sgd", "rule"):
         return solve_unrolled(ev, sel, plan, label)
     if plan.method in FREE_METHODS | SADDLE_METHODS:
         raise SelError(f"'{label}' is solved via {plan.text or plan.method}, which has no "
@@ -1187,28 +1205,49 @@ def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
 
 
 def solve_unrolled(ev, sel: Selection, plan: Plan, label: str):
-    """Inside a trace: a fixed number of Adam/SGD steps (gradients flow through the unrolled steps)."""
+    """Inside a trace: a fixed number of Adam/SGD/step-rule steps (gradients
+    flow through the unrolled steps)."""
     pb = setup(ev, sel, plan, label)
     if pb.cons:
         raise SelError(f"'{label}': constraints are not supported for unrolled inner solves")
-    lr = float(plan.args[0]) if plan.args else 1e-2
-    steps = int(plan.args[1]) if len(plan.args) > 1 else 100
-    rule = plan.method
     base = ev.noise_key(f"solver|{label}")
-    b1, b2, eps = 0.9, 0.999, 1e-8
-
-    def body(t, carry):
-        x, m, v = carry
-        g = jax.grad(lambda z: pb.F(z, key=jax.random.fold_in(base, t)))(x)
-        if rule == "sgd":
-            m = 0.9 * m + g
-            return x - lr * m, m, v
-        m, v = b1 * m + (1 - b1) * g, b2 * v + (1 - b2) * g * g
-        tt = t + 1.0
-        return x - lr * (m / (1 - b1 ** tt)) / (jnp.sqrt(v / (1 - b2 ** tt)) + eps), m, v
-
     zeros = jnp.zeros_like(pb.x0)
-    x, _, _ = jax.lax.fori_loop(0, steps, body, (pb.x0, zeros, zeros))
+
+    if plan.method == "rule":
+        if not plan.args:
+            raise SelError(f"'{label}': rule takes the step function, e.g. "
+                           f"{label} via rule(step) steps 100")
+        step_fn = plan.args[0]
+        nstate = rule_arity(step_fn, label)
+        steps = int(plan.steps) if plan.steps else 100
+
+        def body(t, carry):
+            x, states = carry
+            g = jax.grad(lambda z: pb.F(z, key=jax.random.fold_in(base, t)))(x)
+            nx, ns = rule_apply(ev, step_fn, nstate, label, pb.unravel(x), pb.unravel(g),
+                                tuple(pb.unravel(s) for s in states))
+            flat = lambda leaves: jnp.concatenate([jnp.ravel(v) for v in leaves])
+            return flat(nx), tuple(flat(s) for s in ns)
+
+        x, _ = jax.lax.fori_loop(0, steps, body,
+                                 (pb.x0, tuple(zeros for _ in range(nstate))))
+    else:
+        lr = float(plan.args[0]) if plan.args else 1e-2
+        steps = int(plan.args[1]) if len(plan.args) > 1 else 100
+        rule = plan.method
+        b1, b2, eps = 0.9, 0.999, 1e-8
+
+        def body(t, carry):
+            x, m, v = carry
+            g = jax.grad(lambda z: pb.F(z, key=jax.random.fold_in(base, t)))(x)
+            if rule == "sgd":
+                m = 0.9 * m + g
+                return x - lr * m, m, v
+            m, v = b1 * m + (1 - b1) * g, b2 * v + (1 - b2) * g * g
+            tt = t + 1.0
+            return x - lr * (m / (1 - b1 ** tt)) / (jnp.sqrt(v / (1 - b2 ** tt)) + eps), m, v
+
+        x, _, _ = jax.lax.fori_loop(0, steps, body, (pb.x0, zeros, zeros))
     if pb.node.kind in ("min", "max"):
         return pb.sign * pb.F(x)
     parts = pb.unravel(x)
@@ -1247,9 +1286,10 @@ def describe(method: str, plan: Plan) -> str:
 # ---------------------------------------------------------------- constrained optimisation
 
 def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: int = 0,
-                warmup=None, decay=None):
-    """Augmented Lagrangian around a smooth inner solver."""
-    inner = {"newton": newton, "lbfgs": lbfgs, "adam": adam, "sgd": sgd}[method]
+                warmup=None, decay=None, inner=None):
+    """Augmented Lagrangian around a smooth inner solver (`inner` overrides the
+    named one: a step rule built by make_rule_solver)."""
+    inner = inner or {"newton": newton, "lbfgs": lbfgs, "adam": adam, "sgd": sgd}[method]
     extra = {"keyed": True, "seed": seed, "warmup": warmup, "decay": decay} if keyed else {}
     eq0, in0 = Rval(x0)
     if eq0.size == 0 and in0.size == 0:
@@ -1510,6 +1550,94 @@ def adam(fun, x0, lr: float = 1e-2, steps: int = 2000, params=(), compiled=None,
 def sgd(fun, x0, lr: float = 1e-2, steps: int = 2000, params=(), compiled=None,
         keyed: bool = False, seed: int = 0, warmup=None, decay=None):
     return _first_order("sgd", fun, x0, lr, steps, params, compiled, keyed, seed, warmup, decay)
+
+
+# ---------------------------------------------------------------- step rules (via rule(step))
+
+def rule_arity(step_fn, label: str) -> int:
+    """How many state tensors a step rule carries: its arity minus (x, g)."""
+    params = getattr(step_fn, "params", None)
+    if not isinstance(step_fn, Fn) or params is None:
+        raise SelError(f"'{label}': rule(step) takes a SEL function from (x, g, state...) to "
+                       f"(x', state'...), e.g.  step(W, g, m) = (W - lr (mu m + g), mu m + g)")
+    if len(params) < 2:
+        raise SelError(f"'{label}': a step rule takes at least (x, g); "
+                       f"'{getattr(step_fn, 'name', 'step')}' takes {len(params)} argument(s)")
+    return len(params) - 2
+
+
+def rule_apply(ev, step_fn, nstate: int, label: str, xs, gs, states):
+    """One update of a step rule, applied to every decision tensor separately.
+
+    xs, gs: lists of tensors in decision order; states: a tuple (one entry per
+    state slot) of such lists. Returns (new xs, new states), same structure.
+    Each state tensor keeps its parameter's shape, so the whole loop stays one
+    flat carry under jit/scan."""
+    name = getattr(step_fn, "name", "step")
+    new_x, new_s = [], [[] for _ in range(nstate)]
+    for i, (xi, gi) in enumerate(zip(xs, gs)):
+        si = tuple(s[i] for s in states)
+        with ev.mode(tracing=True):
+            out = ev.value(step_fn.call(ev, (xi, gi) + si))
+        out = out if isinstance(out, tuple) else (out,)
+        if len(out) != 1 + nstate:
+            raise SelError(f"'{label}': '{name}' takes {nstate} state tensor(s), so it must "
+                           f"return {1 + nstate} value(s) (x', state'...); it returned {len(out)}")
+        vals = []
+        for k, o in enumerate(out):
+            o = jnp.asarray(ev.value(o), dtype=jnp.float64)
+            if o.shape != jnp.shape(jnp.asarray(xi)):
+                what = "x'" if k == 0 else f"its state {k}"
+                raise SelError(f"'{label}': '{name}' returned {what} with shape {tuple(o.shape)} "
+                               f"for a tensor of shape {tuple(jnp.shape(jnp.asarray(xi)))}; the "
+                               "rule is applied per decision tensor, and each state keeps its "
+                               "tensor's shape")
+            vals.append(o)
+        new_x.append(vals[0])
+        for k in range(nstate):
+            new_s[k].append(vals[1 + k])
+    return new_x, tuple(new_s)
+
+
+def make_rule_solver(ev, step_fn, unravel, label: str):
+    """A first-order solver whose update is a SEL function (via rule(step) steps N).
+
+    The runtime keeps everything else: the gradient of the (possibly
+    minibatched) objective, fresh noise per step, the augmented Lagrangian for
+    constraints, and the witness. Matches constrained()'s inner-solver
+    interface (fun, x0, steps, params, compiled, keyed, seed, ...)."""
+    nstate = rule_arity(step_fn, label)
+
+    def prepare(fun, keyed: bool = False):
+        vg = jax.value_and_grad(fun)
+
+        @jax.jit
+        def step(x, states, key, *params):
+            args = ((key,) if keyed else ()) + params
+            _, gr = vg(x, *args)
+            nx, ns = rule_apply(ev, step_fn, nstate, label,
+                                unravel(x), unravel(gr), tuple(unravel(s) for s in states))
+            flat = lambda leaves: jnp.concatenate([jnp.ravel(v) for v in leaves])
+            return flat(nx), tuple(flat(s) for s in ns)
+        return step
+
+    def solver(fun, x0, steps: int = 2000, params=(), compiled=None, keyed: bool = False,
+               seed: int = 0, warmup=None, decay=None):
+        step = compiled or prepare(fun, keyed)
+        x = jnp.asarray(x0, dtype=jnp.float64)
+        states = tuple(jnp.zeros_like(x) for _ in range(nstate))
+        base = jax.random.PRNGKey(seed)
+        for t in range(1, int(steps) + 1):
+            x, states = step(x, states, jax.random.fold_in(base, t), *params)
+        if keyed:       # the caller measures the full-batch gradient
+            return x, {"iterations": int(steps), "converged": False, "grad_norm": None}
+        fx, gr = maybe_jit(jax.value_and_grad(fun))(x, *params)
+        gn = float(jnp.linalg.norm(gr))
+        return x, {"iterations": int(steps), "converged": grad_converged(gn, float(fx), 1e-4),
+                   "grad_norm": gn}
+
+    solver.prepare = prepare
+    return solver
 
 
 # ---------------------------------------------------------------- derivative-free

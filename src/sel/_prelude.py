@@ -702,6 +702,51 @@ def first_order(rule, f, x0, lr, steps, seed=0, warmup=0, decay=None, fm=None):
     return x, {"method": rule, "iterations": int(steps), "converged": None, "grad_norm": gn}
 
 
+def rule_solve(step, nstate, f, x0, unravel, steps, seed=0, fm=None):
+    """A first-order loop whose update is a compiled SEL step function, applied
+    to every parameter tensor separately with `nstate` per-tensor state
+    tensors (zeros to start); fresh step key each step: f(x, key)."""
+    vg = jax.grad(f)
+    base = jax.random.PRNGKey(seed)
+    flat = lambda vs: jnp.concatenate([jnp.ravel(jnp.asarray(v, dtype=jnp.float64)) for v in vs])
+    leaves = lambda s: jax.tree_util.tree_leaves(unravel(s))
+
+    def body(i, carry):
+        x, states = carry
+        gr = vg(x, jax.random.fold_in(base, i + 1))
+        xs, gs, sts = leaves(x), leaves(gr), [leaves(s) for s in states]
+        nx, ns = [], [[] for _ in range(nstate)]
+        for j, (xj, gj) in enumerate(zip(xs, gs)):
+            out = step(xj, gj, *[s[j] for s in sts])
+            out = out if isinstance(out, tuple) else (out,)
+            nx.append(out[0])
+            for k in range(nstate):
+                ns[k].append(out[1 + k])
+        return flat(nx), tuple(flat(s) for s in ns)
+
+    x0 = jnp.asarray(x0, dtype=jnp.float64)
+    zeros = jnp.zeros_like(x0)
+    x, _ = jax.jit(lambda z: jax.lax.fori_loop(
+        0, int(steps), body, (z, tuple(zeros for _ in range(nstate)))))(x0)
+    gn = float(jnp.linalg.norm(jax.jit(jax.grad(fm or (lambda z: f(z, None))))(x)))
+    return x, {"method": "rule", "iterations": int(steps), "converged": None, "grad_norm": gn}
+
+
+def rule_unrolled(step, nstate, f, x0, steps, base, shape):
+    """Inside a compiled loop: a fixed number of SEL step-rule updates (traceable)."""
+    def body(t, carry):
+        x, states = carry
+        g = jax.grad(lambda z: f(z, jax.random.fold_in(base, t)))(x)
+        out = step(x.reshape(shape), g.reshape(shape), *[s.reshape(shape) for s in states])
+        out = out if isinstance(out, tuple) else (out,)
+        return (jnp.ravel(jnp.asarray(out[0], dtype=jnp.float64)),
+                tuple(jnp.ravel(jnp.asarray(o, dtype=jnp.float64)) for o in out[1:]))
+
+    zeros = jnp.zeros_like(x0)
+    x, _ = jax.lax.fori_loop(0, int(steps), body, (x0, tuple(zeros for _ in range(nstate))))
+    return x
+
+
 def unrolled(rule, f, x0, lr, steps, base):
     """Inside a compiled loop: a fixed number of Adam/SGD steps from x0 (traceable)."""
     b1, b2, eps = 0.9, 0.999, 1e-8
@@ -756,6 +801,14 @@ def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, c
         cxm = cx.measured(measure)
         fm = lambda x: sign * objective(unravel(x), cxm)
         x, info = first_order(method, f, x0, lr, steps, seed, warmup, decay, fm)
+        info["objective"] = float(objective(unravel(x), cxm))
+        return unravel(x), info
+    if method == "rule":
+        step, steps, nstate = args[0], int(args[1]), int(args[2])
+        f = lambda x, key: sign * objective(unravel(x), cx if key is None else cx.stochastic(key, batch))
+        cxm = cx.measured(measure)
+        fm = lambda x: sign * objective(unravel(x), cxm)
+        x, info = rule_solve(step, nstate, f, x0, unravel, steps, seed, fm)
         info["objective"] = float(objective(unravel(x), cxm))
         return unravel(x), info
     f = lambda x: sign * objective(unravel(x), cx)

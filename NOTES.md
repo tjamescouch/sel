@@ -353,6 +353,36 @@ landed with a differential test in `tests/test_report4.py`.
   justified above; none is expressible in SEL, and `transpose` from the same
   report went to the prelude instead.
 
+### v0.9: step rules -- `via rule(step)` (the report's design question, option 2)
+
+The report asked whether `via` should stay a closed list, name a SEL step
+rule, or take a Python hook. Decision: the step rule. It fits the premise
+that the program is the math -- the optimizer is now program text, compiled
+with everything else -- where a Python hook would move it out of the program
+and out of the compiled output.
+
+* `fit via rule(step) steps 500`, with `step` a SEL function from
+  `(x, g, state...)` to `(x', state'...)`. Applied to every decision tensor
+  separately (Muon's `ns(m)` sees the weight matrix); each extra parameter is
+  a per-tensor state, zeros to start, keeping its tensor's shape; a stateless
+  rule returns just `x'`. Arity is the whole interface: no new syntax, no new
+  builtins, no registry.
+* The runtime keeps the gradient of the minibatched objective, fresh noise
+  per step, the augmented Lagrangian for constraints, the stochastic witness
+  (measured on the full data or `measure` rows), multi-start `seeds`, and the
+  compile path (`rule_solve` / `rule_unrolled` in the compiled prelude; the
+  step function compiles like any SEL definition). Iterated selections take
+  `via rule(step) steps N iterations K`.
+* Checked in `tests/test_rule.py`: a rule written with sgd's equations
+  reproduces `via sgd` bit for bit, minibatch keys included, at the top level
+  and inside an iterated selection; momentum, sign-update (Muon-shaped) and
+  per-tensor-normalised rules match hand-written numpy loops to 1e-12;
+  compiled output matches the interpreter; `warmup`/`decay` are rejected (a
+  rule writes its own schedule) and malformed rules fail with named errors.
+* `steps N` joins the strategy options (rule only; adam/sgd keep theirs as a
+  second argument). Budget: unchanged -- a step rule is an ordinary SEL
+  function, which was the point.
+
 ## The front end
 
 ```
