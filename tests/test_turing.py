@@ -1,6 +1,7 @@
-"""The Turing-pattern example: the SEL scan equals a plain numpy loop step
-for step, and the inverse problem recovers the true feed/kill rates by
-differentiating through the rollout."""
+"""The Turing-pattern example: the SEL scan equals the plain numpy reference
+loop (examples/turing/reference.py) step for step, and the inverse problem
+recovers the true feed/kill rates by differentiating through the rollout."""
+import importlib.util
 import pathlib
 
 import numpy as np
@@ -12,39 +13,25 @@ import sel  # noqa: E402
 
 EX = pathlib.Path(__file__).parent.parent / "examples" / "turing"
 
+_spec = importlib.util.spec_from_file_location("turing_reference", EX / "reference.py")
+reference = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(reference)
+
 N, T = 48, 400
 DT, DU, DV = 1.0, 0.16, 0.08
 F, K = 0.0367, 0.0649
 T0, W = 300, 20
 
 
-def setup():
-    A = (np.diag(-2.0 * np.ones(N)) + np.diag(np.ones(N - 1), 1)
-         + np.diag(np.ones(N - 1), -1))
-    A[0, -1] = A[-1, 0] = 1.0
-    rng = np.random.default_rng(3)
-    U0 = np.ones((N, N))
-    V0 = np.zeros((N, N))
-    c = N // 2
-    U0[c - 4:c + 4, c - 4:c + 4] = 0.50
-    V0[c - 4:c + 4, c - 4:c + 4] = 0.25
-    U0 += 0.02 * rng.standard_normal((N, N))
-    V0 += 0.02 * np.abs(rng.standard_normal((N, N)))
-    return A, U0, V0
-
-
 def test_scan_matches_numpy_and_fit_recovers_rates():
-    A, U0, V0 = setup()
+    A = reference.laplacian_matrix(N)
+    U0, V0 = reference.seeded_start(N, [(N // 2, N // 2)], seed=3)
     p = sel.Program((EX / "turing.sel").read_text(),
                     data=dict(A=A, U0=U0, V0=V0, dt=DT, Du=DU, Dv=DV,
                               f=F, k=K, T=T, T0=T0, W=W,
                               th0=np.array([0.05, 0.05])))
 
-    U, V = U0.copy(), V0.copy()
-    for _ in range(T):
-        lu, lv = A @ U + U @ A, A @ V + V @ A
-        U, V = (U + DT * (DU * lu - U * V ** 2 + F * (1 - U)),
-                V + DT * (DV * lv + U * V ** 2 - (F + K) * V))
+    U, V = reference.rollout(U0, V0, A, DT, DU, DV, F, K, T)
     assert np.abs(np.asarray(p.eval(f"U[{T}]")) - U).max() < 1e-11
     assert np.abs(np.asarray(p.eval(f"V[{T}]")) - V).max() < 1e-11
 

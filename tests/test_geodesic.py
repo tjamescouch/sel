@@ -1,6 +1,7 @@
 """The geodesic example: the energy-minimising fan satisfies the geodesic
-ODE of the bump metric (scipy solve_bvp with closed-form Christoffels), and
-the half-plane fan matches hyperbolic geometry's closed forms."""
+ODE of the bump metric, and the half-plane fan matches hyperbolic geometry's
+closed forms -- both via examples/geodesic/reference.py."""
+import importlib.util
 import pathlib
 
 import numpy as np
@@ -8,11 +9,13 @@ import pytest
 
 pytest.importorskip("jax")
 
-from scipy.integrate import solve_bvp  # noqa: E402
-
 import sel  # noqa: E402
 
 EX = pathlib.Path(__file__).parent.parent / "examples" / "geodesic"
+
+_spec = importlib.util.spec_from_file_location("geodesic_reference", EX / "reference.py")
+reference = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(reference)
 
 T = 64
 AMP, S = 0.55, 0.45
@@ -36,25 +39,9 @@ def test_bump_fan_satisfies_geodesic_ode():
     assert w.converged
     path = np.asarray(w["p"])
 
-    def ode(t, z):
-        x, y, vx, vy = z
-        h = AMP * np.exp(-(x ** 2 + y ** 2) / (2 * S ** 2))
-        hx, hy = -x / S ** 2 * h, -y / S ** 2 * h
-        hxx = (-1 / S ** 2 + x ** 2 / S ** 4) * h
-        hyy = (-1 / S ** 2 + y ** 2 / S ** 4) * h
-        hxy = x * y / S ** 4 * h
-        quad = hxx * vx ** 2 + 2 * hxy * vx * vy + hyy * vy ** 2
-        den = 1 + hx ** 2 + hy ** 2
-        return np.vstack([vx, vy, -hx * quad / den, -hy * quad / den])
-
+    ode = reference.bump_ode(AMP, S)
     for k in range(K):
-        def bc(za, zb, k=k):
-            return np.array([za[0] - PA[k, 0], za[1] - PA[k, 1],
-                             zb[0] - PB[k, 0], zb[1] - PB[k, 1]])
-        guess = np.vstack([path[k].T, np.gradient(path[k], ts, axis=0).T])
-        sol = solve_bvp(ode, bc, ts, guess, tol=1e-10, max_nodes=40000)
-        assert sol.success
-        assert np.abs(sol.sol(ts)[:2].T - path[k]).max() < 1e-3
+        assert reference.bvp_gap(ode, ts, path[k], PA[k], PB[k]) < 1e-3
 
 
 def test_halfplane_fan_matches_closed_forms():
@@ -69,11 +56,8 @@ def test_halfplane_fan_matches_closed_forms():
     path = np.asarray(w["p"])
 
     for k in range(K):
-        (xa, ya), (xb, yb) = PA[k], PB[k]
-        c = (xb ** 2 + yb ** 2 - xa ** 2 - ya ** 2) / (2 * (xb - xa))
-        r = np.hypot(xa - c, ya)
+        c, r = reference.halfplane_circle(PA[k], PB[k])
         assert np.abs(np.hypot(path[k, :, 0] - c, path[k, :, 1]) - r).max() < 2e-3
 
-    d = np.arccosh(1 + ((PB[:, 0] - PA[:, 0]) ** 2 + (PB[:, 1] - PA[:, 1]) ** 2)
-                   / (2 * PA[:, 1] * PB[:, 1]))
+    d = reference.halfplane_distance(PA, PB)
     assert abs(w.objective - (d ** 2).sum() / T) < 1e-3 * (d ** 2).sum() / T

@@ -1,5 +1,7 @@
-"""The optimal-transport example: the SEL dual solve agrees with an
-independent log-domain Sinkhorn fixed point."""
+"""The optimal-transport example: the SEL dual solve agrees with the
+independent log-domain Sinkhorn reference (examples/transport/reference.py),
+here on a small instance."""
+import importlib.util
 import pathlib
 
 import numpy as np
@@ -12,6 +14,10 @@ import sel  # noqa: E402
 EX = pathlib.Path(__file__).parent.parent / "examples" / "transport"
 EPS = 0.02
 
+_spec = importlib.util.spec_from_file_location("transport_reference", EX / "reference.py")
+reference = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(reference)
+
 
 def clouds():
     rng = np.random.default_rng(7)
@@ -21,25 +27,6 @@ def clouds():
     a = np.ones(len(X)) / len(X)
     b = rng.uniform(0.5, 1.5, size=len(Y))
     return X, Y, a, b / b.sum()
-
-
-def sinkhorn(X, Y, a, b, eps):
-    C = ((X[:, None, :] - Y[None, :, :]) ** 2).sum(-1)
-    la, lb = np.log(a), np.log(b)
-
-    def lse(M, axis):
-        s = M.max(axis=axis, keepdims=True)
-        return (s + np.log(np.exp(M - s).sum(axis=axis, keepdims=True))).squeeze(axis)
-
-    f, g = np.zeros(len(a)), np.zeros(len(b))
-    for _ in range(50000):
-        f_new = -eps * lse(lb[None, :] + (g[None, :] - C) / eps, axis=1)
-        g_new = -eps * lse(la[:, None] + (f_new[:, None] - C) / eps, axis=0)
-        if max(np.abs(f_new - f).max(), np.abs(g_new - g).max()) < 1e-13:
-            f, g = f_new, g_new
-            break
-        f, g = f_new, g_new
-    return a[:, None] * b[None, :] * np.exp((f[:, None] + g[None, :] - C) / eps), C
 
 
 def test_dual_matches_sinkhorn():
@@ -61,7 +48,7 @@ def test_dual_matches_sinkhorn():
     # duals carry the ~1e-6 gradient contract, so ~1e-6/eps = 5e-5 relative is
     # what convergence guarantees (CI landed at 1.8e-6 relative, 45x this
     # laptop) -- 1e-4 of the largest entry still checks four digits
-    P_ref, C = sinkhorn(X, Y, a, b, EPS)
+    P_ref, C, _ = reference.sinkhorn(X, Y, a, b, EPS, tol=1e-13, iters=50000)
     assert np.abs(P - P_ref).max() < 1e-4 * P_ref.max()
     cost_ref = (P_ref * C).sum()
     assert abs(float(p.eval("ot")) - cost_ref) < 1e-6 * cost_ref

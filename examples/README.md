@@ -5,6 +5,12 @@ against an independent reference (numpy, scipy, closed forms, RK45, finite
 differences, a DST spectral solve), and at most one picture, drawn from the
 solved program. Click through for the program and the story.
 
+A folder holds `<name>.sel` (the program), `run.py` (`setup` / `solve` /
+`check` / `draw`, with `--no-plot` to skip the picture), `reference.py` where
+the independent implementation is big enough to name (imported by both
+`run.py` and the example's test, so there is exactly one copy of it),
+`README.md`, and the picture.
+
 ```
 python examples/make_images.py        # regenerate every picture and verify each one landed (~5 min)
 ```
