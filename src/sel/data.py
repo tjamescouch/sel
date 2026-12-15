@@ -51,7 +51,10 @@ class WindowSet(DataSet):
             y = jax.lax.dynamic_slice(self.tokens, (k + 1,), (n,))
             return (x[0], y[0]) if n == 1 else (x, y)
 
-        return jax.vmap(one)(jnp.asarray(idx))
+        idx = jnp.asarray(idx)
+        if idx.ndim == 0:        # one row, like DataSet.take: chunked full
+            return one(idx)      # averages hand indices over one at a time
+        return jax.vmap(one)(idx)
 
     def first(self):
         return tuple(a[0] for a in self.take(jnp.arange(1)))
@@ -100,6 +103,15 @@ CORPORA = {
         "url": "https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt",
         "sha256": "86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed",
         "about": "1,115,394 characters of Shakespeare (Karpathy's char-rnn data set)",
+    },
+    "tinystories": {
+        # the GPT-4 validation split, pinned to a revision so the checksum holds;
+        # 22.5 MB of simple stories: the corpus small models learn coherent
+        # English from (Eldan & Li 2023). Stories are separated by <|endoftext|>.
+        "url": "https://huggingface.co/datasets/roneneldan/TinyStories/resolve/"
+               "f54c09fd23315a6f9c86f9dc80f725de7d8f9c64/TinyStoriesV2-GPT4-valid.txt",
+        "sha256": "6874bae9a4c1a4e7edcf0e53b86c17817e9cf881fc75ff2368da457b80c0585d",
+        "about": "22,502,601 characters of TinyStories (27,630 stories; Eldan & Li)",
     },
 }
 

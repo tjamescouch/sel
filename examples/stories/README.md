@@ -1,0 +1,66 @@
+# A transformer learns English in an hour
+
+`stories.sel` is a causal transformer language model -- embeddings, learned
+positions, three pre-norm multi-head attention + feed-forward blocks, a
+normed softmax head, about 1.4M parameters -- in under 40 lines, trained on
+[TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories)
+(Eldan & Li 2023) at about 5,000 characters/second on a laptop CPU, in
+float64.
+
+```
+python examples/stories/run.py            # about an hour; writes stories.png
+python examples/stories/run.py --quick    # the same pipeline in a few minutes
+```
+
+<img src="stories.png" width="860" alt="Held-out loss falling past the n-gram yardsticks, and the same story prompt continued at each checkpoint">
+
+The corpus (22.5 MB, auto-downloaded and checksummed) is the one built so
+that small models produce *coherent* English: an hour is enough to watch the
+samples pass from noise through words to sentences.
+
+## Attention is a soft selection
+
+`%[j; t] score` weights outcome j by `exp(-score / t)`, so one binder line
+is a full attention head -- and the causal mask is nothing but a large score
+on the future, which removes it exactly, not approximately:
+
+```
+attn(dm, dk, nh) ? Wq[nh, dk, dm], Wk[nh, dk, dm], Wv[nh, dk, dm], Wo[nh, dm, dk] = \xs. y
+  where q[h, i] = Wq[h] norm(xs[i]),
+        k[h, j] = Wk[h] norm(xs[j]),
+        v[h, j] = Wv[h] norm(xs[j]),
+        y[i] = xs[i] + +[h: 0..nh-1] Wo[h] E[j ~ %[j; sqrt(dk)] M[i, j] - q[h, i] . k[h, j]] v[h, j]
+```
+
+Writing q, k, v once per position in the `where` block (rather than inside
+the pairwise expectation) is what keeps the solver's memory linear in
+context length times heads, not quadratic times model width.
+
+Training is one line -- the argmin of the expected next-character
+cross-entropy over every window of a 21M-character stream, minibatched Adam
+drawing 64 fresh windows a step from the lazy window set:
+
+```
+fit = @ E[(x, y) ~ Dtr] +[i] xent(net(x)[i], y[i]) / L
+fit via adam(0.001, 350) batch 64 measure 1024
+```
+
+`run.py` calls `fit` six times; the parameter store carries across runs, so
+each call is a checkpoint, and the same held-out story opening is continued
+at every one.
+
+## The checks
+
+* **The model is exactly the formulas on the page.** `reference.py`
+  re-implements the forward pass in plain numpy, straight from the SEL
+  text, and the solved parameters give the same held-out loss to ~1e-12
+  and the same logits to 1e-9 (`tests/test_stories.py` checks this per
+  logit).
+* **It beats counting.** Add-alpha-smoothed n-gram models built from the
+  full training stream are the classical yardstick; the run asserts the
+  transformer's held-out loss lands below the 4-gram model, and the picture
+  shows it passing 2-, 3- and 4-gram counts on the way down.
+
+Held-out loss is measured on the last 256k characters of the stream, never
+trained on -- a contiguous tail, because random window splits leak almost
+every character of a test window into training.

@@ -342,6 +342,7 @@ Strings name files, relative to the program file.
 | Call | Gives |
 | --- | --- |
 | `corpus("tinyshakespeare")` | a standard corpus, downloaded once to `$SEL_CACHE` (default `~/.cache/sel`), SHA-256 checked |
+| `corpus("tinystories")` | 22.5 MB of TinyStories (Eldan & Li): simple stories small models learn coherent English from |
 | `text("file.txt")`, `text("file.txt", "word")` | a character (or word) corpus |
 | `vocab(C)` | vocabulary size |
 | `windows(C, n)` | rows `(x, y)`: n tokens and the same window one step on |

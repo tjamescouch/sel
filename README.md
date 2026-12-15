@@ -116,6 +116,7 @@ program: see the **[example gallery](examples/README.md)**.
 | [`examples/swarm/`](examples/swarm/) | 24 agents crossing a ring under 15,732 pairwise separation constraints (augmented Lagrangian): the crossing becomes a vortex, the closest pair rides exactly on `dmin`, and scipy's SLSQP reaches the same objective to nine digits on a small instance of the same program |
 | [`examples/geodesic/`](examples/geodesic/) | The metric tensor is the program: a fan of 24 geodesics as **one** selection over `g_ab(x) v^a v^b` — lensed around a hill (scipy's geodesic-ODE solve 3e-5 away), then the same fan in the Poincaré half-plane, matching the exact circles and `acosh` distances |
 | [`examples/maxwell/`](examples/maxwell/) | Maxwell's equations in tensor form: `d_mu F^{mu nu} = J^nu` and the Bianchi identity, solved for the field-strength tensor of a radiating dipole as one spacetime least-squares selection — the light cone found, not imposed; an independent FDTD solve agrees to ~1e-3 |
+| [`examples/stories/`](examples/stories/) | A transformer learns English in an hour: 1.4M parameters on TinyStories, attention written as the softmin binder (`%[j] score` — the causal mask is just a large score), trained as one argmin over a 21M-character stream; the solved model equals an independent numpy forward pass to 1e-12 and beats every smoothed n-gram yardstick |
 
 ## Compiles to standalone JAX
 

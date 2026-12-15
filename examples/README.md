@@ -18,6 +18,12 @@ python examples/make_images.py        # regenerate every picture and verify each
 <table>
 <tr>
 <td align="center" colspan="2">
+  <a href="stories/"><img src="stories/stories.png" width="860" alt="Held-out loss falling past the n-gram yardsticks, and the same story prompt continued at each checkpoint"></a><br>
+  <b><a href="stories/">stories</a></b> — a transformer learns English in an hour: 1.4M parameters on TinyStories, attention as the softmin binder, trained as one argmin;<br>the solved model equals an independent numpy forward pass to 1e-12 and beats every n-gram yardstick
+</td>
+</tr>
+<tr>
+<td align="center" colspan="2">
   <a href="orbitals/"><img src="orbitals/orbitals.png" width="860" alt="The 1s, 2p and 3d electron clouds of an artificial atom"></a><br>
   <b><a href="orbitals/">orbitals</a></b> — the s, p and d shells of an artificial atom (a quantum dot), each a selection over a function of three variables;<br>the clouds are draws from each solved orbital's own |ψ|², and the energies match the closed forms to ~2e-5
 </td>
