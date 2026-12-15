@@ -59,8 +59,8 @@ print(f"[solved in {time.time() - t0:.1f} s: {N + M} duals, "
 # already the feasibility check -- assert it anyway, independently of JAX
 print(f"marginals: |P1 - a| {np.abs(P.sum(1) - a).max():.2e}, "
       f"|P'1 - b| {np.abs(P.sum(0) - b).max():.2e}")
-assert np.abs(P.sum(1) - a).max() < 1e-8
-assert np.abs(P.sum(0) - b).max() < 1e-8
+assert np.abs(P.sum(1) - a).max() < 1e-6
+assert np.abs(P.sum(0) - b).max() < 1e-6
 
 # independent reference: log-domain Sinkhorn (max-shifted), run to 1e-12
 C = ((X[:, None, :] - Y[None, :, :]) ** 2).sum(-1)

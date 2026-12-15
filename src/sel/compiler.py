@@ -1088,8 +1088,9 @@ class Compiler:
         plan = strategy_plan(self.prog.ev, name, None)
         if plan.method not in (None, "gda"):
             raise CompileError(f"'{name}': games compile via gda(lr, steps)")
-        lr = float(plan.args[0]) if plan.args else 0.05
-        steps = int(plan.args[1]) if len(plan.args) > 1 else 5000
+        codes = self.via_args_code(name) or []
+        lr = f"float({codes[0]})" if codes else "0.05"
+        steps = f"int({codes[1]})" if len(codes) > 1 else "5000"
         outer_sign = 1.0 if nd.kind in ("argmin", "min") else -1.0
         xv, yv = self.py(bx.name), self.py(by.name)
         self.emit("")
@@ -1129,6 +1130,16 @@ class Compiler:
             "-np.inf" if x == -inf else "np.inf" if x == inf else repr(float(x))
             for x in arr) + "]"
         return f"({fmt(lo)}, {fmt(hi)})"
+
+    def via_args_code(self, name: str) -> list | None:
+        """The strategy line's solver arguments as compiled expressions, so a
+        data name in them (via sgd(lr, 5)) stays an argument of program()
+        instead of a value baked in at compile time."""
+        lines = self.prog.strategies.get(name)
+        solver = lines[0].solver if lines else None
+        if isinstance(solver, N.Call):
+            return [self.expr(a, Scope()) for a in solver.args]
+        return None
 
     def rule_step(self, name: str, plan) -> tuple:
         """(SEL name, state count) of a strategy's step rule; it must be a
@@ -1254,9 +1265,12 @@ class Compiler:
         if method == "rule":
             step_name, nstate = self.rule_step(name, plan)
             steps = int(plan.steps) if plan.steps else 2000
-            args = f"{self.py(step_name)}, {steps}, {nstate}"
+            args, nargs = f"{self.py(step_name)}, {steps}, {nstate}", 3
         else:
-            args = ", ".join(repr(a if not hasattr(a, 'item') else a.item()) for a in plan.args)
+            codes = self.via_args_code(name)
+            if codes is None:
+                codes = [repr(a if not hasattr(a, 'item') else a.item()) for a in plan.args]
+            args, nargs = ", ".join(codes), len(codes)
         extra = ""
         if plan.warmup:
             extra += f", warmup={int(plan.warmup)}"
@@ -1270,7 +1284,7 @@ class Compiler:
             extra += f", eq={py}_constraints"
         if ineq_list:
             extra += f", ineq={py}_ineq"
-        call = (f"solve({method!r}, {py}_objective, {{}}, args=({args}{',' if len(plan.args) == 1 else ''}),"
+        call = (f"solve({method!r}, {py}_objective, {{}}, args=({args}{',' if nargs == 1 else ''}),"
                 f" seed={{}}, batch={plan.batch!r}, sign={sign}, cx=CX{extra})")
         self.emit(f"def {py}_solve(params=None, seed=0):")
         if plan.seeds and not mods:
@@ -1325,7 +1339,8 @@ class Compiler:
             step_name, nstate = self.rule_step(name, plan)
             lr, steps = None, int(plan.steps) if plan.steps else 100
         else:
-            lr, steps = (float(plan.args[0]), int(plan.args[1])) if len(plan.args) > 1 else (1e-2, 100)
+            codes = self.via_args_code(name) or []
+            lr, steps = (f"float({codes[0]})", f"int({codes[1]})") if len(codes) > 1 else ("1e-2", "100")
         py = self.py(name)
         self.emit("")
         self.emit(f"# ---- {name}: iterated {body.kind}, each step {plan.text}, {plan.iterations} iterations")

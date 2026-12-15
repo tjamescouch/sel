@@ -49,7 +49,7 @@ python examples/make_images.py        # regenerate every picture and verify each
 <tr>
 <td align="center" colspan="2">
   <a href="swarm/"><img src="swarm/swarm.png" width="760" alt="The swarm crossing: a vortex of 24 collision-constrained trajectories"></a><br>
-  <b><a href="swarm/">swarm</a></b> — 24 agents crossing a ring under 32,832 separation constraints: the crossing becomes a vortex,<br>the closest pair rides exactly on dmin, and scipy's SLSQP lands on the same objective to nine digits
+  <b><a href="swarm/">swarm</a></b> — 24 agents crossing a ring under 15,732 pairwise separation constraints: the crossing becomes a vortex,<br>the closest pair rides exactly on dmin, and scipy's SLSQP lands on the same objective to nine digits (on a small instance of the same program)
 </td>
 </tr>
 <tr>

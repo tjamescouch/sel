@@ -128,3 +128,36 @@ cavity via newton disc v: cheb(12, 12)
 """, "cavity")
     assert w.converged
     assert "strict local minimum" in w.note
+
+
+# ------------------------------------------- curved valleys (bug report 2)
+
+def test_curved_valley_of_minimisers_is_not_called_a_rise():
+    # every point of the unit circle minimises; the straight probe leaves the
+    # valley and must not read that as the objective rising
+    w = run("f = @[x: [2]] (||x||^2 - 1)^2\nf via lbfgs start x: x0",
+            data={"x0": np.array([1.0, 0.3])})
+    assert w.converged
+    assert "rises" not in w.note
+    assert "strict" not in w.note
+    assert "not be unique" in w.note or "inconclusive" in w.note
+
+
+def test_round_off_lifted_null_eigenvalue_is_not_strict():
+    # an exact symmetry's zero eigenvalue, lifted just above tolerance by
+    # assembly round-off, must not certify a strict minimum
+    import jax
+    import jax.numpy as jnp
+    from sel.solvers import curvature_verdict
+    F = lambda z: (jnp.sum(z**2) - 1.0)**2
+    x = jnp.array([0.6, 0.8])
+    H = np.asarray(jax.hessian(lambda z: F(z))(x)) + 2e-10 * np.eye(2)
+    verdict, _ = curvature_verdict(F, x, "argmin", H=H)
+    assert verdict == "flat"
+
+
+def test_soft_but_genuine_minimum_still_counts():
+    w = run("f = @[x: [2]] x[0]^2 + 1e-9 x[1]^2\nf via lbfgs")
+    assert w.converged
+    assert "strict local minimum" in w.note or "rises" in w.note
+    assert "saddle" not in w.note

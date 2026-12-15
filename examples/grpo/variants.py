@@ -15,35 +15,42 @@ import numpy as np
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent.parent))
 
-ADV = "A[g]   = (R[g] - mean(R)) / (std(R) + 1e-6)"
-CLIP = "clip(rho[g], 1 - e, 1 + e)"
-EXACT = '''surrogate(W, Wo, c) = E[a ~ pi(Wo, c)] min(rho(a) A(a), clip(rho(a), 1 - e, 1 + e) A(a))
+# Each variant replaces whole definitions of grpo.sel by name (Program.edit);
+# EDITS below is the whole diff for each. A[g] is the advantage line inside
+# surrogate's where block; clip-higher rewrites surrogate itself.
+SURR = """surrogate(W, Wo, c) = +[g] min(rho[g] A[g], clip(rho[g], 1 - e, 1 + 0.28) A[g]) / G
+  where s      = draw(pi(Wo, c), G)
+        R[g]   = r[c, s[g]]
+        A[g]   = (R[g] - mean(R)) / (std(R) + 1e-6)
+        rho[g] = exp(logp(W, c, s[g]) - logp(Wo, c, s[g]))"""
+EXACT = """surrogate(W, Wo, c) = E[a ~ pi(Wo, c)] min(rho(a) A(a), clip(rho(a), 1 - e, 1 + e) A(a))
   where V      = E[a ~ pi(Wo, c)] r[c, a]
         sd     = sqrt(E[a ~ pi(Wo, c)] (r[c, a] - V)^2)
         A(a)   = (r[c, a] - V) / (sd + 1e-6)
-        rho(a) = exp(logp(W, c, a) - logp(Wo, c, a))
-'''
+        rho(a) = exp(logp(W, c, a) - logp(Wo, c, a))"""
 
-# name -> (program edits {old line fragment: new}, data overrides)
+# name -> (definitions to replace {name: new definition}, data overrides)
 VARIANTS = {
     "GRPO": ({}, {}),
-    "Dr. GRPO (no std)": ({ADV: "A[g]   = R[g] - mean(R)"}, {}),
-    "clip-higher (DAPO)": ({CLIP: "clip(rho[g], 1 - e, 1 + 0.28)"}, {}),
-    "RLOO baseline": ({ADV: "A[g]   = R[g] - (G mean(R) - R[g]) / (G - 1)"}, {}),
+    "Dr. GRPO (no std)": ({"A": "A[g] = R[g] - mean(R)"}, {}),
+    "clip-higher (DAPO)": ({"surrogate": SURR}, {}),
+    "RLOO baseline": ({"A": "A[g] = R[g] - (G mean(R) - R[g]) / (G - 1)"}, {}),
     "no KL": ({}, {"b": 0.0}),
     "G = 16": ({}, {"G": 16}),
-    "shrunk baseline": ({ADV: "A[g]   = R[g] - (G mean(R) + p0) / (G + 1)"}, {}),
-    "exact (G -> inf)": ("EXACT", {}),
-    "shrunk baseline, no KL": ({ADV: "A[g]   = R[g] - (G mean(R) + p0) / (G + 1)"}, {"b": 0.0}),
-    "Dr. GRPO, no KL": ({ADV: "A[g]   = R[g] - mean(R)"}, {"b": 0.0}),
+    "shrunk baseline": ({"A": "A[g] = R[g] - (G mean(R) + p0) / (G + 1)"}, {}),
+    "exact (G -> inf)": ({"surrogate": EXACT}, {}),
+    "shrunk baseline, no KL": ({"A": "A[g] = R[g] - (G mean(R) + p0) / (G + 1)"}, {"b": 0.0}),
+    "Dr. GRPO, no KL": ({"A": "A[g] = R[g] - mean(R)"}, {"b": 0.0}),
 }
 
 
 SHARED = "--shared" in sys.argv
 # A shared-parameter policy, closer to a language model: logits = F[c] . (W Y[a]) with one
 # D x D matrix W for all prompts, instead of a separate row of logits per prompt.
-POLICY_EDITS = {"pi(W, c)      = %[a] -W[c, a]": "pi(W, c)      = %[a] -(F[c] . (W Y[a]))",
-                "@+[W: [C, K]]": "@+[W: [D, D]]"}
+POLICY_EDITS = {
+    "pi": "pi(W, c) = %[a] -(F[c] . (W Y[a]))",
+    "th": "th[k] = @+[W: [D, D]] E[c ~ prompts] surrogate(W, th[k-1], c) - b kl(W, c)",
+}
 
 
 def make_task(C=32, K=16, G=8, D=8):
@@ -59,18 +66,11 @@ def make_task(C=32, K=16, G=8, D=8):
 
 
 def program(edits):
-    src = (HERE / "grpo.sel").read_text()
+    from sel import Program
+    p = Program((HERE / "grpo.sel").read_text())
     if SHARED:
-        for old, new in POLICY_EDITS.items():
-            src = src.replace(old, new)
-    if edits == "EXACT":
-        start = src.index("surrogate(W, Wo, c) =")
-        end = src.index("kl(W, c)")
-        return src[:start] + EXACT + "\n" + src[end:]
-    for old, new in edits.items():
-        assert old in src, old
-        src = src.replace(old, new)
-    return src
+        p = p.edit(**POLICY_EDITS)
+    return p.edit(**edits).source if edits else p.source
 
 
 def run(args):

@@ -100,7 +100,8 @@ ax.set_ylim(0, 4.0)
 ax.set_xlim(-4.4, 4.4)
 ax.set_xlabel("x")
 ax.set_ylabel("energy")
-ax.set_title("Harmonic well  V = x$^2$/2\nexact: $E_n = n + 1/2$, matched to 1e-7")
+ax.set_title("Harmonic well  V = x$^2$/2\nexact: $E_n = n + 1/2$ "
+             "(energies to 4e-12, states to 1e-7)")
 
 xp = np.linspace(-4.6, 4.6, 601)
 Vp = (xp ** 2 - 4) ** 2 / 8

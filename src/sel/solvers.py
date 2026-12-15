@@ -617,9 +617,11 @@ def solve_saddle(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         scale = 1.0 + abs(objective)
         picks = [jnp.asarray(values[g.name]) if g.kind == "var" else g.obj for g in o_groups]
         value = objective if node.kind in ("min", "max") else (picks[0] if len(picks) == 1 else tuple(picks))
+        eg_conv = grad_converged(max(gnx, gny), objective)
         return Witness(label=label, kind=node.kind, values=values, value=value, objective=objective,
                        violation=0.0, method=describe("extragradient", plan), iterations=it,
-                       converged=grad_converged(max(gnx, gny), objective), grad_norm=max(gnx, gny),
+                       converged=eg_conv, grad_norm=max(gnx, gny),
+                       reason="gradient" if eg_conv else "iteration limit",
                        note=("saddle point by extragradient (deterministic); the gradient norm "
                              "covers both players; for non-convex games this is a local "
                              "equilibrium at best"))
@@ -664,6 +666,7 @@ def solve_saddle(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     return Witness(label=label, kind=node.kind, values=values, value=value, objective=objective,
                    violation=0.0, method=describe(method, plan), iterations=steps,
                    converged=(max(gnx, gny) <= 1e-6 * scale) or None, grad_norm=max(gnx, gny),
+                   reason="budget",
                    note=("saddle point by alternating gradient descent-ascent with fresh noise"
                          + (f" and minibatches of {plan.batch}" if plan.batch else "")
                          + " each step; the gradient norm covers both players on the full data; "
@@ -767,12 +770,17 @@ def curvature_verdict(F, x, kind: str, H=None):
 
     An ill-conditioned basis is not a flat objective, so eigenvalue ratios
     alone cannot decide (a resolved spectral problem reaches lambda_min /
-    lambda_max ~ 1e-9 while strictly convex). Three stages: Jacobi-scale the
-    Hessian (D^-1/2 H D^-1/2 removes basis-induced spread, keeps true null
-    directions null); compare against an assembly round-off tolerance; and in
-    the remaining grey zone ask the objective itself along the softest
-    direction -- a flat valley leaves it unchanged to round-off, a conditioned
-    minimum rises."""
+    lambda_max ~ 1e-9 while strictly convex), and a near-null eigenvalue is
+    not trustworthy either way: assembly round-off lifts an exact symmetry's
+    zero above any fixed tolerance. Three stages: Jacobi-scale the Hessian
+    (D^-1/2 H D^-1/2 removes basis-induced spread, keeps true null directions
+    null); accept only clearly positive curvature outright; and in the grey
+    zone ask the objective itself along the softest direction at two step
+    sizes, t and t/10. True quadratic curvature scales the second difference
+    by ~100; a straight step leaving a curved valley (or a quartic bottom)
+    scales it by ~10,000, and only the quadratic case counts as a rise -- a
+    curved valley of minimisers would otherwise read as rising at any single
+    step size."""
     x = jnp.asarray(x, dtype=jnp.float64)
     if H is None:
         H = _hessian_fn(lambda z: F(z))(x)
@@ -794,7 +802,7 @@ def curvature_verdict(F, x, kind: str, H=None):
         return "saddle", (f"the gradient vanishes but this is a saddle point, not a {which}: "
                           f"the Hessian has a negative curvature direction -- try seeds 0..9 "
                           "or an explicit start (start x: v0 on the strategy line)")
-    if lmin > tol:
+    if lmin > 1e-8 * lmax:
         return "strict", (f"a strict local {which}: the Hessian at the solution is positive "
                           "definite; global optimality is still not checked")
     ratio = lmin / lmax
@@ -804,22 +812,33 @@ def curvature_verdict(F, x, kind: str, H=None):
         v = jnp.asarray(v / nv)
         t = 1.0 + float(jnp.linalg.norm(x))
         try:
-            f0, fp, fm = float(F(x)), float(F(x + t * v)), float(F(x - t * v))
-            if all(map(np.isfinite, (f0, fp, fm))):
+            f0 = float(F(x))
+            fp, fm = float(F(x + t * v)), float(F(x - t * v))
+            fp1, fm1 = float(F(x + 0.1 * t * v)), float(F(x - 0.1 * t * v))
+            if all(map(np.isfinite, (f0, fp, fm, fp1, fm1))):
                 d2 = fp + fm - 2.0 * f0
+                d21 = fp1 + fm1 - 2.0 * f0
                 floor = 64 * np.finfo(np.float64).eps * (1.0 + abs(f0) + abs(fp) + abs(fm))
-                if d2 > floor:
+                floor1 = 64 * np.finfo(np.float64).eps * (1.0 + abs(f0) + abs(fp1) + abs(fm1))
+                if d2 < -floor or d21 < -floor1:
+                    return "saddle", (f"the gradient vanishes but this is not a {which}: the "
+                                      "objective falls along the Hessian's softest direction "
+                                      "-- try seeds 0..9 or an explicit start (start x: v0 on the strategy line)")
+                if d2 > floor and d21 > floor1 and d2 < 1e3 * d21:
+                    # second differences scale like t^2: true curvature, not a
+                    # straight step out of a curved valley (which scales ~t^4)
+                    if lmin > tol:
+                        return "strict", (
+                            f"a strict local {which}: the Hessian at the solution is positive "
+                            "definite; global optimality is still not checked")
                     return "strict", (
                         f"a local {which}: the Hessian is badly conditioned "
                         f"(lambda_min/lambda_max ~ {ratio:.1g}), but the objective rises "
                         "along its softest direction; global optimality is still not checked")
-                if d2 < -floor:
-                    return "saddle", (f"the gradient vanishes but this is not a {which}: the "
-                                      "objective falls along the Hessian's softest direction "
-                                      "-- try seeds 0..9 or an explicit start (start x: v0 on the strategy line)")
-                return "flat", (f"the Hessian at the solution is singular (a flat direction), "
-                                f"so the {which[:5]}izer is not unique -- or the curvature "
-                                "test is inconclusive")
+                return "flat", (f"the Hessian at the solution is singular or nearly so along "
+                                f"its softest direction, so the {which[:5]}izer is likely "
+                                "not unique (a flat or curved valley of solutions) -- or the "
+                                "curvature test is inconclusive")
         except Exception:
             pass
     return "flat", (f"the Hessian is badly conditioned (lambda_min/lambda_max ~ {ratio:.1g}); "
@@ -1007,10 +1026,11 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
 
     # second-order evidence at the solution (unconstrained smooth deterministic
     # problems up to the dense-Newton size): saddle / flat / strict verdict
-    verdict, curv_note = None, ""
+    verdict, curv_note, curv_tried = None, "", False
     if (method in GRADIENT_METHODS and method not in STOCHASTIC and not kinks
             and not pb.cons and info.get("converged") and np.isfinite(fx)
             and (0 < x0.size <= NEWTON_DENSE_MAX or info.get("hessian") is not None)):
+        curv_tried = True
         try:
             verdict, curv_note = curvature_verdict(F, x, node.kind, H=info.get("hessian"))
         except Exception:
@@ -1088,6 +1108,20 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
             direction = "above" if node.kind in ("argmax", "max") else "below"
             note += (f"; the objective appears unbounded {direction}: the iterates ran away "
                      f"(|x| ~ {xn:.1g})")
+    # machine-readable verdicts (feature request F3): the stop reason and the
+    # curvature verdict as fields, so scripts need not parse the note
+    curvature = verdict if verdict is not None else ("inconclusive" if curv_tried else None)
+    if method in STOCHASTIC:
+        reason = "budget"
+    elif info.get("infeasible"):
+        reason = "constraints"
+    elif info.get("converged") or verdict == "saddle" or info.get("requad"):
+        reason = "gradient"      # the first-order test passed (whatever came after it)
+    else:
+        stop = (info.get("stop") or "").lower()
+        reason = ("iteration limit" if "iteration limit" in stop
+                  else "stalled" if stop else None)
+
     # the selection's scope, with its where-definitions bound over the solved
     # values, so w.fn("psi") works without defining psi twice
     env3 = pb.env
@@ -1098,7 +1132,8 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
                    violation=info["violation"], method=describe(method, plan),
                    iterations=info["iterations"], converged=info["converged"],
                    grad_norm=info.get("grad_norm"), starts=starts if len(starts) > 1 else [],
-                   note=note, inner=inner, distinct=distinct, scope=(ev, env3))
+                   note=note, inner=inner, distinct=distinct, scope=(ev, env3),
+                   reason=reason, curvature=curvature)
 
 
 def solve_differentiable(ev, sel: Selection):

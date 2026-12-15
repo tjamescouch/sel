@@ -51,6 +51,7 @@ _PRELUDE_STMTS = None
 class Program:
     def __init__(self, source: str, data: dict | None = None, seed: int = 0, samples: int = 64,
                  base_dir: str | None = None):
+        self._ctor = {"data": dict(data or {}), "seed": seed, "samples": samples}
         self.source = source
         self.base_dir = base_dir          # where relative paths in csv("..."), images("...") start
         self.stmts = parse(source)
@@ -134,6 +135,346 @@ class Program:
         """Evaluate an expression (source text or syntax node) in the program's scope."""
         node = parse_expr(expr) if isinstance(expr, str) else expr
         return to_python(self.ev.value(self.ev.eval(node, self.globals)))
+
+    # ------------------------------------------------- sweep / refine / edit
+
+    def _spawn(self, source: str | None = None, data: dict | None = None,
+               seed: int | None = None) -> "Program":
+        c = self._ctor
+        return Program(self.source if source is None else source,
+                       {**c["data"], **(data or {})},
+                       c["seed"] if seed is None else seed, c["samples"], self.base_dir)
+
+    def sweep(self, name: str, via: str | None = None, **axes) -> "Sweep":
+        """Solve `name` once per combination of the named settings.
+
+            s = p.sweep("fit", lr=[0.02, 0.05, 0.1], seed=range(8))
+            s.objective          # array, shape (3, 8)
+            s["w"]               # solutions, stacked on the sweep axes
+            s.witnesses[2, 0]    # the full witness of lr=0.1, seed=0
+
+        Each keyword names a data symbol of the program (`seed` sweeps the
+        program seed instead); every combination runs in its own fresh
+        program, so each entry equals a separate `Program(source,
+        data={...}, seed=s).run(name)` with the same values. Runs are
+        sequential; results come back as labelled arrays."""
+        import itertools
+        if not axes:
+            raise SelError("sweep needs at least one axis, e.g. sweep('fit', lr=[0.01, 0.1])")
+        keys, vals = list(axes), [list(v) for v in axes.values()]
+        for k, v in zip(keys, vals):
+            if not v:
+                raise SelError(f"sweep axis '{k}' is empty")
+        shape = tuple(len(v) for v in vals)
+        wits = np.empty(shape, dtype=object)
+        for idx in itertools.product(*(range(n) for n in shape)):
+            combo = dict(zip(keys, (v[j] for v, j in zip(vals, idx))))
+            seed = combo.pop("seed", None)
+            prog = self._spawn(data=combo, seed=None if seed is None else int(seed))
+            wits[idx] = prog.run(name, via=via)
+        return Sweep(name, dict(zip(keys, vals)), wits)
+
+    def refine(self, name: str, via: str | None = None, tol: float = 1e-3,
+               **ladders) -> "Refinement":
+        """Solve `name` at rising resolution and report how far it moves.
+
+            r = p.refine("area", v=[(8, 8), (14, 12), (20, 18)])
+            r.resolved           # the last refinement left the objective alone
+            print(r)             # the per-level table
+
+        Each keyword names what grows: a function unknown of the selection
+        (levels are its `disc ... cheb(...)` sizes, one entry per argument;
+        each solve warm-starts from the previous level's coefficients,
+        zero-padded), `quad` (the quadrature points), or a data symbol such
+        as a mode count (levels are its values). All ladders must have the
+        same length. The witness certifies only the discretised problem it
+        was handed; this ladder is the check *across* discretisations --
+        `resolved` means the last step moved the objective by less than
+        `tol` (relative), and an under-resolved program is flagged because
+        its last step still moves it."""
+        import dataclasses
+
+        from .printer import to_ascii
+        if not ladders:
+            raise SelError("refine needs a ladder, e.g. refine('area', v=[(8, 8), (16, 16)])")
+        keys, vals = list(ladders), [list(v) for v in ladders.values()]
+        L = len(vals[0])
+        if any(len(v) != L for v in vals) or L < 2:
+            raise SelError("refine ladders must all have the same length, at least 2")
+
+        stmt = None
+        if via is not None:
+            stmt = parse(f"{name} via {via}")[0]
+        elif self.strategies.get(name):
+            stmt = self.strategies[name][0]
+        disc_targets = {o.target for o in (stmt.options if stmt else ()) if o.key == "disc"}
+        grow_disc = [k for k in keys if k in disc_targets or (k == "quad" and stmt is not None)]
+        grow_data = [k for k in keys if k not in grow_disc]
+        for k in grow_data:
+            if not self.globals.has(k):
+                raise SelError(f"refine: '{k}' is neither a disc unknown on the strategy line "
+                               f"of '{name}' nor a data symbol of the program")
+
+        wits, objectives, sol_moves, start = [], [], [None], None
+        for i in range(L):
+            level = dict(zip(keys, (v[i] for v in vals)))
+            via_i = via
+            if stmt is not None and grow_disc:
+                opts = []
+                for o in stmt.options:
+                    if o.key == "disc" and o.target in level:
+                        dims = level[o.target]
+                        dims = dims if isinstance(dims, (tuple, list)) else (dims,)
+                        opts.append(dataclasses.replace(
+                            o, value=parse_expr(f"cheb({', '.join(str(int(d)) for d in dims)})")))
+                    elif o.key == "quad" and "quad" in level:
+                        opts.append(dataclasses.replace(o, value=parse_expr(str(int(level["quad"])))))
+                    else:
+                        opts.append(o)
+                if "quad" in level and not any(o.key == "quad" for o in opts):
+                    opts.append(N.Option("quad", None, parse_expr(str(int(level["quad"])))))
+                via_i = to_ascii([dataclasses.replace(stmt, options=tuple(opts))]).split(" via ", 1)[1]
+            prog = self._spawn(data={k: level[k] for k in grow_data})
+            try:
+                w = prog.run(name, via=via_i, start=start)
+            except SelError as err:
+                if start and "has shape" in str(err):   # a data level changed a shape under us
+                    w = prog.run(name, via=via_i, start=None)
+                else:
+                    raise
+            wits.append(w)
+            objectives.append(w.objective)
+            if i:
+                sol_moves.append(_solution_move(wits[-2], w))
+            start = _warm_start(w, {k: level[k] for k in grow_disc if k != "quad"},
+                                keep_vars=not grow_data)
+        moves = [abs(b - a) / (1.0 + abs(b)) for a, b in zip(objectives, objectives[1:])]
+        return Refinement(name, dict(zip(keys, vals)), wits,
+                          np.asarray(objectives), [None] + moves, sol_moves, tol)
+
+    def edit(self, **replacements) -> "Program":
+        """A new program with named definitions replaced, `where` blocks
+        included -- no string surgery:
+
+            p2 = p.edit(A='A[g] = R[g] - mean(R)')
+
+        Each keyword names the definition; its value is the full replacement
+        definition in SEL. The name must resolve to exactly one definition
+        (missing or ambiguous names raise). The new program keeps this one's
+        data, seed and samples; its source is pretty-printed, so comments
+        are not carried over."""
+        import dataclasses
+
+        from .printer import to_ascii
+        stmts = list(self.stmts)
+        for name, text in replacements.items():
+            parsed = parse(text)
+            if len(parsed) != 1 or not isinstance(parsed[0], N.Def):
+                raise SelError(f"edit {name}: give one definition, e.g. \"{name} = ...\"")
+            new = parsed[0]
+            if new.name != name:
+                raise SelError(f"edit {name}: the replacement defines '{new.name}', not '{name}'")
+
+            found = []        # (where it lives, the Def object itself)
+
+            def scan(defs, host):
+                for d in defs:
+                    if isinstance(d, N.Def):
+                        if d.name == name:
+                            found.append((host, d))
+                        scan(d.where, f"the where block of '{d.name}'")
+
+            scan(stmts, "top level")
+            if not found:
+                raise SelError(f"edit: no definition named '{name}'")
+            if len(found) > 1:
+                # a recurrence family (th[k] and th[0]): the matching index
+                # pattern picks the equation, so base cases are left alone
+                exact = [fd for fd in found if repr(fd[1].index) == repr(new.index)]
+                if len(exact) != 1:
+                    raise SelError(f"edit: '{name}' is ambiguous -- defined at "
+                                   + " and ".join(h for h, _ in found)
+                                   + "; match one definition's index, e.g. "
+                                   f"'{name}[k] = ...' for the general equation")
+                found = exact
+            target = found[0][1]
+
+            def sub(defs):
+                out = []
+                for d in defs:
+                    if d is target:
+                        out.append(new)
+                    elif isinstance(d, N.Def) and d.where:
+                        out.append(dataclasses.replace(d, where=tuple(sub(d.where))))
+                    else:
+                        out.append(d)
+                return out
+
+            stmts = sub(stmts)
+        return self._spawn(source=to_ascii(stmts))
+
+
+def _warm_start(w: Witness, grown: dict, keep_vars: bool) -> dict | None:
+    """The next refinement level's start: Chebyshev coefficients carried over
+    (zero-padded into the grown basis -- the series is nested), tensors as
+    they are when their shapes cannot have changed."""
+    from .solvers import BoundFn
+    start = {}
+    for k, v in w.values.items():
+        if "." in k:
+            continue
+        if isinstance(v, BoundFn):
+            slot = getattr(v.fn, "slot", None)
+            if slot is None:
+                continue
+            c = np.asarray(v.ev.store.values[slot.id])
+            if k in grown:
+                dims = grown[k]
+                dims = tuple(int(d) for d in (dims if isinstance(dims, (tuple, list)) else (dims,)))
+                if c.ndim == len(dims) + 1:         # vector-valued: keep the component axis
+                    dims = (c.shape[0],) + dims
+                if c.ndim != len(dims):
+                    continue
+                out = np.zeros(dims, dtype=c.dtype)
+                sl = tuple(slice(0, min(a, b)) for a, b in zip(c.shape, dims))
+                out[sl] = c[sl]
+                c = out
+            start[k] = c
+        elif keep_vars:
+            try:
+                start[k] = np.asarray(v, dtype=np.float64)
+            except (TypeError, ValueError):
+                continue
+    return start or None
+
+
+def _fn_domains(fn) -> list | None:
+    """The box of a Chebyshev function unknown: ChebNFn keeps .domains, the
+    1-D ChebFn keeps .a and .b."""
+    doms = getattr(fn, "domains", None)
+    if doms is None and hasattr(fn, "a") and hasattr(fn, "b"):
+        doms = [(fn.a, fn.b)]
+    return doms
+
+
+def _solution_move(prev: Witness, cur: Witness) -> float | None:
+    """How far the solution moved between two levels: the largest relative
+    change over the variables the two witnesses can compare -- tensors of one
+    shape directly, function unknowns on a fixed probe grid of their box."""
+    from .solvers import BoundFn
+    moves = []
+    for k, v in cur.values.items():
+        if k not in prev.values:
+            continue
+        u = prev.values[k]
+        if isinstance(v, BoundFn) and isinstance(u, BoundFn):
+            doms = _fn_domains(v.fn)
+            if doms is None or doms != _fn_domains(u.fn):
+                continue
+            r = np.random.default_rng(7)
+            pts = [lo + (hi - lo) * r.random(256) for lo, hi in doms]
+            a, b = np.asarray(u(*pts)), np.asarray(v(*pts))
+            moves.append(float(np.linalg.norm(b - a) / (1.0 + np.linalg.norm(b))))
+        else:
+            try:
+                a, b = np.asarray(u, dtype=np.float64), np.asarray(v, dtype=np.float64)
+            except (TypeError, ValueError):
+                continue
+            if a.shape == b.shape:
+                moves.append(float(np.linalg.norm(b - a) / (1.0 + np.linalg.norm(b))))
+    return max(moves) if moves else None
+
+
+class Sweep:
+    """Labelled results of Program.sweep: one witness per combination."""
+
+    def __init__(self, name: str, axes: dict, witnesses):
+        self.name, self.axes, self.witnesses = name, axes, witnesses
+
+    def _field(self, pick):
+        out = np.empty(self.witnesses.shape)
+        for idx in np.ndindex(self.witnesses.shape):
+            v = pick(self.witnesses[idx])
+            out[idx] = np.nan if v is None else v
+        return out
+
+    @property
+    def objective(self):
+        return self._field(lambda w: w.objective)
+
+    @property
+    def grad_norm(self):
+        return self._field(lambda w: w.grad_norm)
+
+    @property
+    def violation(self):
+        return self._field(lambda w: w.violation)
+
+    @property
+    def converged(self):
+        out = np.empty(self.witnesses.shape, dtype=object)
+        for idx in np.ndindex(self.witnesses.shape):
+            out[idx] = self.witnesses[idx].converged
+        return out
+
+    def __getitem__(self, var: str):
+        first = np.asarray(self.witnesses.flat[0][var])
+        out = np.empty(self.witnesses.shape + first.shape, dtype=first.dtype)
+        for idx in np.ndindex(self.witnesses.shape):
+            out[idx] = np.asarray(self.witnesses[idx][var])
+        return out
+
+    def __repr__(self) -> str:
+        axes = " x ".join(f"{k}({len(v)})" for k, v in self.axes.items())
+        obj = self.objective
+        n = obj.size
+        conv = sum(1 for w in self.witnesses.flat if w.converged)
+        return (f"sweep {self.name} over {axes}: {n} runs, objectives "
+                f"{np.nanmin(obj):.6g} .. {np.nanmax(obj):.6g}, {conv}/{n} converged")
+
+
+class Refinement:
+    """The ladder Program.refine climbed, and whether the answer stopped moving."""
+
+    def __init__(self, name, ladders, witnesses, objectives, moves, sol_moves, tol):
+        self.name, self.ladders, self.witnesses = name, ladders, witnesses
+        self.objectives, self.moves, self.solution_moves = objectives, moves, sol_moves
+        self.tol = tol
+
+    @property
+    def resolved(self) -> bool:
+        """Did the last refinement leave the objective where it was? A stable
+        objective only counts when the last level actually solved: its
+        constraints met, its witness not NOT-converged -- a ladder of failed
+        solves is stable too, and says nothing."""
+        w = self.witnesses[-1]
+        solved = w.converged is not False and not (w.violation and w.violation > 1e-6)
+        return solved and self.moves[-1] is not None and self.moves[-1] < self.tol
+
+    def __repr__(self) -> str:
+        keys = list(self.ladders)
+        rows = [f"refine {self.name} over {', '.join(keys)}: {len(self.witnesses)} levels"]
+        rows.append(f"  {'level':<22} {'objective':>14} {'moved':>10} {'solution moved':>16}")
+        for i, w in enumerate(self.witnesses):
+            level = ", ".join(f"{k}={self.ladders[k][i]}" for k in keys)
+            mv = "--" if self.moves[i] is None else f"{self.moves[i]:.1e}"
+            sm = "--" if self.solution_moves[i] is None else f"{self.solution_moves[i]:.1e}"
+            rows.append(f"  {level:<22} {self.objectives[i]:>14.8g} {mv:>10} {sm:>16}")
+        if self.resolved:
+            rows.append(f"  resolved: the last refinement moved the objective by "
+                        f"{self.moves[-1]:.1e} (< {self.tol:g} relative)")
+        else:
+            w = self.witnesses[-1]
+            if w.converged is False or (w.violation and w.violation > 1e-6):
+                rows.append("  NOT resolved: the last level did not cleanly solve "
+                            f"(stopped on: {w.reason}) -- a stable objective over "
+                            "failed solves says nothing")
+            else:
+                last = "" if self.moves[-1] is None else f" by {self.moves[-1]:.1e}"
+                rows.append(f"  NOT resolved: the last refinement still moved the "
+                            f"objective{last} (>= {self.tol:g} relative) -- keep growing "
+                            + ", ".join(keys))
+        return "\n".join(rows)
 
 
 def load(path, data: dict | None = None, seed: int = 0, samples: int = 64) -> Program:

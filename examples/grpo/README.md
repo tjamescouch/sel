@@ -75,6 +75,7 @@ to 1e-12.
 * The shrunk baseline gives failures a negative advantage even when a whole
   group fails. It looked strong with the tabular policy (0.512 vs 0.418), but
   that gain mostly disappears without KL (0.677 vs 0.673) and with shared
-  parameters. It is not an improvement on this evidence.
+  parameters. At the shared, untuned learning rate used here it is not an
+  improvement; a per-method tuning sweep could still change that ranking.
 * This is a toy bandit, not a language model. It is a fast place to test
   hypotheses before spending compute, not evidence about LLM training.

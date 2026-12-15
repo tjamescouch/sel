@@ -18,7 +18,6 @@ here = pathlib.Path(__file__).parent
 t0 = time.time()
 p = sel.load(here / "soapfilm.sel")
 w = p.run("area")
-v = w["v"]
 print(w)
 print(f"[solved in {time.time() - t0:.1f} s]")
 
@@ -27,7 +26,7 @@ n = 48
 xs = np.linspace(0, 1, n + 1)
 X, Y = np.meshgrid(xs, xs, indexing="ij")
 g = 0.4 * np.sin(2 * np.pi * X) * (1 - Y)
-U = g + X * (1 - X) * Y * (1 - Y) * np.array([[float(v(x, y)) for y in xs] for x in xs])
+U = g + X * (1 - X) * Y * (1 - Y) * np.asarray(w.fn("v", grid=True)(X, Y))
 
 # an independent check: minimise the *discrete* area on the same grid
 h = 1.0 / n

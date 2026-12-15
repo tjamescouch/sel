@@ -14,10 +14,16 @@ import os
 import jax
 import jax.numpy as jnp
 import jax.scipy.optimize  # noqa: F401  (used by bfgs)
+import jax.scipy.sparse.linalg  # noqa: F401  (matrix-free newton)
 import numpy as np
 from jax.flatten_util import ravel_pytree
 
-jax.config.update("jax_enable_x64", True)
+if os.environ.get("SEL_F32", "") == "1":
+    # single precision: 2-30x faster on GPUs, results match f64 to ~1e-6
+    import warnings
+    warnings.filterwarnings("ignore", message="Explicitly requested dtype")
+else:
+    jax.config.update("jax_enable_x64", True)
 
 
 # ---- context: where randomness comes from --------------------------------
@@ -26,14 +32,19 @@ class Ctx:
     """seed + the indices of enclosing data rows / iterations, and (for stochastic
     solvers) the step key and minibatch size."""
 
-    def __init__(self, seed=0, noise=(), step=None, batch=None):
+    def __init__(self, seed=0, noise=(), step=None, batch=None, measure=None):
         self.seed, self.noise, self.step, self.batch = seed, tuple(noise), step, batch
+        self.measure = measure
 
     def push(self, k):
-        return Ctx(self.seed, self.noise + (k,), self.step, self.batch)
+        return Ctx(self.seed, self.noise + (k,), self.step, self.batch, self.measure)
 
     def stochastic(self, step, batch):
         return Ctx(self.seed, self.noise, step, batch)
+
+    def measured(self, n):
+        """Witness measurement on n fixed sampled rows (None: the full data)."""
+        return Ctx(self.seed, self.noise, None, None, n) if n else self
 
     def draw_key(self):
         key = jax.random.fold_in(jax.random.PRNGKey(self.seed), 7919)
@@ -118,6 +129,51 @@ def deriv(f):
     return df
 
 
+def integrate_box(f, domains, n=32):
+    """Tensor-product Gauss-Legendre over a box; f takes one scalar per axis."""
+    x, w = np.polynomial.legendre.leggauss(n)
+    ts = [0.5 * (hi - lo) * x + 0.5 * (hi + lo) for lo, hi in domains]
+    ws = [0.5 * (hi - lo) * w for lo, hi in domains]
+    P = np.stack([g.ravel() for g in np.meshgrid(*ts, indexing="ij")], axis=1)
+    W = np.prod(np.stack([g.ravel() for g in np.meshgrid(*ws, indexing="ij")], axis=1), axis=1)
+    vals = jax.vmap(lambda p: f(*p))(jnp.asarray(P))
+    return jnp.tensordot(jnp.asarray(W), vals, axes=(0, 0))
+
+
+def clenshaw(c, x):
+    """Sum of c[k] T_k(x) over c's leading axis; trailing axes broadcast with x."""
+    c = jnp.asarray(c)
+    shape = jnp.broadcast_shapes(c.shape[1:], jnp.shape(x))
+    if c.shape[0] == 1:
+        return c[0] * jnp.ones(shape, dtype=c.dtype)
+
+    def step(carry, ck):
+        b1, b2 = carry
+        return (ck + 2.0 * x * b1 - b2, b1), None
+
+    zero = jnp.zeros(shape, dtype=c.dtype)
+    (b1, b2), _ = jax.lax.scan(step, (zero, zero), c[:0:-1])
+    return c[0] + x * b1 - b2
+
+
+def cheb_fn(C, domains, out=None):
+    """A function unknown: a tensor-product Chebyshev series as a callable.
+    out=k means a vector-valued unknown (the leading axis of C is the component)."""
+    def at1(c, ts):
+        v = c
+        for (a, b), t in zip(domains, ts):
+            v = clenshaw(v, (2.0 * t - a - b) / (b - a))
+        return v
+
+    def run(*ts):
+        ts = [jnp.asarray(t, dtype=jnp.float64) for t in ts]
+        if out is not None:
+            return jax.vmap(lambda c: at1(c, ts))(jnp.asarray(C))
+        return at1(jnp.asarray(C), ts)
+
+    return run
+
+
 # ---- functions and modules -----------------------------------------------------
 
 def compose(*fs):
@@ -141,8 +197,23 @@ def stack(make, n):
     return compose(*[make() for _ in range(int(n))])
 
 
+def lift(f):
+    """map(f): apply a single-vector function to every row (the leading axis)."""
+    run = lambda xs: jax.vmap(f)(jnp.asarray(xs))
+    run.parts = (f,)
+    return run
+
+
+def par(make, n):
+    """par(n, f): n fresh copies applied to the same input, concatenated on the last axis."""
+    fs = [make() for _ in range(int(n))]
+    run = lambda x: jnp.concatenate([jnp.atleast_1d(jnp.asarray(f(x))) for f in fs], axis=-1)
+    run.parts = tuple(fs)
+    return run
+
+
 _SCOPE = [{}]
-_IDS = itertools.count()
+_IDS = {}      # per-constructor instance counters, so names match the interpreter (lin0, lin1, ...)
 
 
 @contextlib.contextmanager
@@ -158,7 +229,7 @@ class Module:
     """A layer with parameters; calling it reads them from the current parameter scope."""
 
     def __init__(self, name, shapes, body):
-        self.id = f"{name}{next(_IDS)}"
+        self.id = f"{name}{next(_IDS.setdefault(name, itertools.count()))}"
         self.shapes = {k: tuple(int(s) for s in v) for k, v in shapes.items()}
         self.body = body                       # params -> function
 
@@ -207,7 +278,7 @@ def init_modules(mods, key):
 # ---- data -------------------------------------------------------------------
 
 CHUNK_ROWS = 65536      # data sets larger than this are averaged in chunks of CHUNK rows
-CHUNK = 4096
+CHUNK = int(os.environ.get("SEL_CHUNK", 4096))   # rows per chunk: the peak-memory knob
 
 
 class Data:
@@ -243,6 +314,14 @@ def expect_data(D, fn, cx, tag):
     """E[row ~ D] fn(row): the mean over all rows, or over a fresh minibatch in stochastic solvers."""
     if cx.step is not None and cx.batch and cx.batch < D.n:
         idx = jax.random.randint(cx.noise_key(tag), (int(cx.batch),), 0, D.n)
+    elif cx.measure and cx.measure < D.n:
+        # measure N: a FIXED subsample, so the measured objective is deterministic;
+        # chunked like the full path, so memory stays bounded for any N
+        key = jax.random.fold_in(cx.noise_key(tag), 1217)
+        idx = jax.random.randint(key, (int(cx.measure),), 0, D.n)
+        if int(cx.measure) > CHUNK:
+            return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: jnp.asarray(fn(cx.push(k), *D.take(k)))),
+                                        idx, batch_size=CHUNK), axis=0)
     else:
         idx = jnp.arange(D.n)
         if D.n > CHUNK_ROWS:      # bound memory: vectorise in chunks, recompute in the backward pass
@@ -313,6 +392,8 @@ def logdensity(D, x):
 
 
 def expect_normal(D, shape, fn, cx, tag, samples):
+    if shape is None:    # z ~ N(mu, s): the draw's shape is the parameters' broadcast
+        shape = jnp.broadcast_shapes(jnp.shape(D.mu), jnp.shape(D.sigma))
     key = cx.noise_key(tag)
     eps = jax.random.normal(key, (int(samples),) + tuple(shape))
     draws = jnp.asarray(D.mu) + jnp.asarray(D.sigma) * eps
@@ -321,6 +402,10 @@ def expect_normal(D, shape, fn, cx, tag, samples):
 
 
 def KL(p, q):
+    if callable(p):      # bare N: the standard normal
+        p = p()
+    if callable(q):
+        q = q()
     mp, sp = jnp.asarray(p.mu), jnp.asarray(p.sigma)
     mq, sq = jnp.asarray(q.mu), jnp.asarray(q.sigma)
     shape = jnp.broadcast_shapes(mp.shape, sp.shape, mq.shape, sq.shape)
@@ -330,10 +415,176 @@ def KL(p, q):
 
 # ---- solvers ------------------------------------------------------------------
 
+def _min_norm(a, b):
+    """Least-squares solve by SVD: exact on nonsingular systems, no junk along
+    null directions of gauge-singular ones."""
+    u, s, vt = jnp.linalg.svd(a, full_matrices=False)
+    tol = jnp.finfo(a.dtype).eps * max(a.shape) * s[0]
+    si = jnp.where(s > tol, 1.0 / s, 0.0)
+    return vt.T @ (si * (u.T @ b))
+
+
+def _newton_root(g, x0):
+    def step(_, z):
+        return z - _min_norm(jax.jacobian(g)(z), g(z))
+    return jax.lax.fori_loop(0, 30, step, x0)
+
+
+def solve_implicit(f, x0):
+    """A nested selection: argmin of smooth unconstrained f from x0, found by
+    Newton and differentiable by the implicit function theorem (custom_root)."""
+    g = jax.grad(f)
+    return jax.lax.custom_root(g, jnp.ravel(jnp.asarray(x0, dtype=jnp.float64)),
+                               lambda gf, x: _newton_root(gf, x),
+                               lambda gf, y: _min_norm(jax.jacobian(gf)(y), y))
+
+
+def solve_kkt(f, ceq, x0):
+    """A nested selection with equality constraints: Newton on the smooth KKT
+    system [grad f + A^T lam; c(x)] = 0, differentiable via custom_root."""
+    x0 = jnp.ravel(jnp.asarray(x0, dtype=jnp.float64))
+    n = x0.size
+    m = jnp.ravel(ceq(x0)).size
+
+    def kkt(z):
+        x, lam = z[:n], z[n:]
+        gL = jax.grad(f)(x) + jax.jacobian(lambda v: jnp.ravel(ceq(v)))(x).T @ lam
+        return jnp.concatenate([gL, jnp.ravel(ceq(x))])
+
+    z0 = jnp.concatenate([x0, jnp.zeros(m)])
+    z = jax.lax.custom_root(kkt, z0, lambda gf, w: _newton_root(gf, w),
+                            lambda gf, y: _min_norm(jax.jacobian(gf)(y), y))
+    return z[:n]
+
+
+def solve_eq(f, ceq, x0):
+    """A top-level equality-constrained minimum: Newton on the KKT system."""
+    x0 = jnp.ravel(jnp.asarray(x0, dtype=jnp.float64))
+    n = x0.size
+    m = jnp.ravel(ceq(x0)).size
+
+    def kkt(z):
+        x, lam = z[:n], z[n:]
+        gL = jax.grad(f)(x) + jax.jacobian(lambda v: jnp.ravel(ceq(v)))(x).T @ lam
+        return jnp.concatenate([gL, jnp.ravel(ceq(x))])
+
+    z = _newton_root(jax.jit(kkt), jnp.concatenate([x0, jnp.zeros(m)]))
+    x = z[:n]
+    res = float(jnp.linalg.norm(kkt(z)))
+    viol = float(jnp.max(jnp.abs(jnp.ravel(ceq(x))), initial=0.0))
+    return x, {"method": "newton (kkt)", "iterations": 30, "converged": res <= 1e-8,
+               "grad_norm": res, "violation": viol}
+
+
+def gda_scan(f, x0, y0, lr, steps):
+    """A min-max game: alternating gradient descent-ascent as one lax.scan
+    (the minimiser moves first, the maximiser responds -- the interpreter's
+    update order exactly)."""
+    gx, gy = jax.grad(f, argnums=0), jax.grad(f, argnums=1)
+
+    def step(c, _):
+        x, y = c
+        x = x - lr * gx(x, y)
+        y = y + lr * gy(x, y)
+        return (x, y), None
+
+    (x, y), _ = jax.jit(lambda c: jax.lax.scan(step, c, None, length=int(steps)))((
+        jnp.asarray(x0, dtype=jnp.float64), jnp.asarray(y0, dtype=jnp.float64)))
+    gn = float(max(jnp.linalg.norm(gx(x, y)), jnp.linalg.norm(gy(x, y))))
+    return x, y, {"method": "gda", "iterations": int(steps),
+                  "converged": gn <= 1e-6 * (1.0 + abs(float(f(x, y)))) or None,
+                  "grad_norm": gn}
+
+
+def solve_al(f, res_eq, res_ineq, x0, inner="newton", outer=25):
+    """Augmented Lagrangian around a smooth inner solver (the interpreter's
+    constrained() loop): minimise f subject to res_eq = 0 and res_ineq <= 0."""
+    x0 = jnp.asarray(x0, dtype=jnp.float64)
+    eq0 = jnp.ravel(jnp.asarray(res_eq(x0), dtype=jnp.float64)) if res_eq else jnp.zeros(0)
+    in0 = jnp.ravel(jnp.asarray(res_ineq(x0), dtype=jnp.float64)) if res_ineq else jnp.zeros(0)
+
+    def penalty(val, eq, ineq, lam, mu, rho):
+        val = val + lam @ eq + 0.5 * rho * (eq @ eq)
+        return val + (jnp.sum(jnp.maximum(0.0, mu + rho * ineq) ** 2) - jnp.sum(mu ** 2)) / (2 * rho)
+
+    def L(z, lam, mu, rho):
+        eq = jnp.ravel(jnp.asarray(res_eq(z), dtype=jnp.float64)) if res_eq else jnp.zeros(0)
+        ineq = jnp.ravel(jnp.asarray(res_ineq(z), dtype=jnp.float64)) if res_ineq else jnp.zeros(0)
+        return penalty(f(z), eq, ineq, lam, mu, rho)
+
+    solver = {"newton": newton, "lbfgs": lbfgs}.get(inner, newton)
+    lam, mu, rho = jnp.zeros(eq0.size), jnp.zeros(in0.size), 10.0
+    x, total, prev, info, viol = x0, 0, np.inf, {}, np.inf
+    for _ in range(int(outer)):
+        x, info = solver(lambda z: L(z, lam, mu, jnp.asarray(rho)), x)
+        total += info["iterations"]
+        eq = jnp.ravel(jnp.asarray(res_eq(x), dtype=jnp.float64)) if res_eq else jnp.zeros(0)
+        ineq = jnp.ravel(jnp.asarray(res_ineq(x), dtype=jnp.float64)) if res_ineq else jnp.zeros(0)
+        viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
+        lam = lam + rho * eq
+        mu = jnp.maximum(0.0, mu + rho * ineq)
+        if viol < 1e-9:
+            break
+        if viol > 0.25 * prev:
+            rho *= 10.0
+        prev = viol
+    info["iterations"] = total
+    info["violation"] = max(viol, 0.0)
+    if viol > 1e-6 and rho >= 1e6:
+        info["infeasible"] = True
+        info["converged"] = False
+    return x, info
+
+
+def grad_converged(gn, fx, tol=1e-6):
+    """Small gradient relative to |f|, capped so an unbounded objective's huge
+    |f| cannot make any gradient look small; same test as the interpreter."""
+    return (np.isfinite(gn) and np.isfinite(fx)
+            and gn <= max(1e-9, min(tol * (1.0 + abs(fx)), 1e-3)))
+
+
+def _hessian_blocks(g, x, block=8):
+    """Dense Hessian from forward tangents in blocks: shared primal work
+    within a block, memory capped at `block` tangents."""
+    n = x.size
+    nb = -(-n // block)
+    pad = nb * block - n
+    T = jnp.concatenate([jnp.eye(n), jnp.zeros((pad, n))]) if pad else jnp.eye(n)
+    blk = lambda V: jax.vmap(lambda v: jax.jvp(g, (x,), (v,))[1])(V)
+    return jax.lax.map(blk, T.reshape(nb, block, n)).reshape(nb * block, n)[:n]
+
+
+def _dense_hessian(f):
+    """A dense Hessian with bounded peak memory (see _hessian_blocks)."""
+    def H(x):
+        if x.size <= 64:
+            return jax.hessian(f)(x)
+        return _hessian_blocks(jax.grad(f), x)
+    return H
+
+
 def newton(f, x0, max_iter=100):
-    """Damped Newton with backtracking; exact in one step on quadratics."""
-    fj, gj, Hj = jax.jit(f), jax.jit(jax.grad(f)), jax.jit(jax.hessian(f))
+    """Damped Newton with backtracking; exact in one step on quadratics.
+    Above 400 unknowns the step is matrix-free (CG on Hessian-vector products)."""
+    fj, gj, Hj = jax.jit(f), jax.jit(jax.grad(f)), jax.jit(_dense_hessian(f))
     x = jnp.asarray(x0, dtype=jnp.float64)
+    big = x.size > 400
+    hvp = jax.jit(lambda z, v: jax.jvp(gj, (z,), (v,))[1]) if big else None
+    Hconst = None
+    if big:
+        # a quadratic (constant Hessian) assembles H once, column by column,
+        # and every step is an exact dense solve instead of CG
+        try:
+            key = jax.random.PRNGKey(0)
+            vp = jax.random.normal(key, x.shape)
+            a = hvp(x, vp)
+            b2 = hvp(x + jax.random.normal(jax.random.fold_in(key, 1), x.shape), vp)
+            scale = float(jnp.max(jnp.abs(a))) + 1e-12
+            if bool(jnp.all(jnp.isfinite(a))) and bool(jnp.all(jnp.isfinite(b2))) \
+                    and float(jnp.max(jnp.abs(a - b2))) <= 1e-9 * scale:
+                Hconst = _hessian_blocks(gj, x)
+        except Exception:
+            Hconst = None
     fx = fj(x)
     reg, it, converged, gn = 0.0, 0, False, float("nan")
     for it in range(1, max_iter + 1):
@@ -341,13 +592,17 @@ def newton(f, x0, max_iter=100):
         gn = float(jnp.linalg.norm(gx))
         if not np.isfinite(gn):
             break
-        if gn <= 1e-9 * (1.0 + abs(float(fx))):
+        if grad_converged(gn, float(fx), 1e-9):
             converged = True
             break
-        Hx = Hj(x)
+        Hx = Hconst if Hconst is not None else (None if big else Hj(x))
         p, r = None, reg
         for _ in range(16):
-            cand = jnp.linalg.solve(Hx + r * jnp.eye(x.size), -gx)
+            if Hx is None:
+                cand, _ = jax.scipy.sparse.linalg.cg(
+                    lambda v, rr=r: hvp(x, v) + rr * v, -gx, maxiter=int(x.size), tol=1e-12)
+            else:
+                cand = jnp.linalg.solve(Hx + r * jnp.eye(x.size), -gx)
             if bool(jnp.all(jnp.isfinite(cand))) and float(cand @ gx) < 0:
                 p = cand
                 break
@@ -361,19 +616,19 @@ def newton(f, x0, max_iter=100):
                 break
             t *= 0.5
         else:
-            converged = gn <= 1e-6 * (1.0 + abs(float(fx)))
+            converged = grad_converged(gn, float(fx))
             break
         small = float(fx) - float(fn) <= 1e-15 * (1.0 + abs(float(fx)))
         x, fx = x + t * p, fn
         reg = r / 10 if r > 1e-8 else 0.0
         if small and t == 1.0:
             gn = float(jnp.linalg.norm(gj(x)))
-            converged = True
+            converged = grad_converged(gn, float(fx))
             break
     return x, {"method": "newton", "iterations": it, "converged": converged, "grad_norm": gn}
 
 
-def lbfgs(f, x0, maxiter=5000):
+def lbfgs(f, x0, maxiter=5000, bounds=None):
     """L-BFGS-B (SciPy) on a compiled value-and-gradient; BFGS in pure JAX if SciPy is absent."""
     try:
         import scipy.optimize as so
@@ -383,13 +638,26 @@ def lbfgs(f, x0, maxiter=5000):
 
     def fg(z):
         v, g = vg(jnp.asarray(z))
-        return float(v), np.asarray(g, dtype=np.float64)
+        v = float(v)
+        g = np.asarray(g, dtype=np.float64)
+        if not np.isfinite(v) or not np.all(np.isfinite(g)):
+            return np.inf, np.zeros_like(g)    # backtrack instead of accepting a cliff
+        return v, g
 
-    res = so.minimize(fg, np.asarray(x0, dtype=np.float64), jac=True, method="L-BFGS-B",
+    x0 = np.asarray(x0, dtype=np.float64)
+    if bounds is not None:
+        lo, hi = (np.asarray(b, dtype=np.float64) for b in bounds)
+        x0 = np.clip(x0, lo, hi)
+        bounds = list(zip(lo, hi))
+    res = so.minimize(fg, x0, jac=True, method="L-BFGS-B", bounds=bounds,
                       options={"maxiter": int(maxiter), "maxcor": 30, "gtol": 1e-10, "ftol": 1e-15})
-    gn = float(np.linalg.norm(res.jac))
+    x = np.asarray(res.x, dtype=np.float64)
+    fx, g = fg(x)
+    if bounds is not None:                     # at an active bound, project the gradient
+        g = x - np.clip(x - g, lo, hi)
+    gn = float(np.linalg.norm(g))
     return jnp.asarray(res.x), {"method": "lbfgs", "iterations": int(res.nit),
-                                "converged": bool(res.success) or gn <= 1e-6 * (1.0 + abs(float(res.fun))),
+                                "converged": grad_converged(gn, fx),
                                 "grad_norm": gn}
 
 
@@ -398,33 +666,88 @@ def bfgs(f, x0, maxiter=5000):
                                       options={"maxiter": maxiter, "gtol": 1e-10})
     gn = float(jnp.linalg.norm(jax.grad(f)(res.x)))
     return res.x, {"method": "bfgs", "iterations": int(res.nit),
-                   "converged": bool(res.success) or gn <= 1e-6 * (1 + abs(float(res.fun))),
+                   "converged": grad_converged(gn, float(res.fun)),
                    "grad_norm": gn}
 
 
-def first_order(rule, f, x0, lr, steps, seed=0):
-    """Adam or SGD (momentum 0.9) with a fresh step key each step: f(x, key)."""
+def scheduled_lr(lr, t, wu, cosw, total):
+    """Warmup then cosine decay; same expression as the interpreter, so runs match."""
+    f = jnp.where(wu > 0, jnp.minimum(t / jnp.maximum(wu, 1.0), 1.0), 1.0)
+    prog = jnp.maximum(t - wu, 0.0) / jnp.maximum(total - wu, 1.0)
+    return lr * f * jnp.where(cosw > 0, 0.5 * (1.0 + jnp.cos(jnp.pi * prog)), 1.0)
+
+
+def first_order(rule, f, x0, lr, steps, seed=0, warmup=0, decay=None, fm=None):
+    """Adam or SGD (momentum 0.9) with a fresh step key each step: f(x, key).
+    fm measures the final gradient (defaults to f on the full data)."""
     vg = jax.grad(f)
     b1, b2, eps = 0.9, 0.999, 1e-8
     base = jax.random.PRNGKey(seed)
+    wu, cosw, total = float(warmup or 0), 1.0 if decay == "cosine" else 0.0, float(steps)
 
     def body(i, carry):
         x, m, v = carry
         t = i + 1
         gr = vg(x, jax.random.fold_in(base, t))
+        tf = jnp.asarray(t, dtype=jnp.float64)
+        lrt = scheduled_lr(lr, tf, wu, cosw, total)
         if rule == "sgd":
             m = 0.9 * m + gr
-            return x - lr * m, m, v
+            return x - lrt * m, m, v
         m = b1 * m + (1 - b1) * gr
         v = b2 * v + (1 - b2) * gr * gr
-        tf = jnp.asarray(t, dtype=jnp.float64)
-        return x - lr * (m / (1 - b1 ** tf)) / (jnp.sqrt(v / (1 - b2 ** tf)) + eps), m, v
+        return x - lrt * (m / (1 - b1 ** tf)) / (jnp.sqrt(v / (1 - b2 ** tf)) + eps), m, v
 
     x0 = jnp.asarray(x0, dtype=jnp.float64)
     zeros = jnp.zeros_like(x0)
     x, _, _ = jax.jit(lambda x0: jax.lax.fori_loop(0, int(steps), body, (x0, zeros, zeros)))(x0)
-    gn = float(jnp.linalg.norm(jax.jit(jax.grad(lambda z: f(z, None)))(x)))
+    gn = float(jnp.linalg.norm(jax.jit(jax.grad(fm or (lambda z: f(z, None))))(x)))
     return x, {"method": rule, "iterations": int(steps), "converged": None, "grad_norm": gn}
+
+
+def rule_solve(step, nstate, f, x0, unravel, steps, seed=0, fm=None):
+    """A first-order loop whose update is a compiled SEL step function, applied
+    to every parameter tensor separately with `nstate` per-tensor state
+    tensors (zeros to start); fresh step key each step: f(x, key)."""
+    vg = jax.grad(f)
+    base = jax.random.PRNGKey(seed)
+    flat = lambda vs: jnp.concatenate([jnp.ravel(jnp.asarray(v, dtype=jnp.float64)) for v in vs])
+    leaves = lambda s: jax.tree_util.tree_leaves(unravel(s))
+
+    def body(i, carry):
+        x, states = carry
+        gr = vg(x, jax.random.fold_in(base, i + 1))
+        xs, gs, sts = leaves(x), leaves(gr), [leaves(s) for s in states]
+        nx, ns = [], [[] for _ in range(nstate)]
+        for j, (xj, gj) in enumerate(zip(xs, gs)):
+            out = step(xj, gj, *[s[j] for s in sts])
+            out = out if isinstance(out, tuple) else (out,)
+            nx.append(out[0])
+            for k in range(nstate):
+                ns[k].append(out[1 + k])
+        return flat(nx), tuple(flat(s) for s in ns)
+
+    x0 = jnp.asarray(x0, dtype=jnp.float64)
+    zeros = jnp.zeros_like(x0)
+    x, _ = jax.jit(lambda z: jax.lax.fori_loop(
+        0, int(steps), body, (z, tuple(zeros for _ in range(nstate)))))(x0)
+    gn = float(jnp.linalg.norm(jax.jit(jax.grad(fm or (lambda z: f(z, None))))(x)))
+    return x, {"method": "rule", "iterations": int(steps), "converged": None, "grad_norm": gn}
+
+
+def rule_unrolled(step, nstate, f, x0, steps, base, shape):
+    """Inside a compiled loop: a fixed number of SEL step-rule updates (traceable)."""
+    def body(t, carry):
+        x, states = carry
+        g = jax.grad(lambda z: f(z, jax.random.fold_in(base, t)))(x)
+        out = step(x.reshape(shape), g.reshape(shape), *[s.reshape(shape) for s in states])
+        out = out if isinstance(out, tuple) else (out,)
+        return (jnp.ravel(jnp.asarray(out[0], dtype=jnp.float64)),
+                tuple(jnp.ravel(jnp.asarray(o, dtype=jnp.float64)) for o in out[1:]))
+
+    zeros = jnp.zeros_like(x0)
+    x, _ = jax.lax.fori_loop(0, int(steps), body, (x0, tuple(zeros for _ in range(nstate))))
+    return x
 
 
 def unrolled(rule, f, x0, lr, steps, base):
@@ -446,20 +769,53 @@ def unrolled(rule, f, x0, lr, steps, base):
     return x
 
 
-def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, cx=None):
+def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, cx=None,
+          warmup=0, decay=None, measure=None, bounds=None, eq=None, ineq=None):
     """Minimise sign * objective(params, cx) with the named method; returns (params, info).
 
-    `seed` drives the solver's own step keys; the context `cx` carries the program's noise."""
+    `seed` drives the solver's own step keys; the context `cx` carries the
+    program's noise. `bounds` are simple box bounds for L-BFGS-B; `eq`/`ineq`
+    are functions of (params, cx) whose residuals must vanish / stay <= 0:
+    equalities alone solve by KKT, inequalities by augmented Lagrangian."""
     cx = cx or Ctx(0)
     x0, unravel = ravel_pytree(params)
+    if ineq is not None:
+        f = lambda x: sign * objective(unravel(x), cx)
+        req = (lambda x: eq(unravel(x), cx)) if eq is not None else None
+        rin = lambda x: ineq(unravel(x), cx)
+        x, info = solve_al(f, req, rin, x0, inner="lbfgs" if method == "lbfgs" else "newton")
+        info["objective"] = float(objective(unravel(x), cx))
+        return unravel(x), info
+    if eq is not None:
+        f = lambda x: sign * objective(unravel(x), cx)
+        ceq = lambda x: jnp.ravel(jnp.asarray(eq(unravel(x), cx), dtype=jnp.float64))
+        x, info = solve_eq(f, ceq, x0)
+        info["objective"] = float(objective(unravel(x), cx))
+        return unravel(x), info
+    if bounds is not None:
+        f = lambda x: sign * objective(unravel(x), cx)
+        x, info = lbfgs(f, x0, *(args or ()), bounds=bounds)
+        info["objective"] = float(objective(unravel(x), cx))
+        return unravel(x), info
     if method in ("adam", "sgd"):
         lr = float(args[0]) if args else 1e-2
         steps = int(args[1]) if len(args) > 1 else 2000
         f = lambda x, key: sign * objective(unravel(x), cx if key is None else cx.stochastic(key, batch))
-        x, info = first_order(method, f, x0, lr, steps, seed)
-    else:
-        f = lambda x: sign * objective(unravel(x), cx)
-        x, info = {"newton": newton, "lsq": newton, "lbfgs": lbfgs, "bfgs": bfgs}[method](f, x0)
+        cxm = cx.measured(measure)
+        fm = lambda x: sign * objective(unravel(x), cxm)
+        x, info = first_order(method, f, x0, lr, steps, seed, warmup, decay, fm)
+        info["objective"] = float(objective(unravel(x), cxm))
+        return unravel(x), info
+    if method == "rule":
+        step, steps, nstate = args[0], int(args[1]), int(args[2])
+        f = lambda x, key: sign * objective(unravel(x), cx if key is None else cx.stochastic(key, batch))
+        cxm = cx.measured(measure)
+        fm = lambda x: sign * objective(unravel(x), cxm)
+        x, info = rule_solve(step, nstate, f, x0, unravel, steps, seed, fm)
+        info["objective"] = float(objective(unravel(x), cxm))
+        return unravel(x), info
+    f = lambda x: sign * objective(unravel(x), cx)
+    x, info = {"newton": newton, "lsq": newton, "lbfgs": lbfgs, "bfgs": bfgs}[method](f, x0)
     info["objective"] = float(objective(unravel(x), cx))
     return unravel(x), info
 
@@ -489,11 +845,24 @@ def app(f, x):
         if callable(x):
             return compose(x, f)
         return f(*x) if isinstance(x, tuple) else f(x)
+    if callable(x):          # p log p: a tensor juxtaposed with a function scales it
+        return lambda *a: f * x(*a)
     return ap(f, x)
 
 
 def top(v):
     return jnp.argmax(jnp.asarray(v), axis=-1)
+
+
+def topk(v, k):
+    """A 0/1 mask over the last axis marking the k largest entries."""
+    v = jnp.asarray(v)
+    _, idx = jax.lax.top_k(v, int(k))
+    return jnp.sum(jax.nn.one_hot(idx, v.shape[-1], dtype=v.dtype), axis=-2)
+
+
+def concat(*xs):
+    return jnp.concatenate([jnp.atleast_1d(jnp.asarray(x)) for x in xs], axis=-1)
 
 
 def standard(x):
@@ -681,9 +1050,33 @@ def program(*, seed=0, samples=64, base_dir='.'):
     
     def acc(cx=CX):
         return expect_data(Dte(), (lambda cx, x, y: top(clf()(x)) == y), cx, 1034051090)
+    
+    def dx(f):
+        return (lambda x, y: jax.grad((lambda x: f(x, y)))(jnp.asarray(x, dtype=jnp.float64)))
+    
+    def dy(f):
+        return (lambda x, y: jax.grad((lambda y: f(x, y)))(jnp.asarray(y, dtype=jnp.float64)))
+    
+    def lap(f):
+        return (lambda x, y: (jax.grad((lambda x: jax.grad((lambda x: f(x, y)))(jnp.asarray(x, dtype=jnp.float64))))(jnp.asarray(x, dtype=jnp.float64))) + (jax.grad((lambda y: jax.grad((lambda y: f(x, y)))(jnp.asarray(y, dtype=jnp.float64))))(jnp.asarray(y, dtype=jnp.float64))))
+    
+    def lap3(f):
+        return (lambda x, y, z: ((jax.grad((lambda x: jax.grad((lambda x: f(x, y, z)))(jnp.asarray(x, dtype=jnp.float64))))(jnp.asarray(x, dtype=jnp.float64))) + (jax.grad((lambda y: jax.grad((lambda y: f(x, y, z)))(jnp.asarray(y, dtype=jnp.float64))))(jnp.asarray(y, dtype=jnp.float64)))) + (jax.grad((lambda z: jax.grad((lambda z: f(x, y, z)))(jnp.asarray(z, dtype=jnp.float64))))(jnp.asarray(z, dtype=jnp.float64))))
+    
+    def div(u):
+        return (lambda x, y: (jax.grad((lambda x: u(x, y)[0]))(jnp.asarray(x, dtype=jnp.float64))) + (jax.grad((lambda y: u(x, y)[1]))(jnp.asarray(y, dtype=jnp.float64))))
+    
+    def div3(u):
+        return (lambda x, y, z: ((jax.grad((lambda x: u(x, y, z)[0]))(jnp.asarray(x, dtype=jnp.float64))) + (jax.grad((lambda y: u(x, y, z)[1]))(jnp.asarray(y, dtype=jnp.float64)))) + (jax.grad((lambda z: u(x, y, z)[2]))(jnp.asarray(z, dtype=jnp.float64))))
+    
+    def curl(u):
+        return (lambda x, y: (jax.grad((lambda x: u(x, y)[1]))(jnp.asarray(x, dtype=jnp.float64))) - (jax.grad((lambda y: u(x, y)[0]))(jnp.asarray(y, dtype=jnp.float64))))
+    
+    def transpose(X):
+        return grid((lambda i, j: X[j, i]), [(0, X.shape[1]), (0, X.shape[0])])
 
     from types import SimpleNamespace
-    ns = SimpleNamespace(tab=tab, lin=lin, C=C, V=V, D=D, model=model, chars=chars, chars_objective=chars_objective, chars_init=chars_init, chars_solve=chars_solve, I=I, Dtr=Dtr, Dte=Dte, clf=clf, fit=fit, fit_objective=fit_objective, fit_init=fit_init, fit_solve=fit_solve, acc=acc)
+    ns = SimpleNamespace(tab=tab, lin=lin, C=C, V=V, D=D, model=model, chars=chars, chars_objective=chars_objective, chars_init=chars_init, chars_solve=chars_solve, I=I, Dtr=Dtr, Dte=Dte, clf=clf, fit=fit, fit_objective=fit_objective, fit_init=fit_init, fit_solve=fit_solve, acc=acc, dx=dx, dy=dy, lap=lap, lap3=lap3, div=div, div3=div3, curl=curl, transpose=transpose)
     _SCOPE[0].update(init_modules(modules_in(model(), clf()), jax.random.PRNGKey(seed)))
     return ns
 

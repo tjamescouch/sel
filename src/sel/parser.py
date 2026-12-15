@@ -77,7 +77,7 @@ class ParseError(Exception):
 
 
 OP_BINDERS = {"@": "argmin", "@+": "argmax", "_": "min", "^": "max", "%": "soft",
-              "+": "sum", "*": "prod", "'": "grad"}
+              "%-": "softmax", "+": "sum", "*": "prod", "'": "grad"}
 KW_BINDERS = frozenset({"int", "all", "any"})
 BINARY = {">>": 10, "&": 20, "=": 40, "!=": 40, "<": 40, "<=": 40, ">": 40,
           ">=": 40, "..": 45, "+": 50, "-": 50, "*": 60, "/": 60, ".": 65,
@@ -525,6 +525,9 @@ class Parser:
         return N.Lambda(tuple(params), self.expr(0))
 
     def binder(self, kind: str):
+        # softmax[a] e is sugar for %[a] -e (weights ~ exp(+e/t)), so the
+        # reader of a policy need not flip a sign; one node kind downstream
+        negate, kind = kind == "softmax", ("soft" if kind == "softmax" else kind)
         opener = self.advance()
         binds, temp, bare = (), None, True
         if opener.glued_next and self.peek().is_op("["):
@@ -536,6 +539,8 @@ class Parser:
         body = self.expr(body_bp(kind))
         if not self.span_wrapped(body_start, self.i):
             self.check_reduction_body(kind, binds, body, opener)
+        if negate:
+            body = N.Neg(body)
         cons = ()
         if kind in N.SELECTION_KINDS and self.peek().is_kw("st"):
             self.advance()

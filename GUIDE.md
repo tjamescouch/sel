@@ -174,6 +174,7 @@ A binder names variables and takes everything to its right as its body.
 | `*[i] body` | `prod[i]` | `∏` | product over i |
 | `lse[i] body` | `logsumexp[i]` | | log Σ exp(body), max-shifted (never overflows) |
 | `%[a] body`, `%[a; t] body` | `softmin[a; t]` | | distribution over a, ∝ exp(−body / t) |
+| `softmax[a] body`, `softmax[a; t] body` | | | distribution over a, ∝ exp(+body / t) — sugar for `%[a] -body` |
 | `E[x ~ D] body` | | `𝔼` | expectation; several draws: `E[(x, y) ~ D, z ~ N]` |
 | `'[w] body` | | `∇` | gradient of body with respect to w |
 | `int[t: a..b] body` | `$int` | `∫` | integral over t; `int[x: a..b, y: c..d]` integrates over the rectangle |
@@ -185,8 +186,8 @@ A binder names variables and takes everything to its right as its body.
 whose bodies take the comparison in: `all[i] y[i] > 0` means
 `all[i] (y[i] > 0)`, since that is what a quantifier body almost always is.
 
-`min`, `max`, `sum`, `prod`, `softmin` are binders only when glued to `[`;
-`min(a, b)` is the ordinary function.
+`min`, `max`, `sum`, `prod`, `softmin`, `softmax` are binders only when glued
+to `[`; `min(a, b)` is the ordinary function.
 
 An index usually gets its range from what it indexes; an explicit, inclusive
 range works when it indexes nothing: `+[j: 0..9] f(j)`. A reduction body that
@@ -203,6 +204,9 @@ pi(W, c)      = %[a] -W[c, a]                 -- a softmax policy over answers a
 logp(W, c, a) = log pi(W, c) a                -- log-probability of a
 attn(Q, K, V)[i] = E[j ~ %[j; sqrt(4)] -Q[i] . K[j]] V[j]   -- attention
 ```
+
+`softmax[a] W[c, a]` is the same policy with no sign to flip — it is sugar
+for `%[a] -W[c, a]`, and that softmin form is what the printer emits.
 
 ---
 
@@ -367,7 +371,10 @@ ddpm = @ E[x ~ data, t ~ U(1, T), n ~ N] ||n - eps(sqrt(a[t]) x + sqrt(1 - a[t])
 Continuous draws are reparameterised, so gradients flow through samples.
 Deterministic solvers see fixed noise (`samples` draws per expectation, set
 with `Program(..., samples=S)` or the `samples S` option); stochastic solvers
-draw fresh noise every step.
+draw fresh noise every step. The exception is `draw(P, G)`: its samples are
+fixed within one solver run and vary only by context (data row, outer
+iteration), so the inner steps of an iterated selection all see the same
+draws — what an on-policy method such as GRPO wants.
 
 | Distribution helper | Meaning |
 | --- | --- |
@@ -510,6 +517,53 @@ unresolved Chebyshev series on function unknowns,
 optima on the edge of a grid, constraint violation, constraints that appear
 infeasible (the violation stays put while the penalty grows), and objectives
 that appear unbounded (the iterates ran away).
+
+Scripts need not parse the note. `w.reason` says why the solver stopped —
+`"gradient"` (the first-order test passed), `"stalled"` (the objective
+stopped decreasing first), `"iteration limit"`, `"constraints"` (they appear
+infeasible), `"budget"` (a stochastic run's fixed step count) — and
+`w.curvature` carries the second-order verdict — `"strict"`, `"flat"`,
+`"saddle"`, `"inconclusive"` (`None` when it was not tested). So "stalled
+with the constraints met" is distinguishable from a real failure:
+`w.reason == "stalled" and w.violation < 1e-6`.
+
+### Sweeps, refinement ladders, edits
+
+Three Python-side tools run a program many times and keep the bookkeeping:
+
+```python
+s = p.sweep("fit", lr=[0.02, 0.05, 0.1], seed=range(8))
+s.objective            # labelled array, shape (3, 8)
+s["w"]                 # solutions, stacked on the sweep axes
+s.witnesses[1, 3]      # the full witness of lr=0.05, seed=3
+```
+
+`sweep` solves once per combination of the named data symbols (`seed` sweeps
+the program seed); each entry equals a separate `Program(..., data, seed)`
+run with those values.
+
+```python
+r = p.refine("area", v=[(8, 8), (14, 12), (20, 18)])
+print(r)               # a per-level table of objective and solution movement
+r.resolved             # the last refinement left the objective in place
+```
+
+`refine` re-solves at rising resolution — the `disc` sizes of a function
+unknown (each solve warm-starts from the previous level's Chebyshev
+coefficients, zero-padded), `quad`, or a data symbol such as a mode count —
+and reports how far the objective and solution still move. The witness
+certifies only the discretised problem it was handed; the ladder is the
+check *across* discretisations, and an under-resolved program is flagged
+because its last step still moves the answer.
+
+```python
+p2 = p.edit(A="A[g] = R[g] - mean(R)")       # a program variant, no string surgery
+```
+
+`edit` replaces one definition by name, `where` blocks included; for a
+recurrence family the replacement's index picks the equation (`th="th[k] =
+..."` leaves `th[0]` alone), and missing or ambiguous names raise.
+`examples/grpo/variants.py` builds all ten GRPO variants this way.
 
 ---
 

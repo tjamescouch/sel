@@ -753,6 +753,11 @@ class Witness:
     inner: list = field(default_factory=list)      # witnesses of inner selections
     distinct: int | None = None                    # distinct multi-start solutions (argmin/argmax)
     scope: object = None                           # (evaluator, env): the solved selection's scope
+    reason: str | None = None                      # why the solver stopped: "gradient" (first-order
+                                                   # test passed), "stalled", "iteration limit",
+                                                   # "constraints" (infeasible), "budget" (stochastic)
+    curvature: str | None = None                   # second-order verdict at the solution: "strict",
+                                                   # "flat", "saddle", "inconclusive" (None: not tested)
 
     def __getitem__(self, name):
         return self.values[name]

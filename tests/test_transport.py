@@ -51,9 +51,11 @@ def test_dual_matches_sinkhorn():
     assert w.converged
     P = np.asarray(p.eval("P"))
 
-    # marginals: the dual's gradient at the optimum
-    assert np.abs(P.sum(1) - a).max() < 1e-8
-    assert np.abs(P.sum(0) - b).max() < 1e-8
+    # marginals: the dual's gradient at the optimum. L-BFGS stops at
+    # ||g|| <= 1e-6 (1 + |f|), so per-entry residuals up to ~1e-6 are
+    # within contract (CI BLAS landed at 1.1e-8 where this laptop saw 1e-10)
+    assert np.abs(P.sum(1) - a).max() < 1e-6
+    assert np.abs(P.sum(0) - b).max() < 1e-6
 
     P_ref, C = sinkhorn(X, Y, a, b, EPS)
     assert np.abs(P - P_ref).max() < 1e-6 * P_ref.max()

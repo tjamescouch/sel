@@ -32,8 +32,10 @@ agree to 1e-5 or better), and the exact-expectation oracle bounds what any
 sampled method can reach.
 
 **The picture.** Plotted as expected true reward against KL from the
-reference, all nine methods land on a single monotone frontier — on this
-testbed the methods differ mainly in how much KL they spend, not in
-reaching different frontiers. DPO with ample Bradley-Terry data lands
+reference, eight of the nine methods land on a single monotone frontier —
+on this testbed they differ mainly in how much KL they spend, not in
+reaching different frontiers. The exception is SimPO, which sits below the
+frontier (more KL than IPO for less reward: its reference-free loss never
+sees the KL it spends). DPO with ample Bradley-Terry data lands
 essentially on the oracle; IPO's bounded margin makes it the most
 KL-conservative, exactly as its derivation suggests.

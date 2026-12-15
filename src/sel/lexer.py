@@ -70,7 +70,8 @@ WORD_OPS = {"argmin": "@", "argmax": "@+"}
 
 # Words that become binder operators only when glued to '['.
 # `min(a, b)` stays an ordinary function call; `min[c] f` is the min binder.
-BRACKET_WORDS = {"min": "_", "max": "^", "softmin": "%", "sum": "+", "prod": "*"}
+BRACKET_WORDS = {"min": "_", "max": "^", "softmin": "%", "softmax": "%-",
+                 "sum": "+", "prod": "*"}
 
 GREEK = {
     "alpha": "α", "beta": "β", "gamma": "γ", "delta": "δ", "epsilon": "ε",

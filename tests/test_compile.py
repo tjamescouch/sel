@@ -203,3 +203,15 @@ def test_schedule_and_measure_compile_identically(tmp_path):
     w = Program(src, data=data).run("fit")
     assert info["objective"] == pytest.approx(w.objective, rel=1e-12)
     assert info["grad_norm"] == pytest.approx(w.grad_norm, rel=1e-9)
+
+
+def test_strategy_args_stay_arguments(tmp_path):
+    # compiled with example lr=0.05, run at lr=0.4: the solve must follow the
+    # argument passed to program(), not the value seen at compile time
+    src = "fit = @[x: [1]] ||x - 1||^2\nfit via sgd(lr, 5)"
+    m = module_from(compile_source(src, {"lr": 0.05}, name="lrprog", strict=True),
+                    tmp_path, "lr_c")
+    for lr in (0.05, 0.4):
+        w = Program(src, data={"lr": lr}).run("fit")
+        x = m.program(lr=lr).fit()
+        np.testing.assert_allclose(np.asarray(x), np.asarray(w["x"]), rtol=1e-12)
