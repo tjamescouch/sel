@@ -383,6 +383,51 @@ and out of the compiled output.
   second argument). Budget: unchanged -- a step rule is an ordinary SEL
   function, which was the point.
 
+### v0.9: the sidecar config (`prog.sel.yaml`)
+
+Three tiers, all first class: inline strings for exploration
+(`run(via=...)`, `Program.edit/sweep`), a self-contained `.sel` whose via
+lines make the witness reproducible from one file (every example), and for
+lasting codebases a pure `.sel` with a sidecar `prog.sel.yaml` holding the
+how. The sidecar binds to the program by *name* (selection labels), never
+the reverse; drift is a hard load-time error in `edit()`'s voice; precedence
+is call > sidecar > via line > defaults, and the witness records
+`via_origin` whenever the sidecar decided. `python -m sel config FILE
+--write` extracts the scaffold from the file's own via lines, so tier 2 ->
+tier 3 is mechanical. Parsed by a strict YAML subset (`src/sel/config.py`),
+so no YAML dependency; program-wide keys are just `seed` and `chunk` (the
+`SEL_CHUNK` peak-memory knob, now also per-evaluator). GUIDE section 8;
+`tests/test_config.py`.
+
+### Config: deferred to future work
+
+* **`dtype` (reserved key, refused today).** The plan is solve-fast,
+  certify-strict: train in f32 (half the memory, ~2x CPU FLOPs, and the
+  jax-metal driver has no f64), then the witness re-measures objective,
+  gradient norm, violation and the curvature probe in f64 at the solved
+  point -- a few evaluations, so the claim stays an f64 claim
+  (`solved in f32, certified in f64` on the witness). The real work is
+  eps-aware *stopping*: every tolerance in solvers.py (the 1e-6 gradient
+  stop, the 1e-8 lmax curvature gate, probe step floors) is calibrated to
+  f64 and must become precision-parametric before "converged" means
+  anything in f32. Init must draw in f64 and cast, so f32/f64 runs stay
+  comparable. Caveat recorded: jax-metal is dormant, pinned to old JAX,
+  and misses primitives sel leans on (scan, checkpoint); f32 pays for
+  itself on CPU regardless.
+* **`sweep:` grids in the sidecar** -- declarative axes handed to
+  `Program.sweep`; tasteful because sweep already defines the semantics.
+  Config stays data: the moment it wants conditionals, it should have been
+  a Python file (tier 3's other half).
+* **`sweep()`/`refine()` and the sidecar.** Both consult the file's
+  strategy lines today (explicit `via=` always wins either way); teaching
+  `refine()` to start from the sidecar's via is pending.
+* **No `env:` key.** Rejected for v1: mutating the process environment from
+  a config file is spooky; `chunk` became a first-class key instead, and
+  other knobs should do the same one by one.
+* **Per-field merging.** A sidecar `via` replaces the whole line, by
+  design; merging lr-from-here, steps-from-there was considered and
+  refused (confusion outweighs convenience).
+
 ## The front end
 
 ```

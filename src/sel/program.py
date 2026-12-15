@@ -49,13 +49,33 @@ _PRELUDE_STMTS = None
 
 
 class Program:
-    def __init__(self, source: str, data: dict | None = None, seed: int = 0, samples: int = 64,
-                 base_dir: str | None = None):
-        self._ctor = {"data": dict(data or {}), "seed": seed, "samples": samples}
+    def __init__(self, source: str, data: dict | None = None, seed: int | None = None,
+                 samples: int = 64, base_dir: str | None = None,
+                 config: dict | str | None = None):
         self.source = source
         self.base_dir = base_dir          # where relative paths in csv("..."), images("...") start
         self.stmts = parse(source)
+
+        # the sidecar config (prog.sel.yaml): solver settings bound to the
+        # program's structure by name, never referenced from the program
+        from . import config as _config
+        if isinstance(config, str):
+            import os
+            with open(config, encoding="utf-8") as fh:
+                raw, cfg_path = _config.parse_sidecar(fh.read(), os.path.basename(config)), \
+                    os.path.basename(config)
+        else:
+            raw, cfg_path = dict(config or {}), "config"
+        self.config = _config.resolve(
+            raw, self.selections(),
+            [s.target for s in self.stmts if isinstance(s, N.Strategy)], cfg_path)
+        if seed is None:
+            seed = self.config.get("seed", 0)
+
+        self._ctor = {"data": dict(data or {}), "seed": seed, "samples": samples}
         self.ev = Evaluator(self, seed)
+        if "chunk" in self.config:
+            self.ev.chunk = self.config["chunk"]
         self.ev.samples = self.ev.samples0 = samples
         prelude = make_builtins().child()
         self.ev.bind_defs(prelude, [s for s in prelude_stmts() if isinstance(s, N.Def)])
@@ -101,7 +121,11 @@ class Program:
         v = self[name]
         if not isinstance(v, Selection):
             raise SelError(f"'{name}' is not a selection")
+        origin = None
+        if via is None and name in self.config["via"]:
+            via, origin = self.config["via"][name], self.config["path"]
         w = self.ev.solve(v, via=via, fresh=True, start=start)
+        w.via_origin = origin
         for k, val in w.values.items():
             if "." in k:                      # module parameters keep their owner's name
                 continue
@@ -141,9 +165,11 @@ class Program:
     def _spawn(self, source: str | None = None, data: dict | None = None,
                seed: int | None = None) -> "Program":
         c = self._ctor
-        return Program(self.source if source is None else source,
-                       {**c["data"], **(data or {})},
-                       c["seed"] if seed is None else seed, c["samples"], self.base_dir)
+        q = Program(self.source if source is None else source,
+                    {**c["data"], **(data or {})},
+                    c["seed"] if seed is None else seed, c["samples"], self.base_dir)
+        q.ev.chunk = self.ev.chunk        # the memory knob travels with the program
+        return q
 
     def sweep(self, name: str, via: str | None = None, **axes) -> "Sweep":
         """Solve `name` once per combination of the named settings.
@@ -477,7 +503,15 @@ class Refinement:
         return "\n".join(rows)
 
 
-def load(path, data: dict | None = None, seed: int = 0, samples: int = 64) -> Program:
+def load(path, data: dict | None = None, seed: int | None = None, samples: int = 64,
+         config: dict | str | None | bool = None) -> Program:
+    """Load a program file. A sidecar `<path>.yaml` next to it, if present, is
+    picked up automatically (pass config=False to ignore it, or a path/dict
+    to use another); the program file itself never references the sidecar."""
     import os
+    if config is None and os.path.exists(f"{path}.yaml"):
+        config = f"{path}.yaml"
     with open(path, encoding="utf-8") as fh:
-        return Program(fh.read(), data, seed, samples, base_dir=os.path.dirname(os.path.abspath(path)))
+        return Program(fh.read(), data, seed, samples,
+                       base_dir=os.path.dirname(os.path.abspath(path)),
+                       config=config or None)

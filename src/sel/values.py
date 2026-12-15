@@ -758,6 +758,8 @@ class Witness:
                                                    # "constraints" (infeasible), "budget" (stochastic)
     curvature: str | None = None                   # second-order verdict at the solution: "strict",
                                                    # "flat", "saddle", "inconclusive" (None: not tested)
+    via_origin: str | None = None                  # where the strategy came from when it was not the
+                                                   # program's own via line: a sidecar config's name
 
     def __getitem__(self, name):
         return self.values[name]
@@ -786,7 +788,8 @@ class Witness:
         return call
 
     def __repr__(self) -> str:
-        lines = [f"{self.kind} {self.label}: objective {self.objective:.6g} via {self.method}"]
+        lines = [f"{self.kind} {self.label}: objective {self.objective:.6g} via {self.method}"
+                 + (f" (strategy from {self.via_origin})" if self.via_origin else "")]
         if self.converged is None:          # stochastic: a fixed budget, no convergence claim
             detail = f"ran {self.iterations} steps"
         else:

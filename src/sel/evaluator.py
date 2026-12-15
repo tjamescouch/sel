@@ -286,6 +286,8 @@ class Evaluator:
         self.warm_start = None      # previous iterate, for a selection inside its own recurrence
         self.warm_label = None
         self.inner_log = None       # list collecting inner witnesses for the outer one
+        self.chunk = CHUNK          # rows per chunk for large averaged data sets
+                                    # (SEL_CHUNK, or the sidecar config's `chunk`)
 
     # ---------------------------------------------------------------- state helpers
 
@@ -1307,14 +1309,14 @@ class Evaluator:
                 # chunked like the full path, so memory stays bounded for any N
                 key = jax.random.fold_in(self.noise_key(f"batch|{src(body)}"), 1217)
                 idx = jax.random.randint(key, (int(self.measure),), 0, dist.n)
-                if int(self.measure) > CHUNK:
+                if int(self.measure) > self.chunk:
                     return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: per_row(k, *dist.take(k))), idx,
-                                                batch_size=CHUNK), axis=0)
+                                                batch_size=self.chunk), axis=0)
             else:
                 idx = jnp.arange(dist.n)
                 if dist.n > CHUNK_ROWS:      # bound memory: chunks, recomputed in the backward pass
                     return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: per_row(k, *dist.take(k))), idx,
-                                                batch_size=CHUNK), axis=0)
+                                                batch_size=self.chunk), axis=0)
             return jnp.mean(jax.vmap(per_row)(idx, *dist.take(idx)), axis=0)
 
         if isinstance(dist, Discrete):

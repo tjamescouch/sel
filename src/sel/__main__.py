@@ -8,6 +8,9 @@
                                       solve selections (all of them if no NAME)
     python -m sel compile FILE [-o OUT.py] [--data D.npz] [--strict]
                                       generate standalone JAX code
+    python -m sel config FILE [--write]
+                                      extract a sidecar config (FILE.yaml) scaffold
+                                      from the program's via lines
 
 In the REPL a line is submitted when it is complete; end it with an operator
 or keyword (+, >>, st, where, ...) to continue on the next line. Commands:
@@ -169,6 +172,37 @@ def compile_cmd(argv: list[str]) -> int:
     return 0
 
 
+def config_cmd(argv: list[str]) -> int:
+    """Extract a sidecar scaffold from a program's own via lines."""
+    import os
+
+    from .config import scaffold
+
+    write = "--write" in argv
+    files = [a for a in argv if not a.startswith("--")]
+    if len(files) != 1:
+        print("usage: python -m sel config FILE [--write]", file=sys.stderr)
+        return 2
+    with open(files[0], encoding="utf-8") as fh:
+        src = fh.read()
+    try:
+        text = scaffold(os.path.basename(files[0]), parse(src))
+    except (LexError, ParseError) as err:
+        print(f"{files[0]}: {err}", file=sys.stderr)
+        return 1
+    if write:
+        out = f"{files[0]}.yaml"
+        if os.path.exists(out):
+            print(f"{out} already exists; not overwriting it", file=sys.stderr)
+            return 1
+        with open(out, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        print(f"wrote {out}")
+    else:
+        print(text, end="")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     if argv is None:
         argv = sys.argv[1:]
@@ -176,6 +210,8 @@ def main(argv: list[str] | None = None) -> int:
         return run(argv[1:])
     if argv and argv[0] == "compile":
         return compile_cmd(argv[1:])
+    if argv and argv[0] == "config":
+        return config_cmd(argv[1:])
     args = [a for a in argv if not a.startswith("--")]
     flags = {a[2:] for a in argv if a.startswith("--")}
     if not args:

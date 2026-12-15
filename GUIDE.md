@@ -479,6 +479,38 @@ to 3.5 GB at no measurable time cost. The result is identical either way.
 
 ---
 
+### The sidecar config: `prog.sel.yaml`
+
+For lasting codebases, solver settings can live next to the program instead
+of inside it. `sel.load("prog.sel")` picks up a `prog.sel.yaml` beside the
+file automatically; the program itself never references it, so the `.sel`
+file stays pure. The sidecar binds to the program's structure by name:
+
+```yaml
+# prog.sel.yaml -- how to solve, never what to solve
+fit:
+  via: adam(1e-3, 500) batch 64 measure 1024
+seed: 0
+chunk: 128        # rows per chunk when averaging large data sets (SEL_CHUNK's scope-limited twin)
+```
+
+Precedence, each level beating the ones below: `run(name, via="...")` in the
+call; the sidecar; the program's own via line; solver defaults. A witness
+solved from the sidecar says so (`via lbfgs (strategy from prog.sel.yaml)`),
+so a result always names the layer that decided it.
+
+Naming a selection the program does not have is a hard error listing the
+program's selections -- config drift breaks loudly, never silently. The only
+program-wide settings are `seed` and `chunk`; `dtype` is reserved (sel is
+float64 throughout today). `python -m sel config prog.sel --write` extracts
+a scaffold from the program's own via lines, so a sidecar is born matching
+the file; moving a program to config-style is that command plus deleting the
+via lines. The file is read by a strict YAML subset (full-line comments,
+`key: value`, one nesting level) and needs no YAML library; every sidecar is
+ordinary YAML. From Python: `sel.load(path, config=False)` ignores a
+sidecar, `config="other.yaml"` or `config={...}` supplies one, and
+`sel.Program(src, config={...})` works without files.
+
 ## 9. Witnesses
 
 `run` returns a witness: the solution plus evidence of how far to trust it.
