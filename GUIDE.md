@@ -467,9 +467,17 @@ networks; grid or Nelder–Mead when the objective
 contains a constrained inner selection; gradient descent–ascent for games.
 
 **Precision.** SEL computes in float64. Set the environment variable
-`SEL_F32=1` for single precision -- 2-30x faster on GPUs and half the
-memory; results then match the double-precision run to about 1e-6 rather
-than machine precision, and stochastic solvers are the sensible choice.
+`SEL_F32=1` for single precision -- half the memory, faster on CPUs, 2-30x
+faster on GPUs; results then match the double-precision run to about 1e-6
+rather than machine precision. The contract is openly relaxed, never
+silently broken: every witness stamps its precision (`via lbfgs
+[float32]`), solvers are judged by float32 tolerances (so a good solution
+is not declared NOT-converged for missing a float64 bar -- deterministic
+solvers work fine), and the curvature verdict is not attempted, since its
+differencing floors mean nothing at single precision. Precision is
+process-wide (JAX's x64 flag is), which is why the sidecar config refuses a
+`dtype` key. The float64 differential guarantees in the test suite apply to
+float64 runs only.
 
 **Memory.** Expectations over large data sets are evaluated in chunks of
 `SEL_CHUNK` rows (default 4096) with activations recomputed in the backward

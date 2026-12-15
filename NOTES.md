@@ -63,8 +63,9 @@ python -m sel run examples/programs.sel osc --data examples/data.npz --via "lbfg
 * **Witnesses** carry the method, iterations, gradient norm, constraint
   violation, multi-start spread, and notes (non-smooth objective, optimum on
   the edge of a grid, a stationary zero start that may be a saddle).
-* **Precision and memory.** `SEL_F32=1` switches to single precision (for
-  GPUs; results then match f64 to ~1e-6). Expectations over more than 65,536
+* **Precision and memory.** `SEL_F32=1` switches to single precision
+  (results then match f64 to ~1e-6; witnesses stamp `[float32]` and are
+  judged by f32 tolerances). Expectations over more than 65,536
   rows are evaluated in chunks of `SEL_CHUNK` rows (default 4,096) with
   activations recomputed in the backward pass; peak memory is one chunk's
   backward pass, and the result equals the unchunked average.
@@ -399,21 +400,41 @@ so no YAML dependency; program-wide keys are just `seed` and `chunk` (the
 `SEL_CHUNK` peak-memory knob, now also per-evaluator). GUIDE section 8;
 `tests/test_config.py`.
 
-### Config: deferred to future work
+### v0.9: float32 is a first-class mode, with the contract openly relaxed
 
-* **`dtype` (reserved key, refused today).** The plan is solve-fast,
-  certify-strict: train in f32 (half the memory, ~2x CPU FLOPs, and the
-  jax-metal driver has no f64), then the witness re-measures objective,
-  gradient norm, violation and the curvature probe in f64 at the solved
-  point -- a few evaluations, so the claim stays an f64 claim
-  (`solved in f32, certified in f64` on the witness). The real work is
-  eps-aware *stopping*: every tolerance in solvers.py (the 1e-6 gradient
-  stop, the 1e-8 lmax curvature gate, probe step floors) is calibrated to
-  f64 and must become precision-parametric before "converged" means
-  anything in f32. Init must draw in f64 and cast, so f32/f64 runs stay
-  comparable. Caveat recorded: jax-metal is dormant, pinned to old JAX,
-  and misses primitives sel leans on (scan, checkpoint); f32 pays for
-  itself on CPU regardless.
+`SEL_F32=1` existed as a raw dtype switch; what was missing was honesty
+around it: deterministic solvers were judged by float64 bars they cannot
+reach in f32 (false NOT-converged on good solutions; the old guide's
+"stochastic solvers are the sensible choice" was the symptom), the
+curvature probe emitted meaningless verdicts, and nothing said which regime
+a result came from. Now: every solver tolerance routes through one
+precision table (`values.PRECISION` -- gradient stop, stochastic
+judgement, deep-stationarity, runaway floor/cap, violation bar, the AL's
+escalation stop, scipy's gtol/ftol), the curvature probe is skipped in f32
+(`curvature=None`), and every witness stamps `dtype` and prints
+`[float32]`. The f64 values are bit-identical to the old literals, so
+default behaviour is unchanged. Chosen over the certify-in-f64 design on
+James's call: accept that the contract is voided, visibly, rather than
+restore it with machinery (tests: `tests/test_f32.py`, in subprocesses --
+the x64 flag is process-global).
+
+### Config and precision: deferred to future work
+
+* **Per-program `dtype` (the sidecar key stays refused).** JAX's x64 flag
+  is process-global, so per-program precision means threading explicit
+  dtypes through the runtime. The door deliberately left open: all
+  tolerance call sites already name `PRECISION.<field>` rather than a
+  literal, so a per-program implementation hangs a `Precision` on the
+  evaluator and rebinds the lookup -- nothing else moves.
+* **Certify-in-f64 (the bells-and-whistles option, not taken for now).**
+  Solve in f32, then re-measure objective, gradient norm, violation and
+  curvature in f64 at the solved point -- a few evaluations, restoring an
+  f64 claim (`solved in f32, certified in f64`). The witness `dtype` field
+  is a string precisely so it can one day say that. Would also want init
+  drawn in f64 and cast, so f32/f64 runs stay comparable.
+* **jax-metal caveat, recorded.** Dormant, pinned to old JAX, missing
+  primitives sel leans on (scan, checkpoint). f32 pays for itself on CPU
+  regardless.
 * **`sweep:` grids in the sidecar** -- declarative axes handed to
   `Program.sweep`; tasteful because sweep already defines the semantics.
   Config stays data: the moment it wants conditionals, it should have been

@@ -14,12 +14,38 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-if os.environ.get("SEL_F32", "") == "1":
+X64 = os.environ.get("SEL_F32", "") != "1"
+if X64:
+    jax.config.update("jax_enable_x64", True)
+else:
     # single precision: 2-30x faster on GPUs, results match f64 to ~1e-6
     import warnings
     warnings.filterwarnings("ignore", message="Explicitly requested dtype")
-else:
-    jax.config.update("jax_enable_x64", True)
+
+
+@dataclass(frozen=True)
+class Precision:
+    """The tolerances by which solvers judge their results, calibrated to the
+    working precision. Process-global today, because JAX's x64 flag is
+    process-global; a per-program dtype would hang an instance of this class
+    on the evaluator and thread it to the call sites, which all name their
+    tolerance through PRECISION rather than a literal."""
+    name: str
+    grad_tol: float     # stationarity: ||g|| <= grad_tol (1 + |f|) (deterministic)
+    loose_tol: float    # the forgiving variant stochastic witnesses are judged by
+    deep_tol: float     # the extra-strict "safely stationary" check
+    floor: float        # grad_converged's absolute floor ...
+    cap: float          # ... and its cap for runaway objectives
+    viol_tol: float     # constraints count as met below this violation
+    al_stop: float      # the augmented Lagrangian stops escalating below this
+    gtol: float         # handed to scipy's L-BFGS-B
+    ftol: float
+    curvature: bool     # is the two-scale curvature probe meaningful here?
+
+
+PRECISION = (Precision("float64", 1e-6, 1e-4, 1e-9, 1e-9, 1e-3, 1e-6, 1e-9, 1e-10, 1e-15, True)
+             if X64 else
+             Precision("float32", 1e-4, 1e-3, 1e-6, 1e-7, 1e-2, 1e-4, 1e-6, 1e-5, 3e-8, False))
 
 
 class SelError(Exception):
@@ -760,6 +786,9 @@ class Witness:
                                                    # "flat", "saddle", "inconclusive" (None: not tested)
     via_origin: str | None = None                  # where the strategy came from when it was not the
                                                    # program's own via line: a sidecar config's name
+    dtype: str = "float64"                         # the working precision this was solved at; under
+                                                   # SEL_F32=1 the witness says so and its evidence
+                                                   # is judged by float32 tolerances
 
     def __getitem__(self, name):
         return self.values[name]
@@ -789,7 +818,8 @@ class Witness:
 
     def __repr__(self) -> str:
         lines = [f"{self.kind} {self.label}: objective {self.objective:.6g} via {self.method}"
-                 + (f" (strategy from {self.via_origin})" if self.via_origin else "")]
+                 + (f" (strategy from {self.via_origin})" if self.via_origin else "")
+                 + ("" if self.dtype == "float64" else f" [{self.dtype}]")]
         if self.converged is None:          # stochastic: a fixed budget, no convergence claim
             detail = f"ran {self.iterations} steps"
         else:

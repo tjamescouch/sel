@@ -33,8 +33,9 @@ from __future__ import annotations
 from .values import SelError
 
 SETTINGS = {"seed", "chunk"}
-RESERVED = {"dtype": "dtype is reserved for future work (solve in float32, certify the "
-                     "witness in float64 -- see NOTES.md); sel is float64 throughout today"}
+RESERVED = {"dtype": "dtype is reserved for future work (per-program precision; see NOTES.md). "
+                     "Precision is process-wide today, because JAX's x64 flag is: run with "
+                     "SEL_F32=1 in the environment for float32, and the witness will say so"}
 
 
 def _value(raw: str, where: str):

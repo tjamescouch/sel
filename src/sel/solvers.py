@@ -27,7 +27,7 @@ from jax.flatten_util import ravel_pytree
 
 from . import nodes as N
 from .evaluator import Let, group_defs, poison, src, walk
-from .values import (UNKNOWN, ChebConst, ChebFn, ChebNFn, Fn, Range, SelError, Selection, Slot,
+from .values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Fn, Range, SelError, Selection, Slot,
                      SlotRef, Thunk, Uninit, Witness)
 
 GRADIENT_METHODS = {"newton", "lbfgs", "adam", "sgd", "lsq", "gda", "rule"}
@@ -318,6 +318,7 @@ def solve(ev, sel: Selection, via=None, fresh: bool = False, start: dict | None 
     try:
         with ev.mode(discovery=False, tracing=False, touched=None, uninit=None, nested_seen=False):
             w = _solve(ev, sel, via, start)
+        w.dtype = PRECISION.name          # the witness names its working precision
     finally:
         _DEPTH[0] -= 1
     if via is None and start is None:
@@ -665,7 +666,7 @@ def solve_saddle(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     value = objective if node.kind in ("min", "max") else (picks[0] if len(picks) == 1 else tuple(picks))
     return Witness(label=label, kind=node.kind, values=values, value=value, objective=objective,
                    violation=0.0, method=describe(method, plan), iterations=steps,
-                   converged=(max(gnx, gny) <= 1e-6 * scale) or None, grad_norm=max(gnx, gny),
+                   converged=(max(gnx, gny) <= PRECISION.grad_tol * scale) or None, grad_norm=max(gnx, gny),
                    reason="budget",
                    note=("saddle point by alternating gradient descent-ascent with fresh noise"
                          + (f" and minibatches of {plan.batch}" if plan.batch else "")
@@ -1020,14 +1021,15 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
                 fx2 = float(F(jnp.asarray(x)))
         except Exception:
             fx2 = fx
-        if abs(fx2 - fx) > 1e-6 * (1.0 + abs(fx)):
+        if abs(fx2 - fx) > PRECISION.grad_tol * (1.0 + abs(fx)):
             info["converged"] = False
             info["requad"] = (sign * fx, sign * fx2)
 
     # second-order evidence at the solution (unconstrained smooth deterministic
     # problems up to the dense-Newton size): saddle / flat / strict verdict
     verdict, curv_note, curv_tried = None, "", False
-    if (method in GRADIENT_METHODS and method not in STOCHASTIC and not kinks
+    if (PRECISION.curvature     # the probe's differencing floors mean nothing in f32
+            and method in GRADIENT_METHODS and method not in STOCHASTIC and not kinks
             and not pb.cons and info.get("converged") and np.isfinite(fx)
             and (0 < x0.size <= NEWTON_DENSE_MAX or info.get("hessian") is not None)):
         curv_tried = True
@@ -1194,7 +1196,7 @@ def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
         # the forward solve for `via lbfgs`: BFGS in JAX (traceable); the
         # derivative still comes from tangent_solve, so only the root matters
         res = jax.scipy.optimize.minimize(f, x, method="BFGS",
-                                          options={"maxiter": 500, "gtol": 1e-12})
+                                          options={"maxiter": 500, "gtol": max(1e-12, PRECISION.gtol ** 1.2)})
         return res.x
 
     forward = bfgs_solve if plan.method in ("lbfgs", "bfgs") else newton_solve
@@ -1356,14 +1358,14 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
         viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
         lam = lam + rho * eq
         mu = jnp.maximum(0.0, mu + rho * ineq)
-        if viol < 1e-9:
+        if viol < PRECISION.al_stop:
             break
         if viol > 0.25 * prev:
             rho *= 10.0
         prev = viol
     info["iterations"] = total
     info["violation"] = max(viol, 0.0)
-    if viol > 1e-6 and rho >= 1e6:
+    if viol > PRECISION.viol_tol and rho >= 1e6:
         # the violation stayed bounded away from zero while the penalty ran up
         info["infeasible"] = True
         info["converged"] = False
@@ -1442,7 +1444,7 @@ def newton(fun, x0, max_iter: int = 100, params=(), compiled=None):
         gn = float(jnp.linalg.norm(gx))
         if not np.isfinite(gn):
             break
-        if grad_converged(gn, float(fx), 1e-9):
+        if grad_converged(gn, float(fx), PRECISION.deep_tol):
             converged = True
             break
         Hx = Hconst if Hconst is not None else (None if big else H(x))
@@ -1485,14 +1487,17 @@ def _prepare_lbfgs(fun):
     return maybe_jit(jax.value_and_grad(fun))
 
 
-def grad_converged(gn: float, fx: float, tol: float = 1e-6) -> bool:
+def grad_converged(gn: float, fx: float, tol: float | None = None) -> bool:
     """Is this gradient norm small enough to call the point stationary?
 
     Relative to the objective's size, but capped: when |f| has run off to huge
     values (an unbounded objective stopped by a step-size or ftol limit), a
-    tolerance proportional to |f| would call any gradient small."""
+    tolerance proportional to |f| would call any gradient small. Tolerances,
+    floor and cap come from PRECISION, so under SEL_F32=1 the judgement is a
+    float32 judgement."""
+    tol = PRECISION.grad_tol if tol is None else tol
     return (np.isfinite(gn) and np.isfinite(fx)
-            and gn <= max(1e-9, min(tol * (1.0 + abs(fx)), 1e-3)))
+            and gn <= max(PRECISION.floor, min(tol * (1.0 + abs(fx)), PRECISION.cap)))
 
 
 def lbfgs(fun, x0, maxiter: int = 5000, params=(), compiled=None, bounds=None):
@@ -1510,7 +1515,8 @@ def lbfgs(fun, x0, maxiter: int = 5000, params=(), compiled=None, bounds=None):
 
     res = so.minimize(fg, np.asarray(x0, dtype=np.float64), jac=True, method="L-BFGS-B",
                       bounds=bounds,
-                      options={"maxiter": int(maxiter), "maxcor": 30, "gtol": 1e-10, "ftol": 1e-15})
+                      options={"maxiter": int(maxiter), "maxcor": 30,
+                               "gtol": PRECISION.gtol, "ftol": PRECISION.ftol})
     x = np.asarray(res.x, dtype=np.float64)
     fx, g = fg(x)
     if bounds is not None:       # at an active bound only the projected gradient must vanish
@@ -1573,7 +1579,7 @@ def _first_order(rule, fun, x0, lr, steps, params, compiled, keyed, seed, warmup
         return x, {"iterations": int(steps), "converged": False, "grad_norm": None}
     fx, gr = maybe_jit(jax.value_and_grad(fun))(x, *params)
     gn = float(jnp.linalg.norm(gr))
-    return x, {"iterations": int(steps), "converged": grad_converged(gn, float(fx), 1e-4),
+    return x, {"iterations": int(steps), "converged": grad_converged(gn, float(fx), PRECISION.loose_tol),
                "grad_norm": gn}
 
 
@@ -1668,7 +1674,7 @@ def make_rule_solver(ev, step_fn, unravel, label: str):
             return x, {"iterations": int(steps), "converged": False, "grad_norm": None}
         fx, gr = maybe_jit(jax.value_and_grad(fun))(x, *params)
         gn = float(jnp.linalg.norm(gr))
-        return x, {"iterations": int(steps), "converged": grad_converged(gn, float(fx), 1e-4),
+        return x, {"iterations": int(steps), "converged": grad_converged(gn, float(fx), PRECISION.loose_tol),
                    "grad_norm": gn}
 
     solver.prepare = prepare
