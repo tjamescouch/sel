@@ -92,7 +92,10 @@ p.eval("X w")             # solved names are readable in the program's scope
 ## The examples
 
 Every flagship is self-contained and carries a differential test — the check
-is part of the example.
+is part of the example. Each one draws its own picture from the solved
+program: see the **[example gallery](examples/README.md)**.
+
+<a href="examples/README.md"><img src="examples/trefoil/trefoil.png" width="400" alt="The charged trefoil"><img src="examples/stokes/stokes.png" width="355" alt="Stokes flow"></a>
 
 | | What it shows |
 | --- | --- |
@@ -103,6 +106,9 @@ is part of the example.
 | [`examples/grpo/`](examples/grpo/) | GRPO in 25 lines, with a harness that runs the published variants as one-line edits |
 | [`examples/soapfilm/`](examples/soapfilm/) | A nonlinear PDE in three lines: the minimal surface over a wavy wire frame, cross-checked against a finite-difference solve |
 | [`examples/pendulum/`](examples/pendulum/) | A nonlinear ODE as an argmin: the damped pendulum's phase portrait, every trajectory sitting on an RK45 reference |
+| [`examples/stokes/`](examples/stokes/) | Stokes flow: least dissipation subject to `div(u) = 0` *everywhere* — a constraint on a continuum, matching the manufactured solution to 2e-9 |
+| [`examples/trefoil/`](examples/trefoil/) | The electrostatic potential of a charged trefoil knot: 3-D Poisson as an energy argmin over `w: (R, R, R) -> R`, cross-checked by a DST spectral solve |
+| [`examples/optimizers/`](examples/optimizers/) | Optimizers written in SEL: step rules (`via rule(step)`) raced down the Rosenbrock valley, the rule machinery matching a hand-written recurrence to 1e-14 |
 
 ## Compiles to standalone JAX
 

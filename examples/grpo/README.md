@@ -15,6 +15,17 @@ The task is a sparse-reward contextual bandit: 32 prompts, 16 answers, one
 correct (reward 1, else 0); with groups of 8, about 60% of groups start with
 no correct answer. `curve[k]` is the exact expected reward of iterate k.
 
+```
+python examples/grpo/run.py             # about 30 s; writes grpo.png
+```
+
+<img src="grpo.png" width="900" alt="Left: GRPO learning curves over 40 policy iterations for three seeds. Right: the final policy heatmap -- bright cells where exploration found the one correct answer, flat rows where no sampled group ever contained it">
+
+The right panel is the sparse-reward story in one picture: where some group
+happened to contain the correct answer, the policy has locked onto it; the
+flat rows are prompts whose groups never found it, so the clipped surrogate
+had nothing to climb.
+
 The surrogate is checked in `tests/test_runtime.py`: at W = W_old it is 0 and
 its gradient equals the policy-gradient formula (1/G) sum A_g grad log pi(s_g)
 to 1e-12.

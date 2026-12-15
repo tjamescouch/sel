@@ -1,0 +1,20 @@
+-- The electrostatic potential of a charged trefoil knot.
+--
+-- The charge density is a Gaussian tube along a trefoil curve (M sample
+-- points cx, cy, cz with width s, from run.py), and the potential solves
+-- -lap u = rho with u = 0 on the walls of the unit box -- stated, as
+-- everywhere in SEL, as the energy minimisation
+--
+--     u = argmin int ( 0.5 |grad u|^2 - rho u ).
+--
+-- The unknown is a function of three variables; 12^3 = 1,728 Chebyshev
+-- coefficients, so Newton runs matrix-free (CG on Hessian-vector products).
+
+rho(x, y, z) = +[k] exp(-((x - cx[k])^2 + (y - cy[k])^2 + (z - cz[k])^2) / (2 s^2)) / M
+
+field = @[w: (R, R, R) -> R]
+  int[x: 0..1, y: 0..1, z: 0..1]
+    (0.5 (('[x] u(x, y, z))^2 + ('[y] u(x, y, z))^2 + ('[z] u(x, y, z))^2)
+     - rho(x, y, z) u(x, y, z))
+  where u(x, y, z) = x (1 - x) y (1 - y) z (1 - z) w(x, y, z)
+field via newton disc w: cheb(12, 12, 12) quad 32

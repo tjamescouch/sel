@@ -14,6 +14,9 @@ swing via lsq disc th: cheb(48)
 python examples/pendulum/run.py          # about 30 s; writes pendulum.png
 ```
 
+<img src="pendulum.png" width="720" alt="Phase portrait: four trajectories spiralling into the stable equilibrium over the vector field, with RK45 dots on every curve">
+
+
 `run.py` solves it from four initial angles and draws the phase portrait:
 the vector field as streamlines, the four solutions spiralling into the
 stable equilibrium (the one launched from 3.0 rad hugs the separatrix past

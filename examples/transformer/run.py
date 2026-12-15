@@ -1,7 +1,7 @@
 """Train the transformer, check it against the corpus's entropy yardsticks,
-and sample from it.
+sample from it, and (if matplotlib is installed) draw the attention map.
 
-    python examples/transformer/run.py          # about 10 s; writes the corpus if missing
+    python examples/transformer/run.py          # about 10 s; writes transformer.png
 """
 import pathlib
 import subprocess
@@ -20,7 +20,8 @@ if not (here / "markov2.txt").exists():
 p = sel.load(here / "transformer.sel")
 C = p["C"]
 print(C)
-print(p.run("fit"))
+w = p.run("fit")
+print(w)
 
 # count-based conditional entropies of the corpus are the yardsticks
 s = C.encode((here / "markov2.txt").read_text())
@@ -58,3 +59,46 @@ print(C.decode(ids))
 print("-" * 40)
 print(f"sampled characters follow the hidden rule (next = two-back + 1) "
       f"{100 * follow:.0f}% of the time; the source does 90%")
+
+try:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+except ImportError:
+    raise SystemExit("matplotlib not installed; skipping the picture")
+
+# the attention weights, rebuilt from the trained tensors exactly as the
+# program defines them: softmax_j of ((Wq xs_i).(Wk xs_j) - M[i, j]) / sqrt(dk)
+Em, P = np.asarray(w["embed0.Em"]), np.asarray(w["posenc0.P"])
+Wq, Wk = np.asarray(w["attn0.Wq"]), np.asarray(w["attn0.Wk"])
+dk = Wq.shape[0]
+future = np.arange(L)[None, :] > np.arange(L)[:, None]
+
+
+def attn_map(idx):
+    xs = Em[idx] + P
+    score = ((xs @ Wq.T) @ (xs @ Wk.T).T - 1e9 * future) / np.sqrt(dk)
+    e = np.exp(score - score.max(axis=1, keepdims=True))
+    return e / e.sum(axis=1, keepdims=True)
+
+
+A = np.mean([attn_map(np.asarray(s[k:k + L], dtype=int)) for k in range(3000, 3200)], axis=0)
+assert np.max(A[future]) < 1e-12, "the causal mask leaked"
+
+fig, ax = plt.subplots(figsize=(7.4, 6.4), dpi=160)
+im = ax.imshow(A, cmap="viridis", vmin=0.0)
+# the target after position i is decided by the character two back from the
+# TARGET -- which is x[i-1]; the trained head finds exactly that position
+for i in range(1, L):
+    ax.add_patch(plt.Rectangle((i - 1 - 0.5, i - 0.5), 1, 1, fill=False,
+                               edgecolor="white", lw=1.4))
+ax.set_xticks(range(L))
+ax.set_yticks(range(L))
+ax.set_xlabel("attended position j")
+ax.set_ylabel("query position i")
+ax.set_title("Where attention looks (mean over 200 windows)\n"
+             "boxes: the position deciding the next character; future: exactly 0")
+fig.colorbar(im, ax=ax, fraction=0.046, pad=0.03, label="attention weight")
+fig.tight_layout()
+fig.savefig(here / "transformer.png")
+print(f"wrote {here / 'transformer.png'}")

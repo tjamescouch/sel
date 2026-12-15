@@ -10,8 +10,11 @@ area via lbfgs disc v: cheb(14, 12)
 ```
 
 ```
-python examples/soapfilm/run.py          # about 10 s on a laptop CPU
+python examples/soapfilm/run.py          # about 10 s on a laptop CPU; writes soapfilm.png
 ```
+
+<img src="soapfilm.png" width="640" alt="The minimal surface pinned to a wavy wire frame">
+
 
 Three things worth noticing:
 

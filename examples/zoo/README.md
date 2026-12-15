@@ -8,6 +8,9 @@ about a hundred lines of SEL across two files.
 python examples/zoo/run.py           # about 30 s; writes zoo.png
 ```
 
+<img src="zoo.png" width="900" alt="Left: the reward-vs-KL frontier of nine post-training methods. Right: learning curves of the sampled policy-gradient methods against the exact oracle">
+
+
 The testbed (`make_data.py`) is the RLHF data story at a size that can be
 solved exactly: a 16-prompt x 16-answer bandit with graded rewards, an
 imperfect SFT-ish reference policy, and 4,000 Bradley-Terry preference

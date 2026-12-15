@@ -6,8 +6,16 @@ residual feed-forward block, layer norm, and a softmax head, trained with
 minibatched Adam on next-character prediction.
 
 ```
-python examples/transformer/run.py       # about 10 s on a laptop CPU
+python examples/transformer/run.py       # about 10 s on a laptop CPU; writes transformer.png
 ```
+
+<img src="transformer.png" width="640" alt="The trained attention map: each query attends to the one position that decides its next character, and the future is exactly zero">
+
+The map above is rebuilt from the trained tensors exactly as the program
+defines attention. The head discovers, on its own, the single position that
+decides each next character (white boxes), and the triangle above the
+diagonal is *exactly* zero — the `1e9` mask score removes the future, it
+does not merely discourage it.
 
 ## The causal mask is just a score
 

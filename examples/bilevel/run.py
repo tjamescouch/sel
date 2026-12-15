@@ -88,3 +88,31 @@ print(f"{'program':<12} {'recovered':<42} {'reference':<20} interp-vs-compiled")
 for name, got, ref, err in rows:
     print(f"{name:<12} {got:<42} {ref:<20} {err:.2e}")
 print("all closed forms hold; interpreter and compiled JAX agree")
+
+try:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+except ImportError:
+    raise SystemExit("matplotlib not installed; skipping the picture")
+
+l_scipy = so.minimize_scalar(val, bounds=(1e-9, 1e4), method="bounded",
+                             options={"xatol": 1e-10}).x
+ls = np.logspace(-3, 3.5, 300)
+fig, ax = plt.subplots(figsize=(8.2, 5.2), dpi=160)
+ax.semilogx(ls, [val(l) for l in ls], color="#2a6f97", lw=2.2,
+            label=r"validation loss of the inner ridge solve $R(\lambda)$")
+ax.axvline(l_sel, color="0.35", lw=1.2, ls="--")
+ax.plot([l_sel], [val(l_sel)], "o", color="#c1121f", ms=9, zorder=4,
+        label=rf"$\lambda^*$ = {l_sel:.3f}, found by gradient THROUGH the solve")
+ax.plot([l_scipy], [val(l_scipy)], "x", color="black", ms=9, mew=2, zorder=5,
+        label=f"scipy scalar search ({l_scipy:.3f})")
+ax.set_xlabel(r"ridge penalty $\lambda$")
+ax.set_ylabel("validation loss")
+ax.set_title("tune = @[l >= 0] ||yva - Xva R(l)||^2   with   R(l) = @[w] ||ytr - Xtr w||^2 + l ||w||^2\n"
+             "the outer gradient comes from the implicit function theorem, not a grid")
+ax.legend(loc="upper left", framealpha=0.9, fontsize=9)
+ax.grid(alpha=0.25, which="both")
+fig.tight_layout()
+fig.savefig(HERE / "bilevel.png")
+print(f"wrote {HERE / 'bilevel.png'}")

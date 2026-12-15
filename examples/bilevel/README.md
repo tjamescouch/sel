@@ -15,9 +15,12 @@ together — which compiles to a single `lax.scan`; the inner argmin compiles
 to a Newton solve differentiable via `jax.lax.custom_root`.
 
 ```
-python examples/bilevel/run.py
+python examples/bilevel/run.py           # writes bilevel.png
 ```
 
 solves every program in the interpreter, checks the closed forms with plain
 numpy/scipy, compiles each file with `--strict`, and asserts that the
 compiled answers agree with the interpreter past 1e-12.
+
+<img src="bilevel.png" width="760" alt="Validation loss over the ridge penalty, with the optimum found by differentiating through the inner solve and scipy's scalar search landing on the same point">
+
