@@ -24,6 +24,18 @@ python examples/make_images.py        # regenerate every picture and verify each
 </tr>
 <tr>
 <td align="center" colspan="2">
+  <a href="maxwell/"><img src="maxwell/maxwell.png" width="820" alt="The light cone of a radiating dipole, and its E and B fields"></a><br>
+  <b><a href="maxwell/">maxwell</a></b> — Maxwell's equations in tensor form, solved for the field-strength tensor F of a radiating dipole<br>as one spacetime least-squares selection; the light cone is found, not imposed, and an independent FDTD solve is 1e-3 away
+</td>
+</tr>
+<tr>
+<td align="center" colspan="2">
+  <a href="geodesic/"><img src="geodesic/geodesic.png" width="820" alt="Geodesics lensed around a hill, and hyperbolic geodesics on their exact circles"></a><br>
+  <b><a href="geodesic/">geodesic</a></b> — the metric tensor is the program: a fan of 24 geodesics as one selection, lensed around a hill<br>(each on scipy's geodesic-ODE solve to 3e-5); swap one line and the same fan does hyperbolic geometry, matching the closed forms
+</td>
+</tr>
+<tr>
+<td align="center" colspan="2">
   <a href="turing/"><img src="turing/turing.png" width="760" alt="Gray-Scott Turing patterns forming over time in three regimes"></a><br>
   <b><a href="turing/">turing</a></b> — Gray–Scott reaction–diffusion: two coupled recurrences, 3,500 steps as one scan, three feed/kill rates;<br>the scan matches a numpy loop to 4e-15, and the rates are recovered to ten digits by differentiating <i>through</i> the rollout
 </td>
@@ -37,7 +49,7 @@ python examples/make_images.py        # regenerate every picture and verify each
 <tr>
 <td align="center" colspan="2">
   <a href="swarm/"><img src="swarm/swarm.png" width="760" alt="The swarm crossing: a vortex of 24 collision-constrained trajectories"></a><br>
-  <b><a href="swarm/">swarm</a></b> — 24 agents crossing a ring under 32,928 separation constraints: the crossing becomes a vortex,<br>the closest pair rides exactly on dmin, and scipy's SLSQP lands on the same objective to nine digits
+  <b><a href="swarm/">swarm</a></b> — 24 agents crossing a ring under 32,832 separation constraints: the crossing becomes a vortex,<br>the closest pair rides exactly on dmin, and scipy's SLSQP lands on the same objective to nine digits
 </td>
 </tr>
 <tr>

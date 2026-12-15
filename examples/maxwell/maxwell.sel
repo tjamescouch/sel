@@ -1,0 +1,52 @@
+-- Maxwell's equations in tensor form, solved for the field-strength
+-- tensor itself.
+--
+-- In 2+1-dimensional spacetime (t, x, y) the electromagnetic field is the
+-- antisymmetric tensor F_mn with three independent components,
+--
+--     F_01 = Ex,   F_02 = Ey,   F_12 = -B,
+--
+-- and ALL of electromagnetism is two tensor equations:
+--
+--     d_mu F^{mu nu} = J^nu          (Gauss + Ampere; indices raised
+--                                     with eta = diag(-1, 1, 1))
+--     d_mu Ftil^mu   = 0             (the Bianchi identity -- Faraday --
+--                                     with Ftil^mu = 1/2 eps^{mu p q} F_pq)
+--
+-- The program selects the tensor field that satisfies both, least-squares
+-- over spacetime: the residuals below are the nu = 0, 1, 2 components of
+-- the first equation and the (dual of the) second, written out. The
+-- factors t, y (1 - y), x (1 - x) make the initial condition F = 0 and the
+-- conducting walls (tangential E = 0) exact by construction.
+--
+-- The source is an oscillating dipole: a current s(t) G(x, y) along x with
+-- the compensating charge density that conserves charge, d_mu J^mu = 0.
+-- F, Fup and Ftil at the end are the tensor itself, its raised form and
+-- its dual, read from the solved field -- run.py checks these contractions
+-- against explicit numpy einsums, and the whole field against an
+-- independent FDTD (Yee) solve.
+
+G(x, y)  = exp(-((x - 0.5)^2 + (y - 0.5)^2) / (2 sg^2))
+s(t)     = sin(om t)
+Sq(t)    = (1 - cos(om t)) / om
+rho(t, x, y) = 0 - Sq(t) ('[x] G(x, y))
+jx(t, x, y)  = s(t) G(x, y)
+
+em = @[p: (R, R, R) -> R, q: (R, R, R) -> R, r: (R, R, R) -> R]
+  int[t: 0..Tend, x: 0..1, y: 0..1]
+    ((gauss(t, x, y) - rho(t, x, y))^2 + (ampx(t, x, y) - jx(t, x, y))^2
+     + (ampy(t, x, y))^2 + (faraday(t, x, y))^2)
+  where
+    f1(t, x, y) = t y (1 - y) p(t, x, y)             -- F_01 = Ex
+    f2(t, x, y) = t x (1 - x) q(t, x, y)             -- F_02 = Ey
+    f3(t, x, y) = t r(t, x, y)                       -- F_12 = -B
+    gauss(t, x, y)   = ('[x] f1(t, x, y)) + ('[y] f2(t, x, y))
+    ampx(t, x, y)    = 0 - ('[t] f1(t, x, y)) - ('[y] f3(t, x, y))
+    ampy(t, x, y)    = 0 - ('[t] f2(t, x, y)) + ('[x] f3(t, x, y))
+    faraday(t, x, y) = ('[t] f3(t, x, y)) - ('[x] f2(t, x, y)) + ('[y] f1(t, x, y))
+    F(t, x, y) = [[0, f1(t, x, y), f2(t, x, y)],
+                  [0 - f1(t, x, y), 0, f3(t, x, y)],
+                  [0 - f2(t, x, y), 0 - f3(t, x, y), 0]]
+    Fup(t, x, y)[m, n] = eta[m, mu] eta[n, nu] F(t, x, y)[mu, nu]
+    Ftil(t, x, y)[m] = 0.5 eps[m, mu, nu] F(t, x, y)[mu, nu]
+em via newton disc p: cheb(12, 16, 16) disc q: cheb(12, 16, 16) disc r: cheb(12, 16, 16) quad 22

@@ -20,7 +20,7 @@ python examples/swarm/run.py            # about 20 s; writes swarm.png
 <img src="swarm.png" width="860" alt="24 agents weaving into a vortex, and the closest-pair distance pinned at dmin">
 
 * **A constraint with three free indices holds everywhere.** The separation
-  line quantifies over `(t, i, j)` by itself: (T+1) N² = 32,928 inequality
+  line quantifies over `(t, i, j)` by itself: (T+1) N² = 32,832 inequality
   constraints (plus the 96 endpoint equalities) on 2,736 unknowns, solved by
   the augmented Lagrangian in a few seconds. `dmin2[i, j] = dmin^2 (1 - I)`
   switches the diagonal off — data doing the work of a quantifier guard.

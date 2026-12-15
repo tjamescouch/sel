@@ -113,7 +113,9 @@ program: see the **[example gallery](examples/README.md)**.
 | [`examples/orbitals/`](examples/orbitals/) | The same, in 3-D: the s, p, d shells of an artificial atom over `u: (R, R, R) -> R` (4,096 coefficients each, matrix-free Newton), drawn as electron clouds sampled from each solved orbital's own \|psi\|^2 |
 | [`examples/transport/`](examples/transport/) | Entropic optimal transport by its concave dual — 4,000 dual potentials against a 3.96-million-entry kernel in ~2 s, the plan matching a log-domain Sinkhorn fixed point; the picture is the displacement interpolation carrying the language's `@` into its `λ` |
 | [`examples/turing/`](examples/turing/) | Gray–Scott reaction–diffusion: two coupled matrix recurrences, 3,500 steps as one scan (~90 M cell-updates/s on a laptop CPU), matching a plain numpy loop to 4e-15 — and the feed/kill rates recovered to ten digits by differentiating **through** the rollout |
-| [`examples/swarm/`](examples/swarm/) | 24 agents crossing a ring under 32,928 pairwise separation constraints (augmented Lagrangian): the crossing becomes a vortex, the closest pair rides exactly on `dmin`, and scipy's SLSQP reaches the same objective to nine digits |
+| [`examples/swarm/`](examples/swarm/) | 24 agents crossing a ring under 32,832 pairwise separation constraints (augmented Lagrangian): the crossing becomes a vortex, the closest pair rides exactly on `dmin`, and scipy's SLSQP reaches the same objective to nine digits |
+| [`examples/geodesic/`](examples/geodesic/) | The metric tensor is the program: a fan of 24 geodesics as **one** selection over `g_ab(x) v^a v^b` — lensed around a hill (scipy's geodesic-ODE solve 3e-5 away), then the same fan in the Poincaré half-plane, matching the exact circles and `acosh` distances |
+| [`examples/maxwell/`](examples/maxwell/) | Maxwell's equations in tensor form: `d_mu F^{mu nu} = J^nu` and the Bianchi identity, solved for the field-strength tensor of a radiating dipole as one spacetime least-squares selection — the light cone found, not imposed; an independent FDTD solve agrees to ~1e-3 |
 
 ## Compiles to standalone JAX
 

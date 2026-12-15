@@ -1,0 +1,24 @@
+-- Geodesics through a metric tensor.
+--
+-- A fan of K paths, each pinned at both ends, all minimising the energy
+--
+--     E = sum_t  g_ab(midpoint) v^a v^b
+--
+-- in ONE selection. The metric is the one the surface z = h(x, y) induces
+-- on the plane, g_ab = delta_ab + h_a h_b: walking uphill costs extra
+-- length, so straight lines bend around the bump -- gravitational lensing
+-- as an index expression. run.py checks every curve of the fan against
+-- scipy's solve_bvp on the geodesic ODE, with the closed-form Christoffel
+-- symbols of a graph metric.
+
+h(x, y) = amp exp(-(x^2 + y^2) / (2 s^2))
+hx = dx(h)
+hy = dy(h)
+
+geo = @[p: [K, T1, 2]] +[k] +[t] +[a] +[b] g(mid[k, t])[a, b] v[k, t, a] v[k, t, b]
+  st p[k, 0, a] = Pa[k, a], p[k, T, a] = Pb[k, a]
+  where mid[k, t] = (p[k, t] + p[k, t+1]) / 2
+        v[k, t] = p[k, t+1] - p[k, t]
+        g(u) = [[1 + hx(u[0], u[1])^2, hx(u[0], u[1]) hy(u[0], u[1])],
+                [hx(u[0], u[1]) hy(u[0], u[1]), 1 + hy(u[0], u[1])^2]]
+geo via lbfgs

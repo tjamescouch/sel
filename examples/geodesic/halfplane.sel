@@ -1,0 +1,12 @@
+-- The same fan of geodesics, in hyperbolic geometry: only the metric line
+-- changes. The Poincare half-plane has g_ab = delta_ab / y^2, and its
+-- geodesics are known exactly -- arcs of circles centred on the x-axis --
+-- so run.py checks each solved path against the closed form, and the
+-- minimal energy against the hyperbolic distance acosh formula.
+
+geo = @[p: [K, T1, 2]] +[k] +[t] +[a] +[b] g(mid[k, t])[a, b] v[k, t, a] v[k, t, b]
+  st p[k, 0, a] = Pa[k, a], p[k, T, a] = Pb[k, a]
+  where mid[k, t] = (p[k, t] + p[k, t+1]) / 2
+        v[k, t] = p[k, t+1] - p[k, t]
+        g(u) = [[1 / u[1]^2, 0], [0, 1 / u[1]^2]]
+geo via lbfgs
