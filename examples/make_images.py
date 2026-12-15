@@ -14,7 +14,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 EXAMPLES = ["hello", "transformer", "bilevel", "grpo", "soapfilm", "pendulum",
-            "zoo", "stokes", "trefoil", "optimizers"]
+            "zoo", "stokes", "trefoil", "optimizers", "schrodinger"]
 
 picked = [a for a in sys.argv[1:] if a in EXAMPLES] or EXAMPLES
 unknown = [a for a in sys.argv[1:] if a not in EXAMPLES]

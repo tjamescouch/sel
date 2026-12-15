@@ -11,6 +11,12 @@ python examples/make_images.py        # regenerate every picture and verify each
 
 <table>
 <tr>
+<td align="center" colspan="2">
+  <a href="schrodinger/"><img src="schrodinger/schrodinger.png" width="860" alt="Schrödinger eigenstates in a harmonic and a double well"></a><br>
+  <b><a href="schrodinger/">schrodinger</a></b> — eigenstates as selections: argmin ⟨ψ|H|ψ⟩ st ‖ψ‖ = 1, excited states by one more (orthogonality) constraint;<br>harmonic well exact to 4e-12, double-well tunnelling pair matching an independent eigensolver
+</td>
+</tr>
+<tr>
 <td align="center" width="50%">
   <a href="trefoil/"><img src="trefoil/trefoil.png" width="420" alt="The charged trefoil"></a><br>
   <b><a href="trefoil/">trefoil</a></b> — the potential of a charged knot:<br>3-D Poisson as an energy argmin, checked by DST

@@ -109,6 +109,7 @@ program: see the **[example gallery](examples/README.md)**.
 | [`examples/stokes/`](examples/stokes/) | Stokes flow: least dissipation subject to `div(u) = 0` *everywhere* — a constraint on a continuum, matching the manufactured solution to 2e-9 |
 | [`examples/trefoil/`](examples/trefoil/) | The electrostatic potential of a charged trefoil knot: 3-D Poisson as an energy argmin over `w: (R, R, R) -> R`, cross-checked by a DST spectral solve |
 | [`examples/optimizers/`](examples/optimizers/) | Optimizers written in SEL: step rules (`via rule(step)`) raced down the Rosenbrock valley, the rule machinery matching a hand-written recurrence to 1e-14 |
+| [`examples/schrodinger/`](examples/schrodinger/) | Quantum eigenstates as selections: `argmin <psi\|H\|psi> st \|\|psi\|\| = 1`, excited states by one more constraint. Harmonic levels exact to 4e-12; the double well's tunnelling splitting matches an independent eigensolver |
 
 ## Compiles to standalone JAX
 

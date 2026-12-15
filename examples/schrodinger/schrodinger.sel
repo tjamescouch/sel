@@ -1,0 +1,48 @@
+-- The time-independent Schrodinger equation, solved as what it is: a
+-- selection. The ground state minimises the energy <psi| H |psi> over
+-- normalised wavefunctions,
+--
+--     E[psi] = int ( 0.5 psi'(x)^2 + V(x) psi(x)^2 )   st   int psi^2 = 1,
+--
+-- and each excited state minimises the same energy orthogonally to the
+-- states below it -- deflation is just one more constraint. The witness
+-- objective IS the energy eigenvalue.
+--
+-- Two potentials: the harmonic oscillator (exact: E_n = n + 1/2, Hermite-
+-- Gaussian states) and a double well, whose lowest pair splits only by
+-- tunnelling through the barrier.
+
+Vh(x) = 0.5 x^2
+Vw(x) = (x^2 - 4)^2 / 8
+dpsi(u) = \x. '[x] u(x)
+
+-- the harmonic oscillator: ground state and two excited states
+h0 = @[u0: R -> R]
+  int[x: -6..6] (0.5 dpsi(u0)(x)^2 + Vh(x) u0(x)^2)
+  st int[x: -6..6] u0(x)^2 = 1
+h0 via newton disc u0: cheb(48)
+
+h1 = @[u1: R -> R]
+  int[x: -6..6] (0.5 dpsi(u1)(x)^2 + Vh(x) u1(x)^2)
+  st int[x: -6..6] u1(x)^2 = 1,
+     int[x: -6..6] u1(x) u0(x) = 0
+h1 via newton disc u1: cheb(48)
+
+h2 = @[u2: R -> R]
+  int[x: -6..6] (0.5 dpsi(u2)(x)^2 + Vh(x) u2(x)^2)
+  st int[x: -6..6] u2(x)^2 = 1,
+     int[x: -6..6] u2(x) u0(x) = 0,
+     int[x: -6..6] u2(x) u1(x) = 0
+h2 via newton disc u2: cheb(48)
+
+-- the double well: the tunnelling pair
+w0 = @[v0: R -> R]
+  int[x: -6..6] (0.5 dpsi(v0)(x)^2 + Vw(x) v0(x)^2)
+  st int[x: -6..6] v0(x)^2 = 1
+w0 via newton disc v0: cheb(48)
+
+w1 = @[v1: R -> R]
+  int[x: -6..6] (0.5 dpsi(v1)(x)^2 + Vw(x) v1(x)^2)
+  st int[x: -6..6] v1(x)^2 = 1,
+     int[x: -6..6] v1(x) v0(x) = 0
+w1 via newton disc v1: cheb(48)
