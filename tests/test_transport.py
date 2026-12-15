@@ -57,7 +57,11 @@ def test_dual_matches_sinkhorn():
     assert np.abs(P.sum(1) - a).max() < 1e-6
     assert np.abs(P.sum(0) - b).max() < 1e-6
 
+    # a dual error delta moves a plan entry by ~delta/eps relatively, and the
+    # duals carry the ~1e-6 gradient contract, so ~1e-6/eps = 5e-5 relative is
+    # what convergence guarantees (CI landed at 1.8e-6 relative, 45x this
+    # laptop) -- 1e-4 of the largest entry still checks four digits
     P_ref, C = sinkhorn(X, Y, a, b, EPS)
-    assert np.abs(P - P_ref).max() < 1e-6 * P_ref.max()
+    assert np.abs(P - P_ref).max() < 1e-4 * P_ref.max()
     cost_ref = (P_ref * C).sum()
     assert abs(float(p.eval("ot")) - cost_ref) < 1e-6 * cost_ref

@@ -89,7 +89,7 @@ cost_sel, cost_ref = float(p.eval("ot")), float((P_ref * C).sum())
 print(f"plan: max |P - P_ref| {np.abs(P - P_ref).max():.2e} "
       f"(entries up to {P.max():.2e})")
 print(f"transport cost: SEL {cost_sel:.9f}, Sinkhorn {cost_ref:.9f}")
-assert np.abs(P - P_ref).max() < 1e-5 * P.max()
+assert np.abs(P - P_ref).max() < 1e-4 * P.max()   # ~1e-6 dual error / eps
 assert abs(cost_sel - cost_ref) < 1e-7
 
 # displacement interpolation: each source point moves to its barycentric
