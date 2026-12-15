@@ -1,0 +1,23 @@
+-- Entropic optimal transport, stated as the concave problem it is.
+--
+-- Two clouds of points with weights a and b (here: the glyphs "@" and
+-- "lambda", the language's own argmin and lambda, n and m points from
+-- run.py). The entropic plan is found through its dual: choose potentials
+-- f and g to maximise
+--
+--     f . a + g . b - eps sum_ij a_i b_j exp((f_i + g_j - c_ij) / eps),
+--
+-- an unconstrained smooth concave problem over n + m numbers -- so L-BFGS
+-- applies directly, where the primal (a distribution over n x m) would
+-- need its simplex constraints. The plan P recovers from the solved duals,
+-- and its row and column sums ARE the dual's gradient, so "gradient norm
+-- 1e-9" in the witness literally means "the marginals match a and b".
+
+cost[i, j] = ||X[i] - Y[j]||^2
+
+plan = @+[f: [n], g: [m]] f . a + g . b
+         - eps (+[i] +[j] a[i] b[j] exp((f[i] + g[j] - cost[i, j]) / eps))
+plan via lbfgs
+
+P[i, j] = a[i] b[j] exp((f[i] + g[j] - cost[i, j]) / eps)
+ot      = +[i] +[j] P[i, j] cost[i, j]        -- the transport cost itself

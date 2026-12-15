@@ -1,0 +1,25 @@
+-- Gray-Scott reaction-diffusion: Turing patterns from two coupled
+-- recurrences, and the inverse problem solved through them.
+--
+-- Two chemicals on a periodic grid. U feeds in at rate f and is eaten by
+-- V (the reaction U + 2V -> 3V); V decays at rate f + k. The whole
+-- simulation is the two recurrences below -- the Laplacian is the matrix A
+-- (the periodic second difference, from run.py) applied on each side, and
+-- the T steps run as one scan.
+--
+-- fit is the inverse problem: given the pattern at step T0 and the pattern
+-- W steps later, recover the feed and kill rates by differentiating
+-- straight through the W-step rollout.
+
+U[t: 0..T] = U[t-1] + dt (Du (A U[t-1] + U[t-1] A) - U[t-1] * V[t-1]^2 + f (1 - U[t-1]))
+V[t: 0..T] = V[t-1] + dt (Dv (A V[t-1] + V[t-1] A) + U[t-1] * V[t-1]^2 - (f + k) V[t-1])
+U[0] = U0
+V[0] = V0
+
+fit = @[th: [2] >= 0] +[i] +[j] ((Uf[W, i, j] - U[T0 + W, i, j])^2
+                                 + (Vf[W, i, j] - V[T0 + W, i, j])^2)
+  where Uf[t: 0..W] = Uf[t-1] + dt (Du (A Uf[t-1] + Uf[t-1] A) - Uf[t-1] * Vf[t-1]^2 + th[0] (1 - Uf[t-1]))
+        Vf[t: 0..W] = Vf[t-1] + dt (Dv (A Vf[t-1] + Vf[t-1] A) + Uf[t-1] * Vf[t-1]^2 - (th[0] + th[1]) Vf[t-1])
+        Uf[0] = U[T0]
+        Vf[0] = V[T0]
+fit via lbfgs start th: th0

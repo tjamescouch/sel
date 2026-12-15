@@ -23,6 +23,24 @@ python examples/make_images.py        # regenerate every picture and verify each
 </td>
 </tr>
 <tr>
+<td align="center" colspan="2">
+  <a href="turing/"><img src="turing/turing.png" width="760" alt="Gray-Scott Turing patterns forming over time in three regimes"></a><br>
+  <b><a href="turing/">turing</a></b> — Gray–Scott reaction–diffusion: two coupled recurrences, 3,500 steps as one scan, three feed/kill rates;<br>the scan matches a numpy loop to 4e-15, and the rates are recovered to ten digits by differentiating <i>through</i> the rollout
+</td>
+</tr>
+<tr>
+<td align="center" colspan="2">
+  <a href="transport/"><img src="transport/transport.png" width="860" alt="Displacement interpolation carrying @ into lambda"></a><br>
+  <b><a href="transport/">transport</a></b> — entropic optimal transport by its concave dual, the plan carrying the language's "@" into its "λ";<br>4,000 duals against a 3.96-million-entry kernel in ~2 s, matching a log-domain Sinkhorn fixed point entrywise
+</td>
+</tr>
+<tr>
+<td align="center" colspan="2">
+  <a href="swarm/"><img src="swarm/swarm.png" width="760" alt="The swarm crossing: a vortex of 24 collision-constrained trajectories"></a><br>
+  <b><a href="swarm/">swarm</a></b> — 24 agents crossing a ring under 32,928 separation constraints: the crossing becomes a vortex,<br>the closest pair rides exactly on dmin, and scipy's SLSQP lands on the same objective to nine digits
+</td>
+</tr>
+<tr>
 <td align="center" width="50%">
   <a href="trefoil/"><img src="trefoil/trefoil.png" width="420" alt="The charged trefoil"></a><br>
   <b><a href="trefoil/">trefoil</a></b> — the potential of a charged knot:<br>3-D Poisson as an energy argmin, checked by DST
