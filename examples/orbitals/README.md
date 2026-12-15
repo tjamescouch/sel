@@ -1,0 +1,39 @@
+# The orbitals of an artificial atom
+
+A quantum dot is an electron in a (roughly harmonic) trap — an atom built
+inside a semiconductor, with s, p and d shells like any other atom. Each
+orbital is a selection over a function of **three** variables: the
+lowest-energy normalised wavefunction orthogonal to the shells below it.
+
+```
+p2 = @[up: (R, R, R) -> R]
+  int[x: -4..4, y: -4..4, z: -4..4]
+    (0.5 (('[x] up(x, y, z))^2 + ('[y] up(x, y, z))^2 + ('[z] up(x, y, z))^2)
+     + V(x, y, z) up(x, y, z)^2)
+  st int[...] up^2 = 1,  int[...] up us = 0
+p2 via newton disc up: cheb(16, 16, 16) quad 20
+```
+
+```
+python examples/orbitals/run.py          # a few minutes; writes orbitals.png
+```
+
+<img src="orbitals.png" width="920" alt="The 1s, 2p and 3d electron clouds of a harmonic trap, each drawn as 16,000 samples from its own probability density, sign-coloured">
+
+The picture is not an artist's impression: each cloud is 16,000 draws from
+the solved orbital's own |psi|^2, coloured by the sign of psi — the
+probability density, shown as probability.
+
+* **4,096 Chebyshev coefficients per orbital** (`cheb(16, 16, 16)`), so
+  Newton runs matrix-free; the witness objective *is* the energy level.
+* **Exact answers.** The trap's shells are E = 3/2, 5/2, 7/2 with
+  Gaussian-times-polynomial orbitals; the solved energies match to ~2e-5
+  and the wavefunctions pointwise to ~2e-3.
+* **Degeneracy is a choice of start.** The p shell is threefold degenerate;
+  the z-dumbbell start (`run(..., start={...})`, a separable tensor of 1-D
+  Chebyshev interpolants) picks the 2p_z member, and the xy start picks
+  3d_xy. The zero function is a symmetric saddle of every one of these
+  problems, which is exactly what explicit starts are for.
+
+For the same physics in one dimension — with the double-well tunnelling
+story — see [`examples/schrodinger/`](../schrodinger/).

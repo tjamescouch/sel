@@ -12,6 +12,12 @@ python examples/make_images.py        # regenerate every picture and verify each
 <table>
 <tr>
 <td align="center" colspan="2">
+  <a href="orbitals/"><img src="orbitals/orbitals.png" width="860" alt="The 1s, 2p and 3d electron clouds of an artificial atom"></a><br>
+  <b><a href="orbitals/">orbitals</a></b> — the s, p and d shells of an artificial atom (a quantum dot), each a selection over a function of three variables;<br>the clouds are draws from each solved orbital's own |ψ|², and the energies match the closed forms to ~2e-5
+</td>
+</tr>
+<tr>
+<td align="center" colspan="2">
   <a href="schrodinger/"><img src="schrodinger/schrodinger.png" width="860" alt="Schrödinger eigenstates in a harmonic and a double well"></a><br>
   <b><a href="schrodinger/">schrodinger</a></b> — eigenstates as selections: argmin ⟨ψ|H|ψ⟩ st ‖ψ‖ = 1, excited states by one more (orthogonality) constraint;<br>harmonic well exact to 4e-12, double-well tunnelling pair matching an independent eigensolver
 </td>

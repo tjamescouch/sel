@@ -110,6 +110,7 @@ program: see the **[example gallery](examples/README.md)**.
 | [`examples/trefoil/`](examples/trefoil/) | The electrostatic potential of a charged trefoil knot: 3-D Poisson as an energy argmin over `w: (R, R, R) -> R`, cross-checked by a DST spectral solve |
 | [`examples/optimizers/`](examples/optimizers/) | Optimizers written in SEL: step rules (`via rule(step)`) raced down the Rosenbrock valley, the rule machinery matching a hand-written recurrence to 1e-14 |
 | [`examples/schrodinger/`](examples/schrodinger/) | Quantum eigenstates as selections: `argmin <psi\|H\|psi> st \|\|psi\|\| = 1`, excited states by one more constraint. Harmonic levels exact to 4e-12; the double well's tunnelling splitting matches an independent eigensolver |
+| [`examples/orbitals/`](examples/orbitals/) | The same, in 3-D: the s, p, d shells of an artificial atom over `u: (R, R, R) -> R` (4,096 coefficients each, matrix-free Newton), drawn as electron clouds sampled from each solved orbital's own \|psi\|^2 |
 
 ## Compiles to standalone JAX
 

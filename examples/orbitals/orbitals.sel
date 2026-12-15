@@ -1,0 +1,35 @@
+-- The orbitals of an artificial atom.
+--
+-- A quantum dot is an electron in a (roughly harmonic) trap: an atom built
+-- inside a semiconductor, with s, p and d shells like any other atom. Each
+-- orbital is a selection -- the lowest-energy normalised wavefunction
+-- orthogonal to the shells below it -- over a function of THREE variables:
+-- 16^3 = 4,096 Chebyshev coefficients per orbital, so Newton runs
+-- matrix-free. The witness objective is the energy level, and the trap has
+-- exact answers: E = 3/2, 5/2, 7/2 and Gaussian-times-polynomial orbitals.
+
+V(x, y, z) = 0.5 (x^2 + y^2 + z^2)
+
+s1 = @[us: (R, R, R) -> R]
+  int[x: -4..4, y: -4..4, z: -4..4]
+    (0.5 (('[x] us(x, y, z))^2 + ('[y] us(x, y, z))^2 + ('[z] us(x, y, z))^2)
+     + V(x, y, z) us(x, y, z)^2)
+  st int[x: -4..4, y: -4..4, z: -4..4] us(x, y, z)^2 = 1
+s1 via newton disc us: cheb(16, 16, 16) quad 20
+
+p2 = @[up: (R, R, R) -> R]
+  int[x: -4..4, y: -4..4, z: -4..4]
+    (0.5 (('[x] up(x, y, z))^2 + ('[y] up(x, y, z))^2 + ('[z] up(x, y, z))^2)
+     + V(x, y, z) up(x, y, z)^2)
+  st int[x: -4..4, y: -4..4, z: -4..4] up(x, y, z)^2 = 1,
+     int[x: -4..4, y: -4..4, z: -4..4] up(x, y, z) us(x, y, z) = 0
+p2 via newton disc up: cheb(16, 16, 16) quad 20
+
+d3 = @[ud: (R, R, R) -> R]
+  int[x: -4..4, y: -4..4, z: -4..4]
+    (0.5 (('[x] ud(x, y, z))^2 + ('[y] ud(x, y, z))^2 + ('[z] ud(x, y, z))^2)
+     + V(x, y, z) ud(x, y, z)^2)
+  st int[x: -4..4, y: -4..4, z: -4..4] ud(x, y, z)^2 = 1,
+     int[x: -4..4, y: -4..4, z: -4..4] ud(x, y, z) us(x, y, z) = 0,
+     int[x: -4..4, y: -4..4, z: -4..4] ud(x, y, z) up(x, y, z) = 0
+d3 via newton disc ud: cheb(16, 16, 16) quad 20
