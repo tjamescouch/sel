@@ -422,7 +422,7 @@ th   via adam(0.05, 4) iterations 40
 | `samples S` | draws per expectation of a continuous distribution (holds inside iterated selections too) |
 | `iterations N` | number of steps of an iterated selection (or give the recurrence an explicit range, `th[k: 0..N]`) |
 | `steps N` | step count of a step rule (`via rule(step) steps 500`); adam and sgd take theirs as a second argument |
-| `start v0` / `start a: a0` | start the solve from an explicit point (continuation, comparing solvers, leaving a symmetric saddle); also from Python, `p.run("fit", start={"a": a0})` |
+| `start v0` / `start a: a0` | start the solve from an explicit point (continuation, comparing solvers, leaving a symmetric saddle); also from Python, `p.run("fit", start={"a": a0})`. Module parameters go by their qualified names (`start={"attn0.Wq": ...}`), so a witness's saved values resume training in a fresh process: `start={k: np.asarray(v) for k, v in w.values.items() if "." in k}` |
 | `warmup W` | linear learning-rate warmup over the first W steps (adam, sgd) |
 | `decay cosine` | cosine-decay the learning rate to 0 after warmup (adam, sgd) |
 | `measure N` | stochastic witnesses measure the final objective and gradient norm on N fixed sampled rows instead of the full data -- the big time saver on large data sets; evaluated in chunks, so memory stays bounded for any N |

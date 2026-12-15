@@ -430,10 +430,24 @@ class Problem:
     nested_constrained: bool
 
 
-def apply_start(ev, groups: list, start: dict, label: str):
-    """Seed the store with explicit starting values (start a: a0 / run(start={...}))."""
+def _set_start(ev, slot, name, val, label):
     import jax.numpy as jnp
+    v = jnp.asarray(val, dtype=jnp.float64)
+    if slot.shape is not None and tuple(v.shape) != tuple(slot.shape):
+        raise SelError(f"the start for '{name}' has shape {tuple(v.shape)}, "
+                       f"but '{name}' has shape {tuple(slot.shape)}")
+    slot.shape = tuple(v.shape)
+    ev.store.values[slot.id] = v
+
+
+def apply_start(ev, groups: list, start: dict, label: str) -> dict:
+    """Seed the store with explicit starting values (start a: a0 / run(start={...})).
+
+    Returns the entries naming module parameters (dotted, like "attn0.Wq"):
+    those slots do not exist until the objective is first evaluated, so the
+    caller applies them after discovery with apply_module_start."""
     named = {g.name: g for g in groups if g.kind in ("var", "fun")}
+    deferred = {}
     for key, val in start.items():
         if key == "":
             if len(named) != 1:
@@ -442,24 +456,34 @@ def apply_start(ev, groups: list, start: dict, label: str):
             g = next(iter(named.values()))
         elif key in named:
             g = named[key]
+        elif "." in key:
+            deferred[key] = val               # a module parameter's qualified name
+            continue
         else:
             raise SelError(f"'{label}' has no variable '{key}' to start from; its variables are: "
-                           + (", ".join(sorted(named)) or "only module parameters"))
-        slot = g.slots[0]
-        v = jnp.asarray(val, dtype=jnp.float64)
-        if slot.shape is not None and tuple(v.shape) != tuple(slot.shape):
-            raise SelError(f"the start for '{g.name}' has shape {tuple(v.shape)}, "
-                           f"but '{g.name}' has shape {tuple(slot.shape)}")
-        slot.shape = tuple(v.shape)
-        ev.store.values[slot.id] = v
+                           + (", ".join(sorted(named)) or "only module parameters "
+                              "(name those with their qualified names, e.g. attn0.Wq)"))
+        _set_start(ev, g.slots[0], g.name, val, label)
+    return deferred
+
+
+def apply_module_start(ev, decision: list, start: dict, label: str):
+    """Seed module parameters by their qualified names ("attn0.Wq"), once
+    discovery has instantiated them -- a solved witness's values dict round-trips:
+    run(start={k: np.asarray(v) for k, v in w.values.items() if "." in k})."""
+    by_name = {s.name: s for s in decision if s.owner}
+    for key, val in start.items():
+        if key not in by_name:
+            raise SelError(f"'{label}' has no module parameter '{key}' to start from; "
+                           f"its module parameters are: {', '.join(sorted(by_name)) or 'none'}")
+        _set_start(ev, by_name[key], key, val, label)
 
 
 def setup(ev, sel: Selection, plan: Plan, label: str) -> Problem:
     """Decision variables, shapes, and the objective/constraints as functions of one flat vector."""
     node, env = sel.node, sel.env
     local, groups, cons, positive = declare(ev, node, env, plan, label)
-    if plan.start:
-        apply_start(ev, groups, plan.start, label)
+    deferred = apply_start(ev, groups, plan.start, label) if plan.start else {}
     env2 = env.child(local)
 
     fun0 = next((g.obj for g in groups if g.kind == "fun"), None)
@@ -501,6 +525,9 @@ def setup(ev, sel: Selection, plan: Plan, label: str) -> Problem:
                 ev.eval(node.body, env2)
         except Exception:
             pass
+
+    if deferred:                      # module-parameter starts, now that they exist
+        apply_module_start(ev, decision, deferred, label)
 
     # 3. objective and constraints as functions of one flat vector
     sign = -1.0 if node.kind in ("argmax", "max") else 1.0

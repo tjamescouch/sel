@@ -418,6 +418,18 @@ James's call: accept that the contract is voided, visibly, rather than
 restore it with machinery (tests: `tests/test_f32.py`, in subprocesses --
 the x64 flag is process-global).
 
+### v0.9: module parameters warm-start by qualified name
+
+`run(start={...})` used to reject module parameters ("only module
+parameters"): their slots do not exist until the objective is first
+evaluated. Dotted keys ("attn0.Wq") are now deferred past discovery and
+applied to the instantiated slots before the start vector is packed, so a
+witness's values dict round-trips into a fresh process -- save it with
+np.savez, load it, pass it to start, and training resumes (checkpointing
+across runs, extending a finished run by another hour). Unknown names and
+wrong shapes stay hard errors listing what exists
+(`tests/test_module_start.py`).
+
 ### Config and precision: deferred to future work
 
 * **Per-program `dtype` (the sidecar key stays refused).** JAX's x64 flag
@@ -435,6 +447,18 @@ the x64 flag is process-global).
 * **jax-metal caveat, recorded.** Dormant, pinned to old JAX, missing
   primitives sel leans on (scan, checkpoint). f32 pays for itself on CPU
   regardless.
+* **Attention-shaped expectations should compile to contractions.**
+  Measured on the stories transformer (M3 Ultra, batch 64, L=128): sel
+  trains at 1,677 ms/step f64 / 1,073 f32; the identical architecture
+  hand-written in JAX (attention as batched matmuls) runs 222 / 131 --
+  a ~8x gap, all graph shape. `E[j ~ %[j] s(i,j)] v[j]` evaluates as an
+  elementwise multiply-and-reduce over a (batch, i, heads, j, dk) tensor
+  where a human writes `softmax(S) @ V`, a dot_general; the per-head sum
+  also unrolls instead of batching. Recognising expectation-over-softmin
+  with a j-indexed body as a contraction (in the evaluator's Discrete
+  path or the compiler) would close most of it. Until then the honest
+  line is: ~8x off expert JAX at equal size, provably equal to it, in a
+  tenth of the code.
 * **`sweep:` grids in the sidecar** -- declarative axes handed to
   `Program.sweep`; tasteful because sweep already defines the semantics.
   Config stays data: the moment it wants conditionals, it should have been
