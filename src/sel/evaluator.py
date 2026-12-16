@@ -390,12 +390,37 @@ class Evaluator:
                 and self.quad_scale == 1 and not self.grid_axes
                 and (self.samples0 is None or self.samples == self.samples0))
 
+    def _mode_key(self):
+        """Everything that can change a definition's value while the store
+        stays put: every evaluator mode a body can read, with entries that may
+        be traced counted by identity. A thunk computes from its own
+        environment, never from a referencer's index bindings, so the traces
+        its value can depend on are exactly the ones these identities pin:
+        the override tracers, the noise/draw context, the step key. The inner
+        vmaps its referencers open cannot touch it, and where-block thunks are
+        rebuilt per call, so row data can never go stale either."""
+        return (self.store.values.version,
+                self.discovery, self.tracing,
+                None if self.step_key is None else id(self.step_key),
+                None if self.touched is None else id(self.touched),
+                None if self.measure is None else id(self.measure),
+                None if getattr(self, "uninit", None) is None else id(self.uninit),
+                None if getattr(self, "warm_start", None) is None else id(self.warm_start),
+                tuple(sorted((k, id(v)) for k, v in self.overrides.items())),
+                tuple(id(k) if isinstance(k, jax.core.Tracer) else k for k in self.noise_ctx),
+                tuple(id(k) if isinstance(k, jax.core.Tracer) else k for k in self.draw_ctx),
+                self.quad_scale, self.samples, frozenset(self.grid_axes))
+
     def force_thunk(self, env: Env, name: str, t: Thunk):
         if t.running:
             raise SelError(f"'{name}' is defined in terms of itself")
         if t.cached is not None and t.cached[0] == self.store.values.version \
                 and self.plain_state():
             return t.cached[1]
+        key = self._mode_key()
+        hit = getattr(t, "trace_cached", None)
+        if hit is not None and hit[0] == key:
+            return hit[1]
         t.running = True
         reads = self.slot_reads
         try:
@@ -413,6 +438,14 @@ class Evaluator:
             # so it cannot replace the thunk -- but re-forcing it on every lookup
             # makes p.fn(...) re-solve per call; cache it until the store changes
             t.cached = (self.store.values.version, v)
+        elif not poison(v):
+            # a value tied to a live trace (say, a where-def tensor inside a
+            # vmapped or differentiated objective) used to be rebuilt on every
+            # reference, multiplying the trace by the whole reference tree --
+            # ~470 rebuilds per definition on a transformer block. Cache it for
+            # the exact trace and mode that built it: the opaque trace state in
+            # the key means a cached tracer can never leak into another trace
+            t.trace_cached = (key, v)
         return v
 
     def value(self, v, keep_probe: bool = False):
