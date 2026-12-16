@@ -1520,6 +1520,22 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
         val = val + lam @ eq + 0.5 * rho * (eq @ eq)
         return val + (jnp.sum(jnp.maximum(0.0, mu + rho * ineq) ** 2) - jnp.sum(mu ** 2)) / (2 * rho)
 
+    # the subproblem is solved per-unit: an objective priced in dollars (a
+    # cost gradient of ~50 against constraint rows of ~1) would otherwise
+    # drown the penalty in the inner solver's relative tolerances, stall the
+    # violation around 1e-3, and get a feasible program called infeasible.
+    # Judged at x0 by value and gradient, whichever is larger; the multipliers
+    # live in scaled units, the reported objective and violation untouched.
+    scale = 1.0
+    if not keyed:
+        try:
+            f00 = float(F(x0))
+            g00 = float(jnp.max(jnp.abs(maybe_jit(jax.grad(F))(jnp.asarray(x0)))))
+            if np.isfinite(f00) and np.isfinite(g00):
+                scale = 1.0 / (1.0 + max(abs(f00), g00))
+        except Exception:
+            scale = 1.0
+
     if keyed:
         def L(z, k, lam, mu, rho):
             eq, ineq = RES(z, key=k)
@@ -1528,7 +1544,7 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
     else:
         def L(z, lam, mu, rho):
             eq, ineq = RES(z)
-            return penalty(F(z), eq, ineq, lam, mu, rho)
+            return penalty(scale * F(z), eq, ineq, lam, mu, rho)
         compiled = inner.prepare(L)
     lam, mu, rho = jnp.zeros(eq0.size), jnp.zeros(in0.size), 10.0
     x, total, prev, info = x0, 0, np.inf, {}
@@ -1560,8 +1576,9 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
         eq, ineq = Rval(x)
         if not polish["converged"]:
             # the inner method may hold itself to a stricter bar (newton's
-            # deep tolerance); the witness's verdict is the standard one
-            polish["converged"] = grad_converged(polish["grad_norm"], float(F(x)))
+            # deep tolerance); the witness's verdict is the standard one,
+            # judged in the subproblem's own (per-unit) scale
+            polish["converged"] = grad_converged(polish["grad_norm"], float(scale * F(x)))
             if polish["converged"]:
                 polish.pop("stop", None)
         info = polish

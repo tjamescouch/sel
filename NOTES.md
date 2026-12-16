@@ -454,6 +454,24 @@ with the numpy reference holds unchanged (association order shifts below
 optimized HLO of a small attention block and fails on any rank-5 tensor of
 real extent, so the broadcast can never sneak back.
 
+### v0.9: the AL solves per-unit, whatever the objective is priced in
+
+A ChatGPT-written production plan (costs in dollars: a cost gradient near
+50 against constraint rows near 1) stalled the lbfgs augmented Lagrangian
+at a violation of 1e-3 and earned the "constraints appear infeasible"
+note -- on a feasible, convex QP. The imbalance was pure units: the inner
+solver's relative tolerances were calibrated to the dollar-sized
+objective, so the penalty's gradient drowned. The AL subproblem is now
+scaled per-unit internally -- the objective divided by its own size at
+the start, judged by value and gradient, whichever is larger -- with
+multipliers in scaled units and the reported objective and violation
+untouched. The same program then converges to violation 3e-7 in fewer
+iterations, and lands on an optimum that scipy's SLSQP misses from a cold
+start (960.374 vs 965.403; restarted from sel's point, SLSQP stays put).
+The witness advice stands for programs that can't be rescaled internally
+(stochastic AL keeps its own dynamics), but the common case -- someone
+pricing an objective in natural units -- now just works.
+
 ### v0.9: bounds through the augmented Lagrangian, and an honest AL verdict
 
 Writing the Markowitz example (`examples/frontier/`) surfaced two witness
