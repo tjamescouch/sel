@@ -224,6 +224,18 @@ bridge = @[v: [nf]] 0.5 * sum(gr * (Br v + sr)^2)
 ```
 
 <p align="center">
+  <a href="tline/"><img src="tline/tline.png" width="860" alt="Coax potential from the argmin, the lossy standing wave on its closed form, the single-stub walk to the Smith chart's center, and the broadband match above Fano's floor"></a><br>
+  <b><a href="tline/">tline</a></b> — the argmins hiding in the telegrapher's equations: the coax's Z0 as a ratio of two energy argmins (Dirichlet and its magnetostatic dual), the lossy line's steady state as one least-squares selection, single-stub matching walked on an actual Smith chart to its center, and broadband matching as a minimax selection pressed against Fano's integral limit.<br>Check: C and L on the log closed forms (2.2e-9 / 6.7e-11) with LC = mu eps; Z_in on the tanh transformation and the standing wave on the two-wave form (2.2e-16 / 4.2e-16); the stub argmin on the Smith chart's own solution at |Gamma| = 6e-32; the minimax equal to 60-start Nelder-Mead (3.4e-9), above Fano's floor, within the integral budget.
+</p>
+
+```sel
+match = @[d: R, ls: R]
+  ((1 - yr)^2 + yt^2) / ((1 + yr)^2 + yt^2)
+  where gr2 = gr * cos(2 * d) + gi * sin(2 * d),
+        gi2 = gi * cos(2 * d) - gr * sin(2 * d), ...
+```
+
+<p align="center">
   <a href="lqr/"><img src="lqr/lqr.png" width="860" alt="The LQR trajectory settling to the origin, and the argmin's control sequence lying exactly on the Riccati dynamic-programming solution"></a><br>
   <b><a href="lqr/">lqr</a></b> — finite-horizon optimal control as one argmin: a double integrator driven to the origin, the trajectory defined by the recurrence so every candidate control sequence is dynamically feasible (single shooting), against the backward Riccati recursion run independently.<br>Check: controls, trajectory and objective match dynamic programming to 8.7e-14 / 1.1e-14 / 2.8e-14; the strictly convex quadratic solves in newton's first step, Hessian certified positive definite.
 </p>

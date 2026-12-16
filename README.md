@@ -114,7 +114,7 @@ program: see the **[example gallery](examples/README.md)**.
 | [`examples/vortex/`](examples/vortex/) | The 3D Navier–Stokes Burgers–Rott vortex family at three viscosities, each circulation profile matching the exact closed form (to 2e-13) |
 | [`examples/ct/`](examples/ct/) | Computed tomography in one file: the Radon transform, filtered backprojection, and the nonnegative-TV argmin that replaces it and halves its RMSE — all matching NumPy/SciPy to ~1e-12 |
 
-…and 31 more — physics, imaging, geometry, finance, learning, control, solvers — in the
+…and 32 more — physics, imaging, geometry, finance, learning, control, solvers — in the
 **[example gallery](examples/README.md)**, each with its picture and the
 independent check it carries.
 

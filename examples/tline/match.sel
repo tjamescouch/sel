@@ -1,0 +1,19 @@
+-- Single-stub matching: the Smith-chart construction as an argmin.
+--
+-- A mismatched load Gamma_L sits on a lossless line (Z0 = 1, beta = 1).
+-- Walk a distance d toward the generator (Gamma rotates by e^{-2jd}),
+-- convert to admittance, and add a short-circuited stub of length ls
+-- (susceptance -cot ls). The selection minimizes the leftover |Gamma|^2
+-- over (d, ls); the optimum is an exact match, |Gamma| = 0, and the
+-- argmin must land on the chart's closed-form solution. The starts are a
+-- chart reading -- two decimals, graphical accuracy -- and newton does
+-- the rest.
+match = @[d: R, ls: R]
+  ((1 - yr)^2 + yt^2) / ((1 + yr)^2 + yt^2)
+  where gr2 = gr * cos(2 * d) + gi * sin(2 * d),
+        gi2 = gi * cos(2 * d) - gr * sin(2 * d),
+        den = (1 + gr2)^2 + gi2^2,
+        yr  = (1 - gr2^2 - gi2^2) / den,
+        yi  = (0 - 2) * gi2 / den,
+        yt  = yi - cos(ls) / sin(ls)
+match via newton start d: d0 start ls: l0

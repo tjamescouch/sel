@@ -1,0 +1,19 @@
+-- The coax cable's two per-unit-length constants, each its own argmin.
+--
+-- Capacitance is Dirichlet's principle: among all potentials with phi = 1
+-- on the inner conductor (r = a) and 0 on the outer (r = b), the field
+-- minimizes the stored electrostatic energy W = C V^2 / 2, so C = 2 W at
+-- unit voltage (eps = 1, per unit length, the 2 pi r from the area
+-- element):
+cw = @[f: R -> R] int[r: a..b] pi * r * (('[r] f(r))^2)
+  st f(a) = 1, f(b) = 0
+cw via lbfgs >> newton disc f: cheb(16) quad 48
+
+-- Inductance is the magnetostatic dual: the flux function A with unit
+-- flux between the conductors minimizes W = Phi^2 / (2 L), so L = 1 / (2 W)
+-- at unit flux (mu = 1). For a TEM cross-section this is the conjugate
+-- Laplace problem -- for the symmetric coax, literally the same one --
+-- and that coincidence is exactly why L C = mu eps for every TEM line.
+lw = @[f: R -> R] int[r: a..b] pi * r * (('[r] f(r))^2)
+  st f(a) = 1, f(b) = 0
+lw via lbfgs >> newton disc f: cheb(16) quad 48
