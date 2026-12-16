@@ -708,6 +708,43 @@ scipy's L-BFGS-B to 3e-12 in the image, and the TV reconstruction halves
 the RMSE of both FBP and ridge. A drop-in example (James's zip), folded in
 as-is with only the test file added.
 
+### v0.9: definitions evaluate once per context, and the modern block ships
+
+The modern-Transformer example (tied embeddings, RoPE, grouped-query
+attention) took ~300 s to train 50 steps where the plain transformer took
+2 s. The suspects -- RoPE's split tables, the head axes, SwiGLU -- were each
+innocent: removing any one shaved only a fraction. Counting evaluations
+found the real law: a where-definition's tensor was rebuilt on *every
+reference* whenever values were traced, because the thunk cache refused to
+hold JAX tracers. The rebuilds compound down a definition chain -- each of
+`o`'s 2 builds evaluated `f`, each `f` evaluated `a` under its own vmap,
+each `a` evaluated the four query/key tensors inside the attention binder --
+so one loss evaluation built `qa` 192 times and the embedding row tensor
+3,312 times, a multiplier that grows with exactly the depth that makes a
+model modern.
+
+The fix is a second thunk cache keyed by what can actually change a
+definition's value while the store stays put: the store version plus every
+evaluator mode a body can read (override tracers, noise and draw contexts,
+the step key, discovery flags -- traced entries counted by identity). The
+JAX trace itself is deliberately *not* in the key: a thunk computes from its
+own environment, never from a referencer's index bindings, so the inner
+vmaps its referencers open cannot touch its value -- keying on the trace
+(the first attempt) was safe but over-fragmented, still rebuilding every
+definition once per referencing vmap. With the identity key, every
+definition builds exactly once per pass: the loss evaluation fell 53 s to
+9 s and the 500-step training run to 8.7 s (about 40x), with the loss and
+the trained objective matching the slow path to the last digit.
+
+With that, `examples/modern` graduates from a parked `.sel` file to a full
+example: a numpy float64 forward pass written from the formulas reproduces
+the held-out loss to 1e-15; the parameter list proves the embedding is tied
+(no unembedding matrix); on a constant input every head's pre-mask score
+matrix comes out Toeplitz to 1e-14 (RoPE's relative-position property); the
+held-out loss lands between the order-2 oracle and the bigram optimum, and
+the mean attention picture shows one head locked on exactly j = i-2 -- the
+model found the corpus's two-back rule.
+
 ### v0.9: the third bug report -- fixes held to variants
 
 Nine issues (SEL-16..24): one regression this report's own fixes introduced,
