@@ -1,0 +1,29 @@
+-- Self-similar blow-up profiles F(y) and eigenvalues lam of a nonlinear
+-- reaction-diffusion PDE (u_t = u_xx + u^3) solved jointly in SEL:
+--
+--   F''(y) - 0.5 * y * F'(y) - lam * F(y) + F(y)^3 = 0
+--
+-- with F'(0) = 0, F(0) = A, F(L) = 0. Fixing the peak amplitude A leaves a
+-- discrete ladder of self-similar modes (sign-changing, monotone bell, and
+-- hollow-core peak), each at its own quantized eigenvalue lam_k.
+
+res(v, lam) = int[y: 0.0..L] (Fpp(y) - 0.5 * y * Fp(y) - lam * F(y) + F(y)^3)^2
+  where F(y)  = (1.0 - (y / L)^2) * (A + y^2 * v(y))
+        Fp(y) = '[y] F(y)
+        Fpp(y)= '[y] Fp(y)
+
+-- 1. Zero-crossing mode (lam < 0)
+mode0 = @[v: R -> R, lam: R] res(v, lam)
+  st (1.0 - (2.5 / L)^2) * (A + 2.5^2 * v(2.5)) <= -0.5
+
+-- 2. Positive monotone bell (0.2 <= lam <= 1.6)
+mode1 = @[v: R -> R, lam: R] res(v, lam)
+  st lam >= 0.2, lam <= 1.6
+
+-- 3. Hollow-core mode with off-center peak (lam >= 1.8)
+mode2 = @[v: R -> R, lam: R] res(v, lam)
+  st lam >= 1.8
+
+mode0 via newton disc v: cheb(20) quad 40 start lam: -0.4
+mode1 via newton disc v: cheb(20) quad 40 start lam: 0.9
+mode2 via newton disc v: cheb(22) quad 44 start lam: 2.4

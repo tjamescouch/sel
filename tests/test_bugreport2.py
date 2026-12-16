@@ -191,3 +191,22 @@ def test_sel15_negative_exponents_bind_tight():
     assert float(p.eval("b")) == pytest.approx(2000.0)
     # explicit parentheses keep the other reading
     assert float(Program("a = 10^(-3 x)", {"x": 2.0}).eval("a")) == pytest.approx(1e-6)
+
+
+def test_grid_verdict_cache_is_stable_across_iterates():
+    # the SEL-1 fingerprint keys the separable-grid verdict by what the
+    # integrand's free names are bound to; a where-block helper is a fresh
+    # Closure on every objective evaluation, so keying it by object id missed
+    # the cache on every solver iterate and pushed the integral down the slow
+    # entangled path (the report3 15x time / 10x memory blowup). The key must
+    # be structural: one integral, one cache entry, however often it is hit.
+    p = Program("""
+energy = @[v: (R, R) -> R]
+  int[x: 0..1, y: 0..1] (('[x] q(x, y))^2 + ('[y] q(x, y))^2) / 2 - q(x, y)
+  where q(x, y) = x * (1 - x) * y * (1 - y) * v(x, y)
+energy via newton disc v: cheb(5, 5)
+""")
+    w = p.run("energy")
+    assert w.converged
+    grid_keys = [k for k in p.ev.grid_ok]
+    assert len(grid_keys) <= 2, f"grid verdict cache grew per iterate: {len(grid_keys)} entries"

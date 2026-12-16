@@ -631,6 +631,24 @@ is identified only where the paths go: the checks quantify agreement on
 the visited tube (10-90% wealth quantiles), because asserting anything
 off-tube would be testing extrapolation the objective never saw.
 
+### v0.9: examples/blowup -- a singularity's shape, found by selection
+
+Finite-time blow-up of u_t = u_xx + u^3: near the singularity the solution
+is self-similar, u = (T-t)^(-lam) F(x/sqrt(T-t)), and the profile F with
+its rate lam solve a nonlinear ODE eigenvalue problem -- a *discrete
+ladder* of (F_k, lam_k) pairs. The example solves profile and eigenvalue
+jointly (`@[v: R -> R, lam: R]`), and uses `st` constraints as mode
+selectors: a sign condition at one point picks the zero-crossing mode, a
+window on lam picks the bell, a floor picks the hollow-core peak. Each
+mode matches an independent RK45 shooting solve (the bell to 7e-13 in
+lam). The same drop also caught a performance regression red-handed: the
+first SEL-1 fingerprint keyed helper closures by object id, and since a
+where-block rebuilds its closures on every objective evaluation, every
+iterate missed the separable-grid verdict cache and fell down the
+entangled path -- 15x the time and 10x the memory on report3's Dirichlet
+energy (a 26 GB allocation that OOM'd CI). Closures now fingerprint
+structurally: by syntax node, and recursively by what they capture.
+
 ### The nested KKT path retraces: deferred to future work
 
 Differentiating an outer selection through an equality-constrained inner one

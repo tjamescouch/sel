@@ -38,6 +38,9 @@ python examples/make_images.py        # regenerate every picture and verify each
   </p><p align="center">
   <a href="merton/"><img src="merton/merton.png" width="860" alt="Merton's problem three ways: wealth fan under the learned policy, allocation and consumption against the closed form, and the value function"></a><br>
   <b><a href="merton/">merton</a></b> — one stochastic control problem solved in path space, by the HJB equation, and in closed form:<br>the verification theorem says the three must agree, and they do, each route checking the others
+  </p><p align="center">
+  <a href="blowup/"><img src="blowup/blowup.png" width="860" alt="Three discrete self-similar blow-up modes and eigenvalues, the finite-time collapse, and the space-time singularity cone"></a><br>
+  <b><a href="blowup/">blowup</a></b> — finite-time blow-up of u_t = u_xx + u³: profile and quantized eigenvalue solved jointly, constraints<br>picking each mode off the discrete ladder, every mode checked against RK45 shooting (the bell to 7e-13)
 </td>
 </tr>
 <tr>

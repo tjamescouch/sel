@@ -1470,14 +1470,18 @@ class Evaluator:
         vals = jax.vmap(f)(jnp.asarray(P))
         return jnp.tensordot(jnp.asarray(W), vals, axes=(0, 0))
 
-    def _binding_fingerprint(self, body, env, skip) -> tuple:
+    def _binding_fingerprint(self, body, env, skip, _seen=None) -> tuple:
         """What the integrand's free names are bound to, so a verdict cached
         for one binding never approves another (SEL-1). Tensors and numbers
         count by shape only -- separability is structural, and their values
-        change every solver iterate -- while functions and thunks count by
-        identity, because `int f(x, y)` means a different integrand for every
-        f. The bound objects are pinned so their ids stay valid."""
+        change every solver iterate. A program-defined helper (a Closure) is
+        rebuilt on every evaluation of a where-block, so it counts by its
+        syntax node and, recursively, by what *it* captures -- keying on the
+        object's id would miss the cache on every solver iterate and push
+        every integral down the slow entangled path (the 15x report3 blowup).
+        Anything else counts by identity, pinned so its id stays valid."""
         skip = set(skip)
+        seen = _seen if _seen is not None else set()
         parts = []
         for nm in sorted({n.id for n in walk(body) if isinstance(n, N.Name)}):
             if nm in skip:
@@ -1488,8 +1492,17 @@ class Evaluator:
             if e is None:
                 continue
             v = e.vars[nm]
+            if isinstance(v, Thunk):
+                v = self.force_thunk(e, nm, v)
             if isinstance(v, (int, float, complex, np.ndarray, jnp.ndarray)) or jnp.isscalar(v):
                 parts.append((nm, "shape", tuple(jnp.shape(v))))
+            elif isinstance(v, Closure):
+                if id(v.body) in seen:                     # recursive helper
+                    parts.append((nm, "closure", id(v.body), "rec"))
+                else:
+                    parts.append((nm, "closure", id(v.body),
+                                  self._binding_fingerprint(v.body, v.env, v.params,
+                                                            seen | {id(v.body)})))
             else:
                 self._grid_pins = getattr(self, "_grid_pins", [])
                 self._grid_pins.append(v)
