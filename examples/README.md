@@ -51,6 +51,12 @@ python examples/make_images.py        # regenerate every picture and verify each
 <p align="center">
   <a href="ct/"><img src="ct/ct.png" width="700" alt="Phantom, sinogram, and four CT reconstructions: backprojection, FBP, ridge, and nonnegative TV"></a><br>
   <b><a href="ct/">ct</a></b> — computed tomography: Beer-Lambert, the Radon transform, filtered backprojection and the argmin that<br>replaces it; every route matches an independent NumPy/SciPy reference, and nonnegative TV halves the RMSE
+</p>
+
+<p align="center">
+  <a href="modern/"><img src="modern/modern.png" width="700" alt="Per-head held-out attention with one head locked on j = i-2, and the held-out loss between the bigram bound and the order-2 oracle"></a><br>
+  <b><a href="modern/">modern</a></b> — a modern Transformer block: tied embeddings, RoPE, grouped-query attention; a numpy forward<br>pass agrees to 1e-15, the rotary scores come out Toeplitz, and one head locks onto exactly j = i−2
+</p>
 </td>
 </tr>
 <tr>
