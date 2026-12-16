@@ -536,7 +536,13 @@ class Parser:
         if not params:
             raise self.error("a lambda needs at least one parameter: \\x. body")
         self.expect_op(".", "after the lambda's parameters")
-        return N.Lambda(tuple(params), self.expr(0))
+        # a lambda body is a fresh context: an enclosing exponent must not
+        # change how a prefix minus inside it binds
+        saved, self.in_exponent = self.in_exponent, False
+        try:
+            return N.Lambda(tuple(params), self.expr(0))
+        finally:
+            self.in_exponent = saved
 
     def binder(self, kind: str):
         # softmax[a] e is sugar for %[a] -e (weights ~ exp(+e/t)), so the
@@ -550,7 +556,13 @@ class Parser:
             binds, temp = self.delimited(self.binds)
             self.expect_op("]", "to close the binder")
         body_start = self.i
-        body = self.expr(body_bp(kind))
+        # a binder body is a fresh context, like a bracketed group: 2^+[i] -x i
+        # must read its body the way +[i] -x i reads alone
+        saved_exp, self.in_exponent = self.in_exponent, False
+        try:
+            body = self.expr(body_bp(kind))
+        finally:
+            self.in_exponent = saved_exp
         if not self.span_wrapped(body_start, self.i):
             self.check_reduction_body(kind, binds, body, opener)
         if negate:

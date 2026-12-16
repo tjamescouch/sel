@@ -330,11 +330,16 @@ x via adam(0.1, 300) iterations 10
 
 def test_draw_matches_policy_and_is_fixed_within_a_context():
     logits = np.array([2.0, 0.0, -1.0, 1.0])
-    p = Program("P = %[a] -l[a]\ns = draw(P, 20000)\ns2 = draw(P, 20000)", data=dict(l=logits))
-    s = p.eval("s")
+    SRC = "P = %[a] -l[a]\ns = draw(P, 20000)\ns2 = draw(P, 20000)"
+    p = Program(SRC, data=dict(l=logits))
+    s, s2 = p.eval("s"), p.eval("s2")
     probs = np.exp(logits) / np.exp(logits).sum()
     np.testing.assert_allclose(np.bincount(s, minlength=4) / len(s), probs, atol=0.01)
-    np.testing.assert_array_equal(s, p.eval("s2"))
+    np.testing.assert_allclose(np.bincount(s2, minlength=4) / len(s2), probs, atol=0.01)
+    # separate call sites are independent samples, not copies (SEL-5) ...
+    assert np.mean(s == s2) < 0.5
+    # ... but the same site is reproducible: a fresh program draws the same s
+    np.testing.assert_array_equal(s, Program(SRC, data=dict(l=logits)).eval("s"))
 
 
 def test_grpo_surrogate_gradient_is_the_policy_gradient():
@@ -345,9 +350,17 @@ def test_grpo_surrogate_gradient_is_the_policy_gradient():
     R[np.arange(C), r.integers(0, K, size=C)] = 1.0
     R[:, 0] += 0.5
     Wo = r.normal(size=(C, K))
+    # the samples are hoisted to a top-level definition that both the SEL
+    # surrogate and the NumPy reference read, because separate draw sites are
+    # independent streams now (SEL-5) -- the surrogate's internal draw can no
+    # longer be reconstructed from a second draw with the same arguments
     src = (Path(__file__).parent.parent / "examples" / "grpo" / "grpo.sel").read_text() + """
 s3   = draw(pi(Wold, 3), G)
-gsur = '[W] surrogate(W, Wold, 3)
+surh(W) = +[g] min(rho[g] A[g], clip(rho[g], 1 - e, 1 + e) A[g]) / G
+  where R[g]   = r[3, s3[g]]
+        A[g]   = (R[g] - mean(R)) / (std(R) + 1e-6)
+        rho[g] = exp(logp(W, 3, s3[g]) - logp(Wold, 3, s3[g]))
+gsur = '[W] surh(W)
 sur  = surrogate(Wold, Wold, 3)
 """
     p = Program(src, data=dict(r=R, cs=np.arange(C), C=C, K=K, G=G, e=0.2, b=0.0,

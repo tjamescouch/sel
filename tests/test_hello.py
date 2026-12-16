@@ -148,7 +148,10 @@ def test_tiny_shakespeare_bigram(tmp_path_factory):
     p = load(HELLO / "shakespeare.sel")
     assert len(p["C"].ids) == 1115394 and len(p["C"].vocab) == 65
     p.run("fit")
-    assert float(p.eval("loss")) < 2.48        # the count-based bigram gets 2.455 on this split
+    # the count-based bigram gets 2.515 on this split (contiguous since the
+    # SEL-7 fix: the test tail is the end of the corpus, not a leaky shuffle;
+    # the trained model's 2.498 beats the unsmoothed counts there)
+    assert float(p.eval("loss")) < 2.51
 
 
 def test_compiled_chunked_expectation_matches_interpreter(tmp_path):
