@@ -99,7 +99,7 @@ surrogate(W, Wo, c) = +[g] min(rho[g] A[g], clip(rho[g], 1 - e, 1 + e) A[g]) / G
 | `a . b` | contraction (dot product / tensor contraction) |
 | `+ - * / ^` | arithmetic, elementwise; `^` is power |
 | `-x` | negation; after an expression, `f -x` (glued) is `f (-x)` while `f - x` and `f-x` subtract |
-| `T[i]`, `T[i, j]`, `T[0..9]` | indexing; slices are **inclusive** |
+| `T[i]`, `T[i, j]`, `T[0..9]`, `T[1..4, :]` | indexing; slices are **inclusive**, `:` keeps an axis whole (`u[1..N-1, :] - u[0..N-2, :]` is a forward difference, no matrices needed) |
 | `\|\|x\|\|`, `\|\|x\|\|_1` | norm (2-norm by default), subscripted norm |
 | `\x. body`, `\x y. body` | lambda |
 | `(a, b)` | tuple |
@@ -413,7 +413,7 @@ th   via adam(0.05, 4) iterations 40
 
 | Solver | Use |
 | --- | --- |
-| `newton` (alias `lsq`) | small smooth problems; exact |
+| `newton` (alias `lsq`) | small smooth problems; exact; `newton(80)` caps its iterations (`lbfgs(n)` likewise) |
 | `lbfgs` | larger smooth problems, networks with full-batch data |
 | `adam(lr, steps)` | stochastic: fresh noise and minibatches every step |
 | `sgd(lr, steps)` | stochastic |
@@ -422,6 +422,7 @@ th   via adam(0.05, 4) iterations 40
 | `grid(values)` | one scalar unknown, over a list of values |
 | `nelder` | derivative-free (Nelder–Mead) |
 | `rule(step)` | your own first-order optimizer, written in SEL (see "Step rules" below) |
+| `a >> b` | chained: each solver starts where the last stopped — `via adam(0.05, 500) >> newton` turns a step budget into a convergence certificate, `via lbfgs(100) >> newton` crosses a hard landscape then polishes; stages come from `adam`, `sgd`, `lbfgs`, `newton` |
 
 | Option | Meaning |
 | --- | --- |
@@ -431,7 +432,7 @@ th   via adam(0.05, 4) iterations 40
 | `samples S` | draws per expectation of a continuous distribution (holds inside iterated selections too) |
 | `iterations N` | number of steps of an iterated selection (or give the recurrence an explicit range, `th[k: 0..N]`) |
 | `steps N` | step count of a step rule (`via rule(step) steps 500`); adam and sgd take theirs as a second argument |
-| `start v0` / `start a: a0` | start the solve from an explicit point (continuation, comparing solvers, leaving a symmetric saddle); also from Python, `p.run("fit", start={"a": a0})`. Module parameters go by their qualified names (`start={"attn0.Wq": ...}`), so a witness's saved values resume training in a fresh process: `start={k: np.asarray(v) for k, v in w.values.items() if "." in k}`. A solved function unknown hands its basis coefficients to the next run with `w["u"].coefficients` — the staging idiom for a hard landscape: a robust solver first, then `newton` from its iterate for the certificate |
+| `start v0` / `start a: a0, b: b0` | start the solve from an explicit point (continuation, comparing solvers, leaving a symmetric saddle); also from Python, `p.run("fit", start={"a": a0})`. Module parameters go by their qualified names (`start={"attn0.Wq": ...}`), so a witness's saved values resume training in a fresh process: `start={k: np.asarray(v) for k, v in w.values.items() if "." in k}`. A solved function unknown hands its basis coefficients to the next run with `w["u"].coefficients` — the staging idiom for a hard landscape: a robust solver first, then `newton` from its iterate for the certificate |
 | `warmup W` | linear learning-rate warmup over the first W steps (adam, sgd) |
 | `decay cosine` | cosine-decay the learning rate to 0 after warmup (adam, sgd) |
 | `measure N` | stochastic witnesses measure the final objective and gradient norm on N fixed sampled rows instead of the full data -- the big time saver on large data sets; evaluated in chunks, so memory stays bounded for any N |
@@ -693,7 +694,7 @@ D : Data[(R[n], R)]
 
 | Group | Names |
 | --- | --- |
-| Elementwise | `exp log sqrt abs sign sin cos tanh sigmoid relu softplus clip` |
+| Elementwise | `exp log sqrt abs sign sin cos tanh sigmoid relu softplus clip`, `select(c, a, b)` (elementwise conditional; unlike mask arithmetic `c*a + (1-c)*b`, a NaN or infinity in the unchosen branch never reaches the value — write Huber as `select(r <= d, r^2/(2 d), r - d/2)`) |
 | Reductions | `sum prod mean min max std var logsumexp top` (`top`: index of the largest) |
 | Learning | `softmax xent` (cross-entropy from logits and a label), `norm` (layer norm), `onehot(i, k)`, `flat`, `standard(X)`, `H` (entropy), `sg(x)` (stop-gradient: evaluates to x, contributes no gradient -- MeanFlow / consistency / EMA targets, detach between supervision cycles) |
 | Tensors | `topk(v, k)` (0/1 mask over the last axis marking the k largest; block-sparse attention is `softmax(s + log(topk(s, k)))`), `sort(v)` (last axis), `concat(a, b, ...)` (last axis, scalars allowed); `transpose(X)` is a prelude definition (`transpose(X)[i, j] = X[j, i]`) |

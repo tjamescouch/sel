@@ -60,6 +60,9 @@ FUNCTIONS = {
     # sg(x) is x with no gradient: regress onto a target built from the model
     # itself and held fixed (MeanFlow, consistency and EMA targets, detach)
     "sg": jax.lax.stop_gradient,
+    # select(cond, a, b) is jnp.where: unlike mask arithmetic (c*a + (1-c)*b),
+    # a NaN or inf in the unchosen branch never reaches the value
+    "select": lambda c, a, b: jnp.where(c, a, b),
     # reductions and friends
     "sum": jnp.sum, "prod": jnp.prod, "mean": jnp.mean, "std": jnp.std, "var": jnp.var,
     "softmax": jax.nn.softmax,

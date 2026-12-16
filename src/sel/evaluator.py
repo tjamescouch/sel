@@ -1220,7 +1220,8 @@ class Evaluator:
                 off.probe.lo = max(off.probe.lo, -off.k)
             return raw.carry[raw.K - k]
         b = self.value(raw)
-        idx = [self.eval(a, env) for a in node.args]
+        FULL = object()                             # u[1..3, :]: ':' keeps the axis whole
+        idx = [FULL if isinstance(a, N.All) else self.eval(a, env) for a in node.args]
         if poison(b):
             return UNKNOWN
         if isinstance(b, (Fn, tuple)):
@@ -1236,6 +1237,9 @@ class Evaluator:
             raise SelError(f"{src(node)}: {len(idx)} indices for a tensor of shape {b.shape}")
         out = []
         for k, v in enumerate(idx):
+            if v is FULL:
+                out.append(slice(None))
+                continue
             if isinstance(v, (Probe, ProbeOffset)):
                 probe, off = (v, 0) if isinstance(v, Probe) else (v.probe, v.k)
                 probe.record(b.shape[k], off)

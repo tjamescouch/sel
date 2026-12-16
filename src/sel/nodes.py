@@ -88,6 +88,11 @@ class Index:
 
 
 @dataclass(frozen=True)
+class All:
+    """A ':' in an index list: the whole axis (u[1..N-1, :])."""
+
+
+@dataclass(frozen=True)
 class Deriv:
     """Postfix derivative: u'"""
     expr: object

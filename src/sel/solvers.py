@@ -56,6 +56,7 @@ class Plan:
     quad: int | None = None         # Gauss-Legendre points per integral axis
     start: dict = field(default_factory=dict)   # explicit starting values by variable name
     steps: int | None = None        # step count for via rule(step)
+    stages: list | None = None      # chained solvers (via lbfgs(100) >> newton): [(method, args)]
 
 
 def strategy_plan(ev, label: str, via) -> Plan:
@@ -82,27 +83,47 @@ def strategy_plan(ev, label: str, via) -> Plan:
         return plan
 
     plan.text = src(stmt.solver)
-    solver = stmt.solver
-    if isinstance(solver, N.Name):
-        plan.method = solver.id
-    elif isinstance(solver, N.Call) and isinstance(solver.fn, N.Name):
-        plan.method = solver.fn.id
-        plan.args = [ev.value(ev.eval(a, ev.prog.globals)) for a in solver.args]
+
+    def one(solver):
+        if isinstance(solver, N.Name):
+            method, args = solver.id, []
+        elif isinstance(solver, N.Call) and isinstance(solver.fn, N.Name):
+            method = solver.fn.id
+            args = [ev.value(ev.eval(a, ev.prog.globals)) for a in solver.args]
+        else:
+            raise SelError(f"unknown solver {src(solver)}")
+        if method == "extragradient":
+            method = "eg"
+        if method not in GRADIENT_METHODS | FREE_METHODS | SADDLE_METHODS:
+            raise SelError(f"unknown solver '{method}'; available: "
+                           + ", ".join(sorted(GRADIENT_METHODS | FREE_METHODS | {"extragradient"})))
+        max_args = {"adam": 2, "sgd": 2, "gda": 2, "eg": 2, "newton": 1, "lsq": 1, "lbfgs": 1,
+                    "grid": 1, "nelder": 0, "rule": 1}[method]
+        if len(args) > max_args:
+            what = ("the step function" if method == "rule"
+                    else "its iteration count" if max_args == 1
+                    else "none" if max_args == 0 else "(lr, steps)")
+            raise SelError(f"{method} takes at most {max_args} argument(s) ({what}); "
+                           f"learning rates belong to the stochastic solvers: via adam(lr, steps)")
+        return method, args
+
+    def flatten(sv):
+        if isinstance(sv, N.BinOp) and sv.op == ">>":
+            return flatten(sv.left) + flatten(sv.right)
+        return [sv]
+
+    chain = flatten(stmt.solver)
+    if len(chain) > 1:
+        # via lbfgs(100) >> newton: each solver starts where the last stopped
+        plan.stages = [one(sv) for sv in chain]
+        for m, _ in plan.stages:
+            if m not in {"adam", "sgd", "newton", "lbfgs", "lsq"}:
+                raise SelError(f"'{m}' cannot be chained with >>; chain stages come from "
+                               "adam, sgd, lbfgs, newton (and lsq)")
+        plan.stages = [("newton" if m == "lsq" else m, a) for m, a in plan.stages]
+        plan.method, plan.args = plan.stages[-1]
     else:
-        raise SelError(f"unknown solver {src(solver)}")
-    if plan.method == "extragradient":
-        plan.method = "eg"
-    if plan.method not in GRADIENT_METHODS | FREE_METHODS | SADDLE_METHODS:
-        raise SelError(f"unknown solver '{plan.method}'; available: "
-                       + ", ".join(sorted(GRADIENT_METHODS | FREE_METHODS | {"extragradient"})))
-    max_args = {"adam": 2, "sgd": 2, "gda": 2, "eg": 2, "newton": 1, "lsq": 1, "lbfgs": 1,
-                "grid": 1, "nelder": 0, "rule": 1}[plan.method]
-    if len(plan.args) > max_args:
-        what = ("the step function" if plan.method == "rule"
-                else "its iteration count" if max_args == 1
-                else "none" if max_args == 0 else "(lr, steps)")
-        raise SelError(f"{plan.method} takes at most {max_args} argument(s) ({what}); "
-                       f"learning rates belong to the stochastic solvers: via adam(lr, steps)")
+        plan.method, plan.args = one(stmt.solver)
 
     for opt in stmt.options:
         if opt.key == "disc":
@@ -143,7 +164,8 @@ def strategy_plan(ev, label: str, via) -> Plan:
             raise SelError(f"unknown strategy option '{opt.key}'")
     if plan.steps is not None and plan.method != "rule":
         raise SelError("'steps' sets the step count of a step rule (via rule(step) steps 500); "
-                       "adam and sgd take it as their second argument: via adam(lr, steps)")
+                       "adam and sgd take it as their second argument (via adam(lr, steps)), "
+                       "and newton and lbfgs as their only one (via newton(80))")
     return plan
 
 
@@ -1009,7 +1031,8 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     if nested and method in GRADIENT_METHODS:
         raise SelError(f"'{label}' contains an inner selection with inequality constraints, which "
                        "cannot be differentiated yet; use via grid(...) or via nelder")
-    if (plan.warmup or plan.decay) and method not in ("adam", "sgd"):
+    if (plan.warmup or plan.decay) and method not in ("adam", "sgd") \
+            and not any(m in ("adam", "sgd") for m, _ in (plan.stages or [])):
         raise SelError(f"'{label}': warmup and decay schedule the learning rate of adam or sgd; "
                        "a step rule writes its own schedule")
 
@@ -1060,10 +1083,14 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         else:
             albounds = (box_bounds(ev, pb, partial=True)
                         if (pb.cons and method == "lbfgs" and not nested) else None)
-            x, info = constrained(method, F, RES, Rval, xs, solver_args,
-                                  keyed=method in STOCHASTIC, seed=seed or 0,
-                                  warmup=plan.warmup, decay=plan.decay, inner=rule_inner,
-                                  bounds=albounds)
+            x = xs
+            # via a >> b: each stage starts from the previous stage's point
+            for m, a in (plan.stages or [(method, solver_args)]):
+                x, info = constrained(m, F, RES, Rval, x, a,
+                                      keyed=m in STOCHASTIC, seed=seed or 0,
+                                      warmup=plan.warmup if m in ("adam", "sgd") else None,
+                                      decay=plan.decay if m in ("adam", "sgd") else None,
+                                      inner=rule_inner, bounds=albounds)
             if method in STOCHASTIC:
                 # judge the result with fixed noise on the full data (or on `measure`
                 # sampled rows), not on the last minibatch

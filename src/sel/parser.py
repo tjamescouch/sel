@@ -324,9 +324,19 @@ class Parser:
         target = self.advance().value
         self.advance()                                   # via
         solver = self.value()
+        while self.peek().is_op(">>"):                   # lbfgs(100) >> newton
+            self.advance()
+            solver = N.BinOp(">>", solver, self.value())
         opts = []
-        while self.peek().kind == "NAME":
-            key = self.advance().value
+        key = None
+        while True:
+            if self.peek().kind == "NAME":
+                key = self.advance().value
+            elif (key is not None and self.peek().is_op(",")
+                  and self.peek(1).kind == "NAME" and self.peek(2).is_op(":")):
+                self.advance()           # start A: 1.88, b: 0.92 continues 'start'
+            else:
+                break
             tgt = None
             if self.peek().kind == "NAME" and self.peek(1).is_op(":"):
                 tgt = self.advance().value
@@ -389,6 +399,24 @@ class Parser:
             if lbp <= rbp:
                 return left
             left = self.led(left, lbp, action)
+
+    def index_list(self) -> tuple:
+        """Index entries: expressions, with ':' standing for a whole axis."""
+        if self.peek().is_op("]"):
+            self.advance()
+            return ()
+        items = [self.index_entry()]
+        while self.peek().is_op(","):
+            self.advance()
+            items.append(self.index_entry())
+        self.expect_op("]")
+        return tuple(items)
+
+    def index_entry(self):
+        if self.peek().is_op(":"):
+            self.advance()
+            return N.All()
+        return self.expr(0)
 
     def expr_list(self, close: str) -> tuple:
         """Comma-separated expressions; consumes the closing bracket."""
@@ -459,7 +487,7 @@ class Parser:
         if action == "deriv":
             return N.Deriv(left)
         if action == "index":
-            return N.Index(left, self.delimited(lambda: self.expr_list("]")))
+            return N.Index(left, self.delimited(self.index_list))
         if action == "call":
             return N.Call(left, self.delimited(lambda: self.expr_list(")")))
         raise AssertionError(action)

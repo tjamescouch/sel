@@ -43,7 +43,7 @@ BUILTINS = {
     "log": ("jnp.log", "tensor"), "sqrt": ("jnp.sqrt", "tensor"), "sigmoid": ("jax.nn.sigmoid", "tensor"),
     "softplus": ("jax.nn.softplus", "tensor"), "abs": ("jnp.abs", "tensor"), "sin": ("jnp.sin", "tensor"),
     "cos": ("jnp.cos", "tensor"), "sign": ("jnp.sign", "tensor"),
-    "sg": ("jax.lax.stop_gradient", "tensor"), "min": ("jnp.minimum", "tensor"),
+    "sg": ("jax.lax.stop_gradient", "tensor"), "select": ("jnp.where", "tensor"), "min": ("jnp.minimum", "tensor"),
     "max": ("jnp.maximum", "tensor"), "clip": ("jnp.clip", "tensor"), "sum": ("jnp.sum", "tensor"),
     "prod": ("jnp.prod", "tensor"), "mean": ("jnp.mean", "tensor"), "std": ("jnp.std", "tensor"),
     "var": ("jnp.var", "tensor"), "softmax": ("jax.nn.softmax", "tensor"),
@@ -587,7 +587,10 @@ class Compiler:
                                        f"{axis}, which has {shp[axis]} entries")
         parts, items = [], []
         for a in e.args:
-            if isinstance(a, N.BinOp) and a.op == "..":
+            if isinstance(a, N.All):
+                parts.append(":")
+                items.append("slice(None)")
+            elif isinstance(a, N.BinOp) and a.op == "..":
                 lo, hi = self.expr(a.left, sc), self.expr(a.right, sc)
                 parts.append(f"{lo}:{hi} + 1")
                 items.append(f"slice({lo}, {hi} + 1)")
@@ -1219,6 +1222,32 @@ class Compiler:
             for x in arr) + "]"
         return f"({fmt(lo)}, {fmt(hi)})"
 
+    def via_stages(self, name: str, plan) -> list:
+        """[(method, args_code)] per chained stage (via a >> b), or a single
+        entry mirroring plan.method/plan.args."""
+        lines = self.prog.strategies.get(name)
+        solver = lines[0].solver if lines else None
+
+        def flat(sv):
+            if isinstance(sv, N.BinOp) and sv.op == ">>":
+                return flat(sv.left) + flat(sv.right)
+            return [sv]
+
+        if not (plan.stages and solver is not None):
+            codes = self.via_args_code(name)
+            if codes is None:
+                codes = [repr(a if not hasattr(a, 'item') else a.item()) for a in plan.args]
+            return [(plan.method, codes)]
+        out = []
+        for sv in flat(solver):
+            if isinstance(sv, N.Call):
+                m = sv.fn.id
+                codes = [self.expr(a, Scope()) for a in sv.args]
+            else:
+                m, codes = sv.id, []
+            out.append(("newton" if m == "lsq" else m, codes))
+        return out
+
     def via_args_code(self, name: str) -> list | None:
         """The strategy line's solver arguments as compiled expressions, so a
         data name in them (via sgd(lr, 5)) stays an argument of program()
@@ -1279,14 +1308,27 @@ class Compiler:
                     (eq_list if self.is_equality(c) else ineq_list).append(c)
         sc = Scope()
         var_lines, init_items, module_groups = [], [], []
+        starts = dict(plan.start)
+        sole = [g.name for g in pb.groups if g.kind in ("var", "fun")]
+        if "" in starts and len(sole) == 1:
+            starts[sole[0]] = starts.pop("")
         for g in pb.groups:
             if g.kind == "var":
                 s = g.slots[0]
                 pv = self.py(g.name)
                 sc.syms[g.name] = Sym(pv, "tensor", len(s.shape))
                 var_lines.append(f"{pv} = params[{g.name!r}]")
-                init_items.append(f"{g.name!r}: jnp.zeros({tuple(s.shape)!r})")
+                if g.name in starts:
+                    lit = np.asarray(starts[g.name], dtype=np.float64).tolist()
+                    init_items.append(f"{g.name!r}: jnp.broadcast_to(jnp.asarray({lit!r}, "
+                                      f"dtype=jnp.float64), {tuple(s.shape)!r})")
+                else:
+                    init_items.append(f"{g.name!r}: jnp.zeros({tuple(s.shape)!r})")
             elif g.kind == "fun":
+                if g.name in starts:
+                    raise CompileError(f"'{name}': start {g.name}: ... sets a function unknown, "
+                                       "which is not compiled; start values compile for plain "
+                                       "variables only")
                 # a function unknown is a coefficient tensor plus Clenshaw evaluation
                 obj = g.obj
                 doms = obj.domains if isinstance(obj, ChebNFn) else [(obj.a, obj.b)]
@@ -1354,27 +1396,28 @@ class Compiler:
         if method == "rule":
             step_name, nstate = self.rule_step(name, plan)
             steps = int(plan.steps) if plan.steps else 2000
-            args, nargs = f"{self.py(step_name)}, {steps}, {nstate}", 3
+            stages = [("rule", [f"{self.py(step_name)}", f"{steps}", f"{nstate}"])]
         else:
-            codes = self.via_args_code(name)
-            if codes is None:
-                codes = [repr(a if not hasattr(a, 'item') else a.item()) for a in plan.args]
+            stages = self.via_stages(name, plan)
+            stages = [(m or method, codes) for m, codes in stages]
+        calls = []
+        for m, codes in stages:
+            extra = ""
+            if plan.warmup and m in ("adam", "sgd"):
+                extra += f", warmup={int(plan.warmup)}"
+            if plan.decay and m in ("adam", "sgd"):
+                extra += f", decay={plan.decay!r}"
+            if plan.measure:
+                extra += f", measure={int(plan.measure)}"
+            if bounds is not None:
+                extra += f", bounds={self.bounds_literal(bounds)}"
+            if eq_list:
+                extra += f", eq={py}_constraints"
+            if ineq_list:
+                extra += f", ineq={py}_ineq"
             args, nargs = ", ".join(codes), len(codes)
-        extra = ""
-        if plan.warmup:
-            extra += f", warmup={int(plan.warmup)}"
-        if plan.decay:
-            extra += f", decay={plan.decay!r}"
-        if plan.measure:
-            extra += f", measure={int(plan.measure)}"
-        if bounds is not None:
-            extra += f", bounds={self.bounds_literal(bounds)}"
-        if eq_list:
-            extra += f", eq={py}_constraints"
-        if ineq_list:
-            extra += f", ineq={py}_ineq"
-        call = (f"solve({method!r}, {py}_objective, {{}}, args=({args}{',' if nargs == 1 else ''}),"
-                f" seed={{}}, batch={plan.batch!r}, sign={sign}, cx=CX{extra})")
+            calls.append(f"solve({m!r}, {py}_objective, {{}}, args=({args}{',' if nargs == 1 else ''}),"
+                         f" seed={{}}, batch={plan.batch!r}, sign={sign}, cx=CX{extra})")
         self.emit(f"def {py}_solve(params=None, seed=0):")
         if plan.seeds and not mods:
             shapes = {g.name: tuple(g.slots[0].shape) for g in pb.groups if g.kind in ("var", "fun")}
@@ -1385,14 +1428,17 @@ class Compiler:
             self.emit(f"        for name, shape in {shapes!r}.items():")
             self.emit(f"            key, k = jax.random.split(key)")
             self.emit(f"            start[name] = jax.random.normal(k, shape)")
-            self.emit(f"        p, info = " + call.format("start", "s"))
+            self.emit(f"        p, info = " + calls[0].format("start", "s"))
+            for c in calls[1:]:
+                self.emit(f"        p, info = " + c.format("p", "s"))
             self.emit(f"        score = {sign} * info['objective'] if np.isfinite(info['objective']) else np.inf")
             self.emit(f"        if best is None or score < best[0]:")
             self.emit(f"            best = (score, p, info)")
             self.emit(f"    _, params, info = best")
         else:
             self.emit(f"    params = {py}_init() if params is None else params")
-            self.emit(f"    params, info = " + call.format("params", "seed"))
+            for c in calls:
+                self.emit(f"    params, info = " + c.format("params", "seed"))
         if mods:
             self.emit("    _SCOPE[0].update({k: v for k, v in params.items() if k in _SCOPE[0]})")
         self.emit(f"    return params, info")

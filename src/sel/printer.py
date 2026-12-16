@@ -123,6 +123,8 @@ class Printer:
             return self.ex(e.fn, 90, 90, norm) + "(" + self.items(e.args) + ")"
         if isinstance(e, N.Index):
             return self.ex(e.base, 90, 90, norm) + "[" + self.items(e.args) + "]"
+        if isinstance(e, N.All):
+            return ":"
         if isinstance(e, N.Deriv):
             return self.ex(e.expr, 90, 90, norm) + "'"
         if isinstance(e, N.Lambda):

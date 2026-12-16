@@ -708,6 +708,38 @@ scipy's L-BFGS-B to 3e-12 in the image, and the TV reconstruction halves
 the RMSE of both FBP and ridge. A drop-in example (James's zip), folded in
 as-is with only the test file added.
 
+### v0.9: the feature requests from the example builds
+
+Four asks from writing denoise, vortex, blowup and nls3d; two turned out to
+exist already (`newton(80)` caps iterations, and SEL-23 had just taught
+integral bounds to read through helper parameters), and the rest landed:
+
+* **Chained solvers.** `fit via adam(0.05, 500) >> newton`: each stage
+  starts where the last stopped, reusing the `>>` pipeline operator. The
+  closing stage sets the verdict, so a stochastic step budget (converged
+  None) becomes a convergence certificate, and `lbfgs(100) >> newton` is
+  the staging idiom for a hard landscape in one line instead of two runs
+  and a coefficient handoff. Stages come from adam, sgd, lbfgs, newton;
+  the compiler emits one `solve` call per stage, threading the parameters.
+* **Whole-axis slicing.** `:` in an index keeps the axis:
+  `ux(u) = u[1..N-1, :] - u[0..N-2, :]` writes a forward difference with
+  no Python-built matrices. One new node (`All`), printed as `:`, checked
+  through the same bounds machinery as ranges on both paths.
+* **`select(cond, a, b)`.** An elementwise conditional lowered to
+  `jnp.where`: unlike the mask arithmetic it replaces
+  (`c * a + (1 - c) * b`), a NaN or infinity in the unchosen branch never
+  reaches the value. Huber in denoise is now one readable line.
+* **Comma-separated starts.** `start A: 1.88, b: 0.92` parses; a comma
+  followed by `name:` continues the previous option key.
+
+Along the way the compiled path learned two things the interpreter already
+knew: `start` values now compile into the init dictionary (compiled
+`newton` used to begin at zeros even when the via line said otherwise, and
+sat happily on saddles there), and the deterministic solvers' iteration
+budgets (`newton(80)`) now pass through `solve` instead of being dropped.
+`tests/test_featurereqs.py` holds all of it to interpreter/compiler
+agreement.
+
 ### v0.9: definitions evaluate once per context, and the modern block ships
 
 The modern-Transformer example (tied embeddings, RoPE, grouped-query

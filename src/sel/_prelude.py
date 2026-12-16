@@ -929,7 +929,8 @@ def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, c
         info["objective"] = float(objective(unravel(x), cxm))
         return unravel(x), info
     f = lambda x: sign * objective(unravel(x), cx)
-    x, info = {"newton": newton, "lsq": newton, "lbfgs": lbfgs, "bfgs": bfgs}[method](f, x0)
+    x, info = {"newton": newton, "lsq": newton, "lbfgs": lbfgs, "bfgs": bfgs}[method](
+        f, x0, *(int(a) for a in (args or ())))
     info["objective"] = float(objective(unravel(x), cx))
     return unravel(x), info
 
