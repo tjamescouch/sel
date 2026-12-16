@@ -708,6 +708,31 @@ scipy's L-BFGS-B to 3e-12 in the image, and the TV reconstruction halves
 the RMSE of both FBP and ridge. A drop-in example (James's zip), folded in
 as-is with only the test file added.
 
+### v0.9: next-frame prediction -- the video example
+
+James's bedtime prompt: "ponder next frame prediction, and video
+encoders." The pondering became examples/video, because the codec round
+left the exact right question: the decoder tax that killed the one-image
+VAE amortizes over a clip's many frames, and temporal prediction is where
+video codecs actually win. The motion estimate is itself a selection --
+Horn and Schunck's 1981 energy, stated verbatim in video.sel over two
+unknown [n,n] fields (first example with two unknowns in one @; lbfgs,
+4 s at 192^2, matches an independent CG solve of the same quadratic to
+2.5e-4 px). The clip is synthesized from the bundled portrait (pan + one
+independently moving block) so true motion is known and every claim is a
+check: three warp-and-relinearize rounds land 0.13 px median from truth
+on background; warping the previous frame by the flow predicts the next
+at 39.5 dB vs 20.8 for the zero-motion baseline -- slightly better than
+warping by the exact motion, since the estimate absorbs resampling. The
+codec arc repeats one level up: the P-frame residual costs 21% of an
+intra frame at the same step, but a densely shipped flow field costs
+more than prediction saved (asserted!), and the standard cure -- one
+vector per 16x16 block -- keeps the win at millibits/px, bringing the
+16-frame clip to 35% of all-intra. Flow fails at the motion boundary;
+the error map draws exactly that square outline, and the caption says
+so. Rates are single-step ideal-coder bounds; no spatial transform on
+the residual -- the README names both limits.
+
 ### v0.9: what a real codec has that ours lacks -- measured
 
 James asked whether the codec's losses were fundamental to VAEs or just
