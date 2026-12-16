@@ -30,8 +30,8 @@ CASES = {
 
 @pytest.mark.parametrize("branch", list(CASES))
 def test_branch_matches_independent_shooting(branch):
-    name, L, A0, b0, _label = next(b for b in reference.BRANCHES if b[0] == branch)
-    w = sel.Program(SRC, data=dict(L=L, A0=A0, b0=b0)).run("nls3d")
+    name, L, A0, b0, d, _label = next(b for b in reference.BRANCHES if b[0] == branch)
+    w = sel.Program(SRC, data=dict(L=L, A0=A0, b0=b0, d=d)).run("nls3d")
     assert w.converged, w.note
     A_sel, b_sel = float(w["A"]), float(w["b"])
     A_exp, b_exp, tol_eig, tol_Q = CASES[name]
@@ -43,6 +43,6 @@ def test_branch_matches_independent_shooting(branch):
     assert abs(A_sel - A_ref) < tol_eig
     assert abs(b_sel - b_ref) < tol_eig
     ys = np.linspace(reference.Y0, L, 241)
-    u_sel, w_sel = reference.sel_profile(w, L, ys)
+    u_sel, w_sel = reference.sel_profile(w, L, ys, d)
     u_ref, w_ref = reference.profile(A_ref, b_ref, L, ys)
     assert float(np.max(np.hypot(u_sel - u_ref, w_sel - w_ref))) < tol_Q

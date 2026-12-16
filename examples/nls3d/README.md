@@ -25,7 +25,7 @@ starting points discover different branches:
 | branch | L | start (A0, b0) | found (A, b) | shooting agreement |
 | --- | --- | --- | --- | --- |
 | ground `Q_{1,0}` | 10 | (1.88, 0.92) | (1.8859400, 0.9177809) | 3.7e-3 / 2.2e-3 |
-| excited | 12 | (1.80, 0.90) | (0.8300286, 0.3141721) | 4.2e-5 / 8.6e-6 |
+| excited | 12 | (0.85, 0.33) | (0.8300286, 0.3141721) | 2.8e-5 / 7.0e-6 |
 | multi-oscillation | 12 | (1.00, 0.25) | (0.9173498, 0.2122932) | 2.8e-8 / 2.2e-8 |
 
 Checks (`reference.py`, `tests/test_nls3d.py`): each branch is confirmed by

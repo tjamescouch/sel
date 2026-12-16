@@ -11,7 +11,13 @@
 nls3d = @[f: R -> R, g: R -> R, A: R, b: R]
   int[y: 0.05..L] (ru(y)^2 + rw(y)^2)
   + 10.0 * ((L * up(L) + u(L) - w(L) / b)^2 + (L * wp(L) + w(L) + u(L) / b)^2)
-  where u(y)  = A + (y / L)^2 * f(y)
+  -- the decay factor keeps u(0) = A but lets a branch start (f = 0) from a
+  -- decaying profile instead of a constant one: the first newton steps are
+  -- then tame on every platform, and the basin stops depending on the
+  -- machine's arithmetic. d is per-branch data, like the starts: 1 for the
+  -- low branches, 0 for the multi-oscillation branch whose basin needs the
+  -- flat start.
+  where u(y)  = A / (1 + d * y^2 / 4) + (y / L)^2 * f(y)
         w(y)  = (y / L)^2 * g(y)
         up(y) = '[y] u(y)
         wp(y) = '[y] w(y)

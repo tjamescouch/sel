@@ -27,7 +27,7 @@ def solved():
     start, goal = (1, 1), (N - 3, N - 3)
     V0 = np.full((N, N), 1e9)
     V0[goal] = 0.0
-    data = dict(c=c, V0=V0, n=N, K=3 * N, gi=goal[0], gj=goal[1])
+    data = dict(c=c, V0=V0, cap=float(c.sum()), n=N, K=3 * N, gi=goal[0], gj=goal[1])
     prog = sel.Program((here / "paths.sel").read_text(), data=data)
     bell = np.asarray(prog.eval("bell"))
     w = prog.run("field")

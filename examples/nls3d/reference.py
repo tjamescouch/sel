@@ -27,9 +27,9 @@ Y0 = 1e-6
 
 # (name, L, A0, b0, label): the SEL start of each discovered branch
 BRANCHES = [
-    ("ground", 10.0, 1.88, 0.92, "ground $Q_{1,0}$"),
-    ("branch1", 12.0, 1.80, 0.90, "excited branch"),
-    ("branch2", 12.0, 1.00, 0.25, "multi-oscillation branch"),
+    ("ground", 10.0, 1.88, 0.92, 1.0, "ground $Q_{1,0}$"),
+    ("branch1", 12.0, 0.85, 0.33, 1.0, "excited branch"),
+    ("branch2", 12.0, 1.00, 0.25, 0.0, "multi-oscillation branch"),
 ]
 
 
@@ -74,10 +74,11 @@ def profile(A, b, length, ys):
     return sol.y[0], sol.y[2]
 
 
-def sel_profile(w, length, ys):
-    """(u, w) of the SEL witness on ys."""
+def sel_profile(w, length, ys, d):
+    """(u, w) of the SEL witness on ys, under the same ansatz the program
+    declares."""
     ys = np.asarray(ys, dtype=np.float64)
     A = float(w["A"])
     f = np.asarray(w["f"](ys), dtype=np.float64)
     g = np.asarray(w["g"](ys), dtype=np.float64)
-    return A + (ys / length) ** 2 * f, (ys / length) ** 2 * g
+    return A / (1 + d * ys**2 / 4) + (ys / length) ** 2 * f, (ys / length) ** 2 * g

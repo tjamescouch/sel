@@ -23,8 +23,8 @@ def solve():
     src = (here / "nls3d.sel").read_text()
     witnesses = {}
     t0 = time.time()
-    for name, L, A0, b0, _label in reference.BRANCHES:
-        w = sel.Program(src, data=dict(L=L, A0=A0, b0=b0)).run("nls3d")
+    for name, L, A0, b0, d, _label in reference.BRANCHES:
+        w = sel.Program(src, data=dict(L=L, A0=A0, b0=b0, d=d)).run("nls3d")
         assert w.converged, (name, w.note)
         witnesses[name] = w
         print(f"{name:<8} obj={w.objective:.2e}  A={float(w['A']):.7f}  b={float(w['b']):.7f}")
@@ -36,12 +36,12 @@ def check(witnesses):
     tols = {"ground": (1e-2, 1e-2, 1e-2),        # L = 10 truncates the tail: ~4e-3 observed
             "branch1": (5e-4, 1e-4, 5e-4),       # observed 4e-5 / 9e-6 / 4e-5
             "branch2": (1e-6, 1e-6, 1e-4)}       # observed 3e-8 / 2e-8 / 2e-6
-    for name, L, _A0, _b0, _label in reference.BRANCHES:
+    for name, L, _A0, _b0, d, _label in reference.BRANCHES:
         w = witnesses[name]
         A_sel, b_sel = float(w["A"]), float(w["b"])
         A_ref, b_ref = reference.shoot(A_sel, b_sel, L)
         ys = np.linspace(reference.Y0, L, 241)
-        u_sel, w_sel = reference.sel_profile(w, L, ys)
+        u_sel, w_sel = reference.sel_profile(w, L, ys, d)
         u_ref, w_ref = reference.profile(A_ref, b_ref, L, ys)
         dA, db = abs(A_sel - A_ref), abs(b_sel - b_ref)
         dQ = float(np.max(np.hypot(u_sel - u_ref, w_sel - w_ref)))
@@ -62,10 +62,10 @@ def draw(witnesses):
 
     # Panel 1: |Q|(y) for the three branches, SEL vs shooting
     ax = axes[0]
-    for (name, L, _a, _b, label), col in zip(reference.BRANCHES, colors):
+    for (name, L, _a, _b, d, label), col in zip(reference.BRANCHES, colors):
         w = witnesses[name]
         ys = np.linspace(reference.Y0, L, 241)
-        u_sel, w_sel = reference.sel_profile(w, L, ys)
+        u_sel, w_sel = reference.sel_profile(w, L, ys, d)
         A_ref, b_ref = reference.shoot(float(w["A"]), float(w["b"]), L)
         u_ref, w_ref = reference.profile(A_ref, b_ref, L, ys)
         ax.plot(ys, np.hypot(u_ref, w_ref), color=col, lw=3.0, alpha=0.28)
@@ -79,10 +79,10 @@ def draw(witnesses):
 
     # Panel 2: real and imaginary parts of the ground branch
     ax = axes[1]
-    name, L = "ground", reference.BRANCHES[0][1]
+    name, L, d = "ground", reference.BRANCHES[0][1], reference.BRANCHES[0][4]
     w = witnesses[name]
     ys = np.linspace(reference.Y0, L, 241)
-    u_sel, w_sel = reference.sel_profile(w, L, ys)
+    u_sel, w_sel = reference.sel_profile(w, L, ys, d)
     ax.axhline(0.0, color="0.75", lw=0.8)
     ax.plot(ys, u_sel, color="#457b9d", lw=1.7, label="Re $Q$ (SEL)")
     ax.plot(ys, w_sel, color="#e76f51", lw=1.7, label="Im $Q$ (SEL)")
