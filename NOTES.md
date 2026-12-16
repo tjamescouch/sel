@@ -708,6 +708,27 @@ scipy's L-BFGS-B to 3e-12 in the image, and the TV reconstruction halves
 the RMSE of both FBP and ridge. A drop-in example (James's zip), folded in
 as-is with only the test file added.
 
+### v0.9: a real slice -- the dicom example
+
+examples/dicom runs [examples/ct](examples/ct/)'s program, byte for byte,
+on a real DICOM CT image (James's dicom_ct.py, restructured into the
+setup/solve/check/draw convention): the slice is converted from Hounsfield
+units to attenuation, virtually re-scanned with sub-sampled line integrals
+of the full-resolution image -- not the pixel projector being inverted, so
+no inverse crime -- plus Poisson noise, and reconstructed at 64x64 from 90
+views. Its reference.py single-sources the NumPy/SciPy solvers from
+ct/reference.py, resized to the grid. On the default slice (pydicom's
+bundled CT_small.dcm): FBP and ridge match their references to 1e-10, TV
+matches scipy's L-BFGS-B to 6e-9 in the image, and the RMSE ladder reads
+TV 36 < ridge 52 < FBP 61 HU. Research demo only, not for clinical use.
+One find: ct/reference.py's FBP builds its odd-lag ramp mask from
+`np.fft.fftfreq(M, 1/M)`, which is not exactly integer for some M (at
+M = 196 it returns 97.000...03), so the mask silently goes empty and the
+filter degenerates; the sizes both examples use are unaffected, and the
+dicom test pins a size where the lags are exact. The witness verdict for
+the TV solve sits on a knife edge (gradient ~2e-6 against a ~1.4e-6
+threshold) and can read NOT converged while agreeing with scipy to 6e-9.
+
 ### v0.9: the basic builtins land
 
 The December 2026 basic-builtins request (checked against 66bbbb4), all of

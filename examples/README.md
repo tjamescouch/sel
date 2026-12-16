@@ -107,6 +107,11 @@ tvct  = @[x: [m, m] >= 0] fid(x) + ltv tv(x)
 ```
 
 <p align="center">
+  <a href="dicom/"><img src="dicom/dicom.png" width="640" alt="A real DICOM CT slice and three reconstructions of it, shown in a wide and a soft-tissue window"></a><br>
+  <b><a href="dicom/">dicom</a></b> — the ct program, byte for byte, on a real DICOM slice, virtually re-scanned with Poisson noise (research demo, not clinical).<br>Check: FBP and ridge match the references to 1e-10, TV matches scipy and reads 36 HU against FBP's 61.
+</p>
+
+<p align="center">
   <a href="denoise/"><img src="denoise/denoise.png" width="860" alt="Five variational denoisers on one phantom: Tikhonov blurs, Laplacian rings, TV staircases, Huber-TV smooths, L1-TV shrugs off impulses"></a><br>
   <b><a href="denoise/">denoise</a></b> — the denoising family, one line apart; L1 fidelity shrugs off the impulses that pockmark every L2 method.<br>Check: the quadratic two match exact DCT closed forms, the nonlinear three match scipy.
 </p>

@@ -16,3 +16,5 @@ python examples/ct/run.py         # about 30 s on a laptop CPU; writes ct.png
 * Both penalties were tuned for RMSE on a different noise draw of this phantom.
 * `A` is stored densely, views x bins x pixels. That is fine here and grows as
   the fourth power of resolution, so a clinical size needs a matrix-free projector.
+* The same program, unchanged, reconstructs a real DICOM slice in
+  [`examples/dicom`](../dicom/).
