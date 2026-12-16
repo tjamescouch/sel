@@ -430,6 +430,30 @@ across runs, extending a finished run by another hour). Unknown names and
 wrong shapes stay hard errors listing what exists
 (`tests/test_module_start.py`).
 
+### v0.9: the `.` inner product is a contraction, and attention runs at JAX speed
+
+The stories transformer trained ~8x slower than the identical architecture
+hand-written in JAX (1,677 vs 222 ms/step f64; 1,073 vs 131 f32), and the
+measurement pass peaked at 14 GB. The suspect list was long -- the
+expectation-over-softmin, the unrolled head sum, the per-element vmap
+composition -- and all of it was innocent: a bisection ladder of small
+attention variants, compiled with `--xla_dump_hlo_as_text` and grepped for
+rank-5 tensors, pinned the whole cost on one line. `contract` evaluated
+`a . b` for same-shape tensors as `jnp.sum(a * b)`; under the nested index
+vmaps of `q[h, i] . k[h, j]` the multiply broadcast to a
+(batch, i, heads, j, dk) tensor -- 644 MB at stories scale, before the
+backward pass -- and whether XLA fused it away depended on fusion luck.
+The fix is `jnp.tensordot(a, b, axes=a.ndim)`: the same inner product,
+but a dot_general, which vmap composes into one batched matmul.
+
+Measured after (M3 Ultra, stories config, batch 64, L=128): 250 ms/step
+f64 and 124 f32 against hand-written JAX's 222 and 131 -- parity in f32,
+within 13% in f64 -- and 3.3 GB where 14 GB stood. Per-logit equivalence
+with the numpy reference holds unchanged (association order shifts below
+1e-9). `tests/test_contraction.py` guards the compiled shape: it dumps the
+optimized HLO of a small attention block and fails on any rank-5 tensor of
+real extent, so the broadcast can never sneak back.
+
 ### Config and precision: deferred to future work
 
 * **Per-program `dtype` (the sidecar key stays refused).** JAX's x64 flag
@@ -447,18 +471,11 @@ wrong shapes stay hard errors listing what exists
 * **jax-metal caveat, recorded.** Dormant, pinned to old JAX, missing
   primitives sel leans on (scan, checkpoint). f32 pays for itself on CPU
   regardless.
-* **Attention-shaped expectations should compile to contractions.**
-  Measured on the stories transformer (M3 Ultra, batch 64, L=128): sel
-  trains at 1,677 ms/step f64 / 1,073 f32; the identical architecture
-  hand-written in JAX (attention as batched matmuls) runs 222 / 131 --
-  a ~8x gap, all graph shape. `E[j ~ %[j] s(i,j)] v[j]` evaluates as an
-  elementwise multiply-and-reduce over a (batch, i, heads, j, dk) tensor
-  where a human writes `softmax(S) @ V`, a dot_general; the per-head sum
-  also unrolls instead of batching. Recognising expectation-over-softmin
-  with a j-indexed body as a contraction (in the evaluator's Discrete
-  path or the compiler) would close most of it. Until then the honest
-  line is: ~8x off expert JAX at equal size, provably equal to it, in a
-  tenth of the code.
+* ~~Attention-shaped expectations should compile to contractions~~ --
+  done, and the diagnosis was wrong in an instructive way; see the v0.9
+  release note on the `.` contraction below. The expectation and the
+  head sum were never the problem: they already composed into
+  dot_generals under vmap. The score dot was.
 * **`sweep:` grids in the sidecar** -- declarative axes handed to
   `Program.sweep`; tasteful because sweep already defines the semantics.
   Config stays data: the moment it wants conditionals, it should have been

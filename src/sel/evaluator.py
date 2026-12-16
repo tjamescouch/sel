@@ -238,7 +238,10 @@ def contract(a, b):
     if a.ndim == 0 or b.ndim == 0:
         return a * b
     if a.shape == b.shape:
-        return jnp.sum(a * b)
+        # the same inner product as sum(a * b), but as a contraction: under
+        # nested vmaps it stays a dot_general (one batched matmul) instead of
+        # broadcasting a huge elementwise product -- attention lives on this
+        return jnp.tensordot(a, b, axes=a.ndim)
     return jnp.tensordot(a, b, axes=1)
 
 
