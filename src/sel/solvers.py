@@ -199,7 +199,7 @@ def collect_params(node) -> list:
     return out
 
 
-KINKED = {"relu", "abs", "min", "max", "clip", "sign"}
+KINKED = {"relu", "abs", "min", "max", "clip", "sign", "floor", "mod"}
 
 
 def call_bodies(ev, body, env) -> list:
@@ -249,8 +249,18 @@ def call_bodies(ev, body, env) -> list:
 def nonsmooth_parts(node, ev=None, env=None) -> list:
     found = []
     for tree, _ in call_bodies(ev, node.body, env):
+        # mod/floor inside an index expression (v[mod(i + 1, n)]) wrap a bound
+        # integer, not the unknown: the objective stays smooth there, so they
+        # must not draw the piecewise-constant warning
+        shielded = set()
+        for n in walk(tree):
+            if isinstance(n, N.Index):
+                for a in n.args:
+                    shielded.update(id(sub) for sub in walk(a))
         for n in walk(tree):
             if isinstance(n, N.Name) and n.id in KINKED:
+                if n.id in ("mod", "floor") and id(n) in shielded:
+                    continue
                 found.append(n.id)
             elif isinstance(n, N.Norm) and n.sub == "1":
                 found.append("an L1 norm")
@@ -1255,7 +1265,12 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     if "edge" in info:
         note += (f"; the best value is at the edge of the search grid ({info['edge']:g}), "
                  "so the optimum may lie outside it -- widen the grid with via grid(...)")
-    if kinks and method in GRADIENT_METHODS | {"lsq"}:
+    steppy = sorted(set(kinks) & {"floor", "mod", "sign"})
+    if steppy and method in GRADIENT_METHODS | {"lsq"}:
+        note += (f"; the objective is piecewise constant in places ({', '.join(steppy)}), "
+                 "where a zero gradient means nothing -- a gradient method cannot see "
+                 "across the steps; use via nelder or via grid(...)")
+    elif kinks and method in GRADIENT_METHODS | {"lsq"}:
         note += (f"; the objective is not smooth ({', '.join(kinks)}), so the gradient test of "
                  "convergence is unreliable -- check the solution directly")
     inner_red = node.body
@@ -1916,14 +1931,25 @@ def grad_converged(gn: float, fx: float, tol: float | None = None) -> bool:
 def lbfgs(fun, x0, maxiter: int = 5000, params=(), compiled=None, bounds=None):
     vg = compiled or _prepare_lbfgs(fun)
 
+    cliff = [None]
+    best = [np.inf, None]
+
     def fg(z):
         v, gr = vg(jnp.asarray(z), *params)
         v = float(v)
         gr = np.asarray(gr, dtype=np.float64)
         if not np.isfinite(v) or not np.all(np.isfinite(gr)):
-            # an overflow/underflow cliff is never an improvement: report +inf
-            # so the line search backtracks instead of accepting it
-            return np.inf, np.zeros_like(gr)
+            # a domain cliff (log or logdet outside its cone, an overflow) is
+            # never an improvement -- but it must be reported as a LARGE
+            # FINITE value: scipy's Fortran line search interpolates with the
+            # number it is given, and an inf poisons that arithmetic so badly
+            # it aborts at the starting point instead of backtracking
+            big = 1e12 if cliff[0] is None else cliff[0]
+            return big, np.zeros_like(gr)
+        if cliff[0] is None:
+            cliff[0] = 10.0 * abs(v) + 1e3
+        if v < best[0]:
+            best[0], best[1] = v, np.array(z, dtype=np.float64)
         return v, gr
 
     res = so.minimize(fg, np.asarray(x0, dtype=np.float64), jac=True, method="L-BFGS-B",
@@ -1931,7 +1957,20 @@ def lbfgs(fun, x0, maxiter: int = 5000, params=(), compiled=None, bounds=None):
                       options={"maxiter": int(maxiter), "maxcor": 30,
                                "gtol": PRECISION.gtol, "ftol": PRECISION.ftol})
     x = np.asarray(res.x, dtype=np.float64)
+    # the cliff value above is finite and flat, so scipy can stop ON the
+    # cliff and report a zero gradient there; a point whose true value is
+    # not finite is never returned and never certified
+    raw = float(vg(jnp.asarray(np.where(np.isfinite(x), x, 0.0)), *params)[0]) \
+        if np.all(np.isfinite(x)) else np.nan
+    on_cliff = not np.isfinite(raw)
+    if on_cliff and best[1] is not None:
+        x, on_cliff = best[1], False
     fx, g = fg(x)
+    if on_cliff:
+        info = {"iterations": int(res.nit), "converged": False,
+                "grad_norm": float("nan"),
+                "stop": "the objective is not finite at the final point"}
+        return jnp.asarray(x), info
     if bounds is not None:       # at an active bound only the projected gradient must vanish
         lo = np.array([-np.inf if b[0] is None else b[0] for b in bounds])
         hi = np.array([np.inf if b[1] is None else b[1] for b in bounds])
@@ -1949,7 +1988,7 @@ def lbfgs(fun, x0, maxiter: int = 5000, params=(), compiled=None, bounds=None):
                         if "REDUCTION OF F" in msg
                         else "iteration limit reached" if ("ITERATIONS" in msg or "EXCEEDS LIMIT" in msg)
                         else msg.strip().lower())
-    return jnp.asarray(res.x), info
+    return jnp.asarray(x), info   # x, not res.x: scipy's point may sit on the cliff
 
 
 def scheduled_lr(lr, t, wu, cosw, total):

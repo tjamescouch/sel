@@ -708,6 +708,45 @@ scipy's L-BFGS-B to 3e-12 in the image, and the TV reconstruction halves
 the RMSE of both FBP and ridge. A drop-in example (James's zip), folded in
 as-is with only the test file added.
 
+### v0.9: the basic builtins land
+
+The December 2026 basic-builtins request (checked against 66bbbb4), all of
+it, same day. New builtins -- the bar stays "cannot be written in SEL":
+`mod` (floored, so `mod(-1, 5)` is 4; integers stay integers, so
+`v[mod(i + 1, n)]` indexes; during range discovery it returns a safe 0, so
+wrapped indexing never widens a recorded range), `floor`, `reshape`
+(row-major, sizes as separate args, one may be -1, a mismatch raises
+SelError), `len` (a static Python int of the leading axis, usable in
+ranges), `logdet` (slogdet; NaN when the determinant is not positive),
+`atan2`, `erf`, `log1p`, `expm1`. One-argument `max(v)` / `min(v)` now
+reduce, as the GUIDE always claimed; two arguments stay elementwise.
+Everything expressible went to `prelude.sel` instead: `eye diag trace
+outer cumsum roll tan sinh cosh`, each one line. `x % 3` now says `'%' is
+the softmin binder; for a remainder use mod(x, n)`. `floor` and `mod`
+joined KINKED with their own witness note: the objective is piecewise
+constant there, a zero gradient means nothing, use nelder or grid --
+so `@[z: R] (floor(z) - 3)^2` no longer certifies z = 0. Inside an index
+expression (`u[mod(i + 1, n)]`) they wrap a bound integer, not the
+unknown, so there the warning stays silent.
+
+Two finds along the way. First, turing now builds its periodic Laplacian
+in SEL -- `(j = mod(i + 1, n)) * 1.0 + (j = mod(i - 1, n)) - 2 (i = j)`
+equals `laplacian_matrix(48)` exactly, and the example still recovers
+(f, k) to ten digits. Second, the request's logdet probe ("witness said
+NOT converged, worth a look") unpacked into two true facts: over a full
+unconstrained matrix, tr(PS) - logdet(P) really is a saddle at inv(S) --
+det(I + tJ) = 1 + t^2 along a rotation, so the objective is unbounded
+below -- and the witness's refusal is correct; but the symmetric
+parameterisation stalled in lbfgs because a trial step off the
+positive-definite cone returned +inf, and scipy's Fortran line search
+interpolates with the number it is given, poisoning its arithmetic so it
+aborted at the start instead of backtracking. Domain cliffs are now
+reported as a large finite value; the symmetric logdet fit converges to
+inv(S) at 2e-10, and any log-barrier objective benefits.
+`tests/test_builtins_request.py` holds all of it, and its last test
+scrapes GUIDE's built-ins table and runs a sample for every name, so a
+documented name that stops working fails the suite.
+
 ### v0.9: the gallery, reviewed
 
 An outside read of the example pages: the work was hidden by the order and

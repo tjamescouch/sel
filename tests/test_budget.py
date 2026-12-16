@@ -26,8 +26,14 @@ from sel.builtins import make_builtins  # noqa: E402
 # from the example builds"); neither is expressible in SEL (':' needs a shape
 # the program cannot name, select needs where's value-level masking -- mask
 # arithmetic propagates the unchosen branch's NaN).
+# v0.9 (same report series): +9 builtins (mod, floor, reshape, len, logdet,
+# atan2, erf, log1p, expm1), admitted by the December 2026 basic-builtins
+# request: none is expressible in SEL (remainder, rounding, shape change, a
+# static length, slogdet and the special functions all need primitives), and
+# everything that was expressible (eye, diag, trace, outer, cumsum, roll,
+# tan, sinh, cosh) went to prelude.sel instead.
 SYNTAX_FORMS = 34
-BUILTINS = 59
+BUILTINS = 68
 
 
 def test_syntax_form_count():

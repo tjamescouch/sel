@@ -119,7 +119,7 @@ def draw(path, hpath, HA, HB):
     ax2.scatter(*HA[0], s=40, color="#2a6f97", zorder=5)
     ax2.scatter(HB[:, 0], HB[:, 1], s=18, color="0.2", zorder=5)
     ax2.axhline(0, color="0.3", lw=1.2)
-    ax2.set_xlim(-2.15, 3.4), ax2.set_ylim(-0.05, 2.15)
+    ax2.set_xlim(-2.15, 3.4), ax2.set_ylim(-0.05, 2.45)
     ax2.set_aspect("equal")
     ax2.set_axis_off()
     ax2.set_title("the same program in the Poincare half-plane\n"

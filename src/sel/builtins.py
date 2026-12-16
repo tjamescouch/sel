@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 
 from .values import (Builtin, DataSet, DrawFn, Env, MappedFn, Normal, NormalFamily,
-                     PathBuiltin, SelError, UniformFamily)
+                     PathBuiltin, Probe, ProbeOffset, SelError, UniformFamily)
 
 
 def _kl(p, q):
@@ -45,6 +46,62 @@ def _topk(v, k):
     return jnp.sum(jax.nn.one_hot(idx, v.shape[-1], dtype=v.dtype), axis=-2)
 
 
+def _probing(*args):
+    return any(isinstance(a, (Probe, ProbeOffset)) for a in args)
+
+
+def _mod(a, n):
+    """Floored remainder: mod(-1, 5) is 4, and integers stay integers, so the
+    result can index. During range discovery a probe stands in for an index;
+    mod wraps into [0, n), so it records nothing and returns a safe 0."""
+    if _probing(a, n):
+        return 0
+    return jnp.mod(a, n)
+
+
+def _floor(x):
+    if _probing(x):
+        return 0
+    x = jnp.asarray(x)
+    return x if jnp.issubdtype(x.dtype, jnp.integer) else jnp.floor(x)
+
+
+def _reshape(x, *shape):
+    x = jnp.asarray(x)
+    dims = tuple(int(d) for d in shape)
+    if dims.count(-1) > 1:
+        raise SelError("reshape: at most one size may be -1")
+    known = int(np.prod([d for d in dims if d != -1])) if dims else 1
+    if -1 in dims:
+        if known == 0 or x.size % known != 0:
+            raise SelError(f"reshape: cannot fill the -1 in {dims} from {x.size} entries")
+    elif known != x.size:
+        raise SelError(f"reshape: {x.size} entries do not fit the shape {dims}")
+    return jnp.reshape(x, dims)
+
+
+def _length(v):
+    shape = getattr(jnp.asarray(v) if not hasattr(v, "shape") else v, "shape", ())
+    if not shape:
+        raise SelError("len takes a tensor and returns the size of its leading axis")
+    return int(shape[0])
+
+
+def _logdet(S):
+    """log det S for positive-determinant S; NaN otherwise (the sign is
+    checked, not silently dropped)."""
+    sign, ld = jnp.linalg.slogdet(jnp.asarray(S))
+    return jnp.where(sign > 0, ld, jnp.nan)
+
+
+def _reduce_or_elementwise(red, pair):
+    def f(*args):
+        if len(args) == 1:
+            return red(jnp.asarray(args[0]))
+        return pair(*args)
+    return f
+
+
 def _concat(*xs):
     if len(xs) < 2:
         raise SelError("concat(a, b, ...) takes at least two tensors")
@@ -56,7 +113,11 @@ FUNCTIONS = {
     "relu": jax.nn.relu, "tanh": jnp.tanh, "exp": jnp.exp, "log": jnp.log,
     "sqrt": jnp.sqrt, "sigmoid": jax.nn.sigmoid, "softplus": jax.nn.softplus,
     "abs": jnp.abs, "sin": jnp.sin, "cos": jnp.cos, "sign": jnp.sign,
-    "min": jnp.minimum, "max": jnp.maximum, "clip": jnp.clip,
+    "min": _reduce_or_elementwise(jnp.min, jnp.minimum),
+    "max": _reduce_or_elementwise(jnp.max, jnp.maximum), "clip": jnp.clip,
+    "mod": _mod, "floor": _floor,
+    "atan2": jnp.arctan2, "erf": jax.scipy.special.erf,
+    "log1p": jnp.log1p, "expm1": jnp.expm1,
     # sg(x) is x with no gradient: regress onto a target built from the model
     # itself and held fixed (MeanFlow, consistency and EMA targets, detach)
     "sg": jax.lax.stop_gradient,
@@ -73,7 +134,7 @@ FUNCTIONS = {
     # tensor shuffling: block-sparse attention, ranking, input assembly
     # (transpose is not a builtin: it is a SEL definition in prelude.sel)
     "topk": _topk, "sort": lambda v: jnp.sort(jnp.asarray(v), axis=-1),
-    "concat": _concat,
+    "concat": _concat, "reshape": _reshape, "len": _length, "logdet": _logdet,
     # construction
     "logspace": lambda a, b, n: jnp.logspace(a, b, int(n)),
     "linspace": lambda a, b, n: jnp.linspace(a, b, int(n)),

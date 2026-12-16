@@ -111,7 +111,8 @@ def draw(free, long, tan, mu, S, rts):
     ax2.set_ylim(0, 1)
     ax2.set_xlabel("target return (% / yr)")
     ax2.set_ylabel("long-only weights")
-    ax2.legend(frameon=False, fontsize=8, ncol=2, loc="upper left")
+    # outside the axes: the dark swatches disappear against the dark blue area
+    ax2.legend(frameon=False, fontsize=8, loc="upper left", bbox_to_anchor=(1.01, 1.0))
     ax2.spines[["top", "right"]].set_visible(False)
     ax2.set_title("the mandate's transition map", fontsize=10, color="0.35")
 

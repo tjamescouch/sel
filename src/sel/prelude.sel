@@ -21,3 +21,18 @@ curl(u) = \x y. ('[x] u(x, y)[1]) - ('[y] u(x, y)[0])
 
 -- Matrix transpose, by index notation
 transpose(X)[i, j] = X[j, i]
+
+-- Small linear-algebra and sequence helpers, each a line of SEL
+eye(k)[i: 0..k-1, j: 0..k-1] = (i = j) * 1.0
+diag(a)[i, j] = (i = j) * (a[i] + a[j]) / 2        -- a[j] gives j its range
+trace(A) = +[i] A[i, i]
+outer(p, q)[i, j] = p[i] q[j]
+cumsum(a) = s
+  where s[t: 0..len(a)-1] = s[t-1] + a[t]
+        s[0] = a[0]
+roll(a, k)[i: 0..len(a)-1] = a[mod(i - k, len(a))]
+
+-- Trig and hyperbolic forms
+tan(x) = sin(x) / cos(x)
+cosh(x) = (exp(x) + exp(-x)) / 2
+sinh(x) = (exp(x) - exp(-x)) / 2

@@ -182,6 +182,9 @@ class Parser:
             stmts.append(self.statement())
             t = self.peek()
             if t.kind not in ("NEWLINE", "EOF"):
+                if t.is_op("%"):
+                    raise self.error("'%' is the softmin binder; for a remainder "
+                                     "use mod(x, n)")
                 raise self.error(f"unexpected {t.describe()}; expected end of statement")
 
     def statement(self):

@@ -385,6 +385,46 @@ def ck(x, idx, where=""):
     return x[idx if len(idx) != 1 else idx[0]]
 
 
+def vmin(*args):
+    """One argument reduces; two stay elementwise, like the interpreter."""
+    return jnp.min(jnp.asarray(args[0])) if len(args) == 1 else jnp.minimum(*args)
+
+
+def vmax(*args):
+    return jnp.max(jnp.asarray(args[0])) if len(args) == 1 else jnp.maximum(*args)
+
+
+def floor_(x):
+    x = jnp.asarray(x)
+    return x if jnp.issubdtype(x.dtype, jnp.integer) else jnp.floor(x)
+
+
+def reshape_(x, *shape):
+    x = jnp.asarray(x)
+    dims = tuple(int(d) for d in shape)
+    known = int(np.prod([d for d in dims if d != -1])) if dims else 1
+    if dims.count(-1) > 1:
+        raise ValueError("reshape: at most one size may be -1")
+    if -1 in dims:
+        if known == 0 or x.size % known != 0:
+            raise ValueError(f"reshape: cannot fill the -1 in {dims} from {x.size} entries")
+    elif known != x.size:
+        raise ValueError(f"reshape: {x.size} entries do not fit the shape {dims}")
+    return jnp.reshape(x, dims)
+
+
+def length(v):
+    shape = getattr(v, "shape", None) or jnp.asarray(v).shape
+    if not shape:
+        raise ValueError("len takes a tensor and returns the size of its leading axis")
+    return int(shape[0])
+
+
+def logdet(S):
+    sign, ld = jnp.linalg.slogdet(jnp.asarray(S))
+    return jnp.where(sign > 0, ld, jnp.nan)
+
+
 def probs_of(P):
     return P.probs if isinstance(P, Cat) else P
 

@@ -34,9 +34,9 @@ def setup():
     return A, U0, V0
 
 
-def program(A, U0, V0, f, k):
+def program(U0, V0, f, k):
     return sel.Program((here / "turing.sel").read_text(),
-                       data=dict(A=A, U0=U0, V0=V0, dt=DT, Du=DU, Dv=DV,
+                       data=dict(n=N, U0=U0, V0=V0, dt=DT, Du=DU, Dv=DV,
                                  f=f, k=k, T=T, T0=T0, W=W,
                                  th0=np.array([0.05, 0.05])))
 
@@ -48,7 +48,7 @@ def solve(A, U0, V0):
     returns the frames and the mitosis program for the checks."""
     frames, p = {}, None
     for name, f, k in REGIMES:
-        q = program(A, U0, V0, f, k)
+        q = program(U0, V0, f, k)
         t0 = time.time()
         frames[name] = [np.asarray(q.eval(f"V[{t}]")) for t in TIMES]
         dt_run = time.time() - t0

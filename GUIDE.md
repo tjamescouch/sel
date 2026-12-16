@@ -694,11 +694,12 @@ D : Data[(R[n], R)]
 
 | Group | Names |
 | --- | --- |
-| Elementwise | `exp log sqrt abs sign sin cos tanh sigmoid relu softplus clip`, `select(c, a, b)` (elementwise conditional; unlike mask arithmetic `c*a + (1-c)*b`, a NaN or infinity in the unchosen branch never reaches the value — write Huber as `select(r <= d, r^2/(2 d), r - d/2)`) |
-| Reductions | `sum prod mean min max std var logsumexp top` (`top`: index of the largest) |
+| Elementwise | `exp log sqrt abs sign sin cos tanh sigmoid relu softplus clip atan2 erf log1p expm1`, `mod(a, n)` (floored, so `mod(-1, 5)` is 4 and periodic grids wrap; integers stay integers, so the result can index -- `v[mod(i + 1, n)]`), `floor(x)` (piecewise constant: the witness warns that a zero gradient means nothing and points at `via nelder` / `via grid`), `select(c, a, b)` (elementwise conditional; unlike mask arithmetic `c*a + (1-c)*b`, a NaN or infinity in the unchosen branch never reaches the value — write Huber as `select(r <= d, r^2/(2 d), r - d/2)`) |
+| Reductions | `sum prod mean min max std var logsumexp top` (`top`: index of the largest; one-argument `min(v)` / `max(v)` reduce, `min(a, b)` / `max(a, b)` stay elementwise) |
 | Learning | `softmax xent` (cross-entropy from logits and a label), `norm` (layer norm), `onehot(i, k)`, `flat`, `standard(X)`, `H` (entropy), `sg(x)` (stop-gradient: evaluates to x, contributes no gradient -- MeanFlow / consistency / EMA targets, detach between supervision cycles) |
-| Tensors | `topk(v, k)` (0/1 mask over the last axis marking the k largest; block-sparse attention is `softmax(s + log(topk(s, k)))`), `sort(v)` (last axis), `concat(a, b, ...)` (last axis, scalars allowed); `transpose(X)` is a prelude definition (`transpose(X)[i, j] = X[j, i]`) |
+| Tensors | `topk(v, k)` (0/1 mask over the last axis marking the k largest; block-sparse attention is `softmax(s + log(topk(s, k)))`), `sort(v)` (last axis), `concat(a, b, ...)` (last axis, scalars allowed), `reshape(x, n1, n2, ...)` (row-major, one size may be -1, a size mismatch raises), `len(v)` (static size of the leading axis, usable in ranges and shapes), `logdet(S)` (log det via slogdet; NaN when the determinant is not positive); `transpose(X)` is a prelude definition (`transpose(X)[i, j] = X[j, i]`) |
 | Distributions | `N U draw KL` |
+| Prelude | `eye(k) diag(a) trace(A) outer(p, q) cumsum(a) roll(a, k) tan sinh cosh` -- not builtins: one-line SEL definitions in `prelude.sel` (`roll(a, k)[i: 0..len(a)-1] = a[mod(i - k, len(a))]`), shadowed by a program's own names like everything else there |
 | Calculus | `dx dy lap lap3 div div3 curl` -- not builtins: SEL definitions in `prelude.sel`, written with the gradient binder (`dx(f) = \\x y. '[x] f(x, y)`); the canonical partial derivative of any arity is `'[x] u(x, y, z)` |
 | Combinators | `map(f)` (apply f to every row), `par(n, f)` (n fresh copies, outputs concatenated) |
 | Arrays | `zeros ones linspace logspace` |

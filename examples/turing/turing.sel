@@ -4,12 +4,15 @@
 -- Two chemicals on a periodic grid. U feeds in at rate f and is eaten by
 -- V (the reaction U + 2V -> 3V); V decays at rate f + k. The whole
 -- simulation is the two recurrences below -- the Laplacian is the matrix A
--- (the periodic second difference, from run.py) applied on each side, and
--- the T steps run as one scan.
+-- (the periodic second difference, built right here: mod wraps the
+-- off-diagonals around the torus) applied on each side, and the T steps
+-- run as one scan.
 --
 -- fit is the inverse problem: given the pattern at step T0 and the pattern
 -- W steps later, recover the feed and kill rates by differentiating
 -- straight through the W-step rollout.
+
+A[i: 0..n-1, j: 0..n-1] = (j = mod(i + 1, n)) * 1.0 + (j = mod(i - 1, n)) - 2 (i = j)
 
 U[t: 0..T] = U[t-1] + dt (Du (A U[t-1] + U[t-1] A) - U[t-1] * V[t-1]^2 + f (1 - U[t-1]))
 V[t: 0..T] = V[t-1] + dt (Dv (A V[t-1] + V[t-1] A) + U[t-1] * V[t-1]^2 - (f + k) V[t-1])

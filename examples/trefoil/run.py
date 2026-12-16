@@ -86,7 +86,7 @@ ax.set_title("The charged trefoil:  u = argmin int (0.5 |grad u|^2 - rho u)\n"
              "floor: the potential on the slice z = 1/2; grey: the knot's shadow",
              y=0.98)
 ax.view_init(elev=48, azim=-55)
-ax.set_box_aspect((1, 1, 0.72), zoom=1.1)
+ax.set_box_aspect((1, 1, 0.72), zoom=1.02)
 fig.subplots_adjust(left=0, right=1, top=1.0, bottom=0)
 fig.savefig(here / "trefoil.png")
 print(f"wrote {here / 'trefoil.png'}")

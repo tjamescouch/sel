@@ -26,11 +26,14 @@ T0, W = 300, 20
 def test_scan_matches_numpy_and_fit_recovers_rates():
     A = reference.laplacian_matrix(N)
     U0, V0 = reference.seeded_start(N, [(N // 2, N // 2)], seed=3)
+    # A is handed only to the numpy reference: the program builds its own in
+    # SEL, (j = mod(i +- 1, n)) wrapping the off-diagonals around the torus
     p = sel.Program((EX / "turing.sel").read_text(),
-                    data=dict(A=A, U0=U0, V0=V0, dt=DT, Du=DU, Dv=DV,
+                    data=dict(n=N, U0=U0, V0=V0, dt=DT, Du=DU, Dv=DV,
                               f=F, k=K, T=T, T0=T0, W=W,
                               th0=np.array([0.05, 0.05])))
 
+    assert np.array_equal(np.asarray(p.eval("A")), A)     # the SEL build is exact
     U, V = reference.rollout(U0, V0, A, DT, DU, DV, F, K, T)
     assert np.abs(np.asarray(p.eval(f"U[{T}]")) - U).max() < 1e-11
     assert np.abs(np.asarray(p.eval(f"V[{T}]")) - V).max() < 1e-11
