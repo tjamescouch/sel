@@ -708,6 +708,28 @@ scipy's L-BFGS-B to 3e-12 in the image, and the TV reconstruction halves
 the RMSE of both FBP and ridge. A drop-in example (James's zip), folded in
 as-is with only the test file added.
 
+### v0.9: the salesman and the limits of relaxation -- the tsp example
+
+The companion piece to paths, by request: where shortest path's LP dual is
+exact, the travelling salesman's relaxation is not, and the example is
+built to say so. tsp.sel is the Durbin-Willshaw elastic net as one
+selection -- a closed ring of 2.5n points, each city pulling through
+`logsumexp(-D[i, :] / (2 k^2))` (the log partition of the softmin `%[j]`
+over ring points, and a showcase for the new mod, ':' and warm starts),
+ring tension as `mean(seg)` -- annealed over 25 warm-started solves with
+k shrinking x0.85 from 0.2. Measured, not claimed: on 40 cities the tour
+is 0.4% longer than 2-opt's best of twenty restarts (and beats its best
+of five); against brute force on ten 8-city instances it finds 4 exact
+optima, averages 3.9% above, and on its worst instance converges 20.5%
+long with visible crossings -- that instance is the third panel. A slower
+schedule did no better on the small batch and found a worse basin on the
+big instance (5.291 vs 5.217): the schedule is a hyperparameter, not a
+refinement knob. Every tour is checked to visit each city exactly once,
+and tests pin one hit (seed 2, equal to brute force at 1e-9) and one miss
+(seed 4, more than 5% long), so neither half of the honesty story can
+silently rot. Mid-anneal lbfgs stages sometimes stop on ftol; the run
+reports how many and asserts the final stage converged.
+
 ### v0.9: pathfinding is an optimization problem -- the paths example
 
 James asked, going to bed, whether A* and pathfinding are optimization

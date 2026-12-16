@@ -151,6 +151,17 @@ field = @+[u: [n, n]] mean(u - u[gi, gj])       -- the same field as one argmax
 ```
 
 <p align="center">
+  <a href="tsp/"><img src="tsp/tsp.png" width="860" alt="The elastic ring annealing onto 40 cities, the tour it reads off beside 2-opt's, and a small instance where it misses the brute-force optimum"></a><br>
+  <b><a href="tsp/">tsp</a></b> — the travelling salesman by annealed elastic net: a continuous relaxation of a combinatorial problem, warm-started through 25 shrinking temperatures.<br>Check: 0.4% from 2-opt's best of 20 on 40 cities; against brute force on ten 8-city instances it finds 4 exact optima and misses by up to 20% — the relaxation is not exact, and the captions say so.
+</p>
+
+```sel
+net = @[y: [M, 2]] b * mean(seg) - a * mean(att)
+  where att[i: 0..n-1] = logsumexp(-D[i, :] / (2 k^2))
+        seg[j: 0..M-1] = (y[mod(j + 1, M), 0] - y[j, 0])^2 + (y[mod(j + 1, M), 1] - y[j, 1])^2
+```
+
+<p align="center">
   <a href="curves/"><img src="curves/curves.png" width="860" alt="Catenary against a cosh, the Fermat ray pinned to the road, and the brachistochrone against the cycloid"></a><br>
   <b><a href="curves/">curves</a></b> — three variational classics, each one argmin over a function unknown.<br>Check: the chain matches the catenary to 1e-8, the bead rides the exact cycloid.
 </p>
