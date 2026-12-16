@@ -365,3 +365,31 @@ fit via lbfgs
     ns = m.program(x=x, t=t)
     _, info = ns.fit_solve()
     assert info["objective"] < 1e-12
+
+
+# ------------------------------------------------- the derivative-binder trap
+
+def test_derivative_over_additive_body_warns():
+    # '[z] f(z) + g(z) differentiates the WHOLE sum; residuals written that
+    # way collapse to constants with zero gradient (the Maxwell session, and
+    # again in tline). For a derivative the span is suspect even when every
+    # term mentions the variable, which the reduction heuristic would excuse.
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        parse("u(x) = x^2\nr = '[x] u(x) + u(x)")
+        msgs = [str(x.message) for x in w
+                if issubclass(x.category, SelWarning)]
+        assert len(msgs) == 1 and "differentiated" in msgs[0]
+
+
+@pytest.mark.parametrize("src", [
+    "u(x) = x^2\nr = ('[x] u(x)) + u(x)",   # the term is explicit
+    "u(x) = x^2\nr = '[x] (u(x) + u(x))",   # the sum is explicit
+    "u(x) = x^2\nr = '[x] u(x)",            # single term
+    "u(x) = x^2\nr = '[x] 2 * u(x)",        # multiplicative body
+])
+def test_no_warning_for_clear_derivatives(src):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        parse(src)
+        assert not any(issubclass(x.category, SelWarning) for x in w)

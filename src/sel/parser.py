@@ -637,6 +637,20 @@ class Parser:
         _additive_terms(body, terms)
         if len(terms) < 2:
             return
+        if kind == "grad":
+            # For a derivative the additive span is suspect even when every
+            # term mentions the variable: '[z] f(z) + g(z) differentiates the
+            # WHOLE sum, while handwritten math reads the prime as binding
+            # tightly -- residuals written that way "converge" to constants
+            # with zero gradient. Parenthesized bodies never reach here.
+            idx = ", ".join(sorted(names))
+            warnings.warn(
+                f"line {opener.line}, col {opener.col}: the body of '[{idx}] extends "
+                f"across '+' and '-', so the whole sum is differentiated; write "
+                f"('[{idx}] ...) + ... to differentiate one term, or '[{idx}] (...) "
+                f"if the sum is meant",
+                SelWarning, stacklevel=99)
+            return
         refs = [_mentions_name(t, names) for t in terms]
         if any(refs) and not all(refs):
             sym = {"sum": "+", "prod": "*", "min": "_", "max": "^", "soft": "%", "lse": "lse",
