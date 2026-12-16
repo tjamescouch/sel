@@ -482,6 +482,21 @@ The example also reconfirmed the house rule from the zoo rounds: write
 objectives in units where they are O(1) -- returns as decimals, not
 percent -- because the convergence tolerance is relative to 1 + |f|.
 
+### v0.9: examples/curves -- three variational classics, by Grok
+
+Three calculus-of-variations programs written by Grok against the public
+repo, folded in under the example convention with closed-form checks: the
+hanging chain (length as an equality on a second integral; matches the
+catenary to 1e-8 at every slack tried, 1.1 to 2.5), Fermat's ray over a
+road (the for-all-x bound pins 28% of the span at bend 5; free arcs hold
+the Snell invariant; the collocated bound dips ~1e-3 between nodes and
+shrinks under refine), and the brachistochrone (newton, 8 iterations, PD
+certificate; the cycloid to 5e-5 in time, on the dips-below-the-destination
+branch that depth/width < 2/pi demands -- a sweep shows the overshoot
+vanish exactly at that threshold). A reviewing lesson recorded for free:
+the first check of the brachistochrone compared against the wrong cycloid
+branch and declared the solver 19% too fast; the solver was right.
+
 ### Config and precision: deferred to future work
 
 * **Per-program `dtype` (the sidecar key stays refused).** JAX's x64 flag

@@ -23,6 +23,9 @@ python examples/make_images.py        # regenerate every picture and verify each
   </p><p align="center">
   <a href="frontier/"><img src="frontier/frontier.png" width="860" alt="The efficient frontier, long-only frontier, capital market line and tangency portfolio, with the long-only transition map"></a><br>
   <b><a href="frontier/">frontier</a></b> — Markowitz portfolio selection as a family of constrained argmins, the frontier traced by one sweep over target returns;<br>every portfolio matches its closed form (KKT system, two-fund theorem, tangency = S<sup>-1</sup>(&mu; - rf)) and the long-only mandate matches scipy
+  </p><p align="center">
+  <a href="curves/"><img src="curves/curves.png" width="860" alt="Catenary against a cosh, the Fermat ray pinned to the road, and the brachistochrone against the cycloid"></a><br>
+  <b><a href="curves/">curves</a></b> — three variational classics, each one argmin over a function unknown: the hanging chain matches the catenary to 1e-8,<br>the Fermat ray rides the road where the index gradient says to, and the bead rides the cycloid that dips below its destination
 </td>
 </tr>
 <tr>

@@ -2,8 +2,8 @@
 form (KKT, two-fund quadratic, S^-1 (mu - rf)) and against scipy; and the
 solver behaviours it leans on -- bounds through the augmented Lagrangian,
 witness convergence judged at active bounds."""
+import importlib.util
 import pathlib
-import sys
 
 import numpy as np
 import pytest
@@ -11,8 +11,9 @@ import pytest
 pytest.importorskip("jax")
 
 here = pathlib.Path(__file__).parent.parent / "examples" / "frontier"
-sys.path.insert(0, str(here))
-import reference  # noqa: E402
+_spec = importlib.util.spec_from_file_location("frontier_reference", here / "reference.py")
+reference = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(reference)
 
 import sel  # noqa: E402
 

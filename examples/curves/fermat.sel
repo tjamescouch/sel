@@ -1,0 +1,14 @@
+-- Fermat. Light travels between two points at one height, through air
+-- whose index grows exponentially upward, so the ground is the fast
+-- lane. The ray is not allowed under the road. Raise the gradient and
+-- the constraint pins it there.
+--
+-- Data: bend (the index gradient), h0 and h1 (the endpoint heights).
+
+n(h) = exp(bend * h)
+
+ray = @[v: R -> R] int[x: 0..1] n(y(x)) * sqrt(1 + yp(x)^2)
+  st y(x) >= 0
+  where y(x)  = h0 * (1 - x) + h1 * x + x * (1 - x) * v(x)
+        yp(x) = (h1 - h0) + (1 - 2 * x) * v(x) + x * (1 - x) * v'(x)
+ray via lbfgs disc v: cheb(14) quad 32
