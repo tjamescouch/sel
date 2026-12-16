@@ -29,16 +29,17 @@ lf(W)[i: 0..n-1, j: 0..n-1] = W[i, max(j - 1, 0)]
 rt(W)[i: 0..n-1, j: 0..n-1] = W[i, min(j + 1, n - 1)]
 -- The potential is defined only up to a constant: the objective and every
 -- slack row are invariant under u + const, and that exact null direction
--- lets the iterates drift to any magnitude with zero gradient. The goal
--- pin removes the gauge freedom outright, and with it the feasible set is
--- compact: the slack rows chain every cell to the pinned goal, so no cell
--- can exceed the cost of its path there. With the pin in place the
--- objective is plain mean(u) -- writing mean(u - u[gi, gj]) instead would
--- pull the pinned cell down with weight ~1 that the multiplier must cancel
--- exactly, and the equality then settles just outside tolerance.
-field = @+[u: [n, n]] mean(u)
-  st u - up(u) <= c, u - dn(u) <= c, u - lf(u) <= c, u - rt(u) <= c,
-     u[gi, gj] = 0
+-- lets the iterates drift to any magnitude with zero gradient. The mask M
+-- (1 everywhere, 0 at the goal) removes the gauge freedom by construction:
+-- the field the problem sees is v = u * M, whose goal entry IS zero, so
+-- there is no equality for the multipliers to chase -- an augmented-
+-- Lagrangian equality here settles at ~2e-6 on some platforms, just
+-- outside tolerance. With the goal zeroed the feasible set is compact:
+-- the slack rows chain every cell to it, so no cell can exceed the cost
+-- of its path there.
+field = @+[u: [n, n]] mean(v)
+  st v - up(v) <= c, v - dn(v) <= c, v - lf(v) <= c, v - rt(v) <= c
+  where v = u * M
 
 -- The dual is piecewise linear: away from the optimum the objective has no
 -- curvature for newton's quadratic model to see, and its first step from

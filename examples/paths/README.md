@@ -16,9 +16,9 @@ python examples/paths/run.py          # a few seconds; writes paths.png
 ```sel
 V[k: 0..K] = min(V[k-1], c + near(V[k-1]))      -- Bellman, as a recurrence
 
-field = @+[u: [n, n]] mean(u)                   -- the same field as one argmax
-  st u - up(u) <= c, u - dn(u) <= c, u - lf(u) <= c, u - rt(u) <= c,
-     u[gi, gj] = 0
+field = @+[u: [n, n]] mean(v)                   -- the same field as one argmax
+  st v - up(v) <= c, v - dn(v) <= c, v - lf(v) <= c, v - rt(v) <= c
+  where v = u * M                               -- M zeroes the goal cell
 ```
 
 * Checks: the recurrence reaches its exact fixed point; it equals Dijkstra to
@@ -31,12 +31,12 @@ field = @+[u: [n, n]] mean(u)                   -- the same field as one argmax
 * Like a transport potential, the dual field is defined up to a constant.
   Reading the objective relative to the goal keeps that gauge freedom in the
   problem -- an exact null direction the iterates can drift along with zero
-  gradient, which is precisely what they did on some platforms. The goal pin
-  `u[gi, gj] = 0` removes it outright, and the slack rows then chain every
-  cell to the pinned goal, so no direction is free: shifting the field up
-  violates the chain, and the plain `mean(u)` objective puts only its own
-  1/n^2 weight on the pinned cell, so the equality settles well inside
-  tolerance.
+  gradient, which is precisely what they did on some platforms. The mask
+  `v = u * M` zeroes the goal cell by construction, removing the gauge
+  without an equality constraint (an AL equality here settles at ~2e-6 on
+  some platforms, just outside tolerance); the slack rows then chain every
+  cell to the zeroed goal, so no direction is free and the feasible set is
+  compact.
 * A discrete argmax over paths would be combinatorial; the dual field is what
   makes it one smooth selection with linear constraints.
 * Speed, honestly: A* takes 1.5 ms, scipy's HiGHS 20 ms, the SEL argmax about
