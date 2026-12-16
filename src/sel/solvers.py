@@ -1520,19 +1520,24 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
         val = val + lam @ eq + 0.5 * rho * (eq @ eq)
         return val + (jnp.sum(jnp.maximum(0.0, mu + rho * ineq) ** 2) - jnp.sum(mu ** 2)) / (2 * rho)
 
-    # the subproblem is solved per-unit: an objective priced in dollars (a
-    # cost gradient of ~50 against constraint rows of ~1) would otherwise
-    # drown the penalty in the inner solver's relative tolerances, stall the
-    # violation around 1e-3, and get a feasible program called infeasible.
-    # Judged at x0 by value and gradient, whichever is larger; the multipliers
-    # live in scaled units, the reported objective and violation untouched.
+    # the subproblem is solved per-unit when the objective is clearly out of
+    # scale: one priced in dollars (a cost gradient of ~50 against constraint
+    # rows of ~1) would otherwise drown the penalty in the inner solver's
+    # relative tolerances, stall the violation around 1e-3, and get a feasible
+    # program called infeasible. Judged at x0 by value and gradient, whichever
+    # is larger; an exact power of two, and only past a clear threshold, so a
+    # well-scaled program's arithmetic is untouched (float32 verdicts are
+    # marginal enough that a needless 1/6 flips them across platforms). The
+    # multipliers live in scaled units; the reported objective and violation
+    # are not scaled.
     scale = 1.0
     if not keyed:
         try:
             f00 = float(F(x0))
             g00 = float(jnp.max(jnp.abs(maybe_jit(jax.grad(F))(jnp.asarray(x0)))))
-            if np.isfinite(f00) and np.isfinite(g00):
-                scale = 1.0 / (1.0 + max(abs(f00), g00))
+            m = max(abs(f00), g00)
+            if np.isfinite(m) and m > 32.0:
+                scale = float(2.0 ** -np.ceil(np.log2(m)))
         except Exception:
             scale = 1.0
 

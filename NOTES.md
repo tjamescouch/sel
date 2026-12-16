@@ -462,10 +462,14 @@ at a violation of 1e-3 and earned the "constraints appear infeasible"
 note -- on a feasible, convex QP. The imbalance was pure units: the inner
 solver's relative tolerances were calibrated to the dollar-sized
 objective, so the penalty's gradient drowned. The AL subproblem is now
-scaled per-unit internally -- the objective divided by its own size at
-the start, judged by value and gradient, whichever is larger -- with
+scaled per-unit internally when the objective is clearly out of scale --
+its size at the start, judged by value and gradient (whichever is
+larger), past a threshold of 32, rounded to an exact power of two -- with
 multipliers in scaled units and the reported objective and violation
-untouched. The same program then converges to violation 3e-7 in fewer
+untouched. The threshold and the power of two matter: a needless 1/6 on
+an already well-scaled toy flipped a marginal float32 verdict on Linux
+but not macOS, so a well-scaled program's arithmetic is now untouched,
+bit for bit. The same program then converges to violation 3e-7 in fewer
 iterations, and lands on an optimum that scipy's SLSQP misses from a cold
 start (960.374 vs 965.403; restarted from sel's point, SLSQP stays put).
 The witness advice stands for programs that can't be rescaled internally
