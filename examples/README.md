@@ -201,6 +201,19 @@ net = @[y: [M, 2]] b * mean(seg) - a * mean(att)
 </p>
 
 <p align="center">
+  <a href="codec/"><img src="codec/codec.png" width="860" alt="Grace Hopper's portrait, the VAE codec's reconstruction, and PCA at the same bit budget, with detail crops"></a><br>
+  <b><a href="codec/">codec</a></b> — a VAE trained on one image's own 32x32 patches, shipped decoder and all: the four-line ELBO uses the runtime's reparameterised draws and closed-form KL.<br>Check: the shipped numpy decoder matches SEL's forward pass to 2e-15, and the VAE beats PCA at the same bit budget by 1.0 dB — while the README's accounting keeps the losses: JPEG wins at every size tried, PCA wins on smooth photographic content, and bit allocation wins nothing because the KL already whitened the latents.
+</p>
+
+```sel
+elbo = @ E[(x, e) ~ Dtr] (sum((g(z) - x)^2) / (2 s2) + +[i: 0..K-1] KL(N(mu[i], sd[i]), N(0, 1)))
+  where u = f(x)
+        mu = u[0..K-1]
+        sd = exp(u[K..2 K - 1] / 2)
+        z = mu + sd * e
+```
+
+<p align="center">
   <a href="transformer/"><img src="transformer/transformer.png" width="520" alt="The trained attention map"></a><br>
   <b><a href="transformer/">transformer</a></b> — a causal LM in 30 lines; attention finds the one position that matters.<br>Check: beats the bigram bound without beating the oracle (the mask does not leak).
 </p>

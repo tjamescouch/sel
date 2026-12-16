@@ -708,6 +708,62 @@ scipy's L-BFGS-B to 3e-12 in the image, and the TV reconstruction halves
 the RMSE of both FBP and ridge. A drop-in example (James's zip), folded in
 as-is with only the test file added.
 
+### v0.9: what a real codec has that ours lacks -- measured
+
+James asked whether the codec's losses were fundamental to VAEs or just
+our engineering. Measuring the two cheapest missing pieces answered more
+than expected, so they are folded into examples/codec with checks. An
+ideal-entropy-coder bound (empirical symbol entropies) cuts the latent
+rate 37-38% at identical quality on both images -- reported as a bound
+because JPEG's measured files include their Huffman stage, so raw-bit
+accounting shortchanges our side of the comparison. Optimal bit
+allocation -- per-dimension distortion curves through the real decoder,
+budget spent on their concave hull -- wins +0.03 dB, and the reason is
+the finding: the ELBO's KL term whitens the latents during training
+(stds 0.52..0.70, now checked), so a VAE learns JPEG's
+quantization-matrix trick as part of its objective. Two traps worth
+recording: one-bit-at-a-time greedy allocation strands dimensions,
+because a centred dimension's first bit reconstructs at a cell edge and
+measures worse than sending nothing (the hull's multi-bit jumps cross
+that valley); and percentile clipping in the quantizer saturates PSNR at
+any bit depth, because the clipped tail is exactly the high-contrast
+patches. One genuine upset: with entropy coding, the one-image PCA
+codec's all-in rate (262 kbit basis, not a 1.62 Mbit network) drops to
+~0.13 bpp on the Unsplash photo, where the best JPEG that fits manages
+28.5 dB against PCA's 30.4 -- the one-image codec beats JPEG at the
+bottom of the rate curve, and run.py prints that comparison for any
+--image.
+
+### v0.9: a codec tuned to one image -- the vae example
+
+James asked whether SEL could train a VAE into a 32x32 codec for the
+patches of one big image. It can, in four lines of ELBO: the
+reparameterised z = mu + sd * e uses the runtime's fixed-noise sample
+average (the noise is just a data column paired with each patch), KL(N, N)
+is the closed-form builtin, and adam trains the ~200k-parameter
+encoder/decoder in 20 s. examples/codec counts every bit the codec would
+ship -- quantised latents, 8-bit DC per patch, and the fp16 decoder
+weights, since a codec tuned to one image ships its model. The measured
+story, on matplotlib's bundled 512x600 Grace Hopper portrait: against PCA
+at the same latent count and quantiser (the linear codec the nonlinearity
+must beat) the VAE wins by +0.99 dB (22.71 vs 21.71 at 0.083 bpp of
+payload, per-dimension min-max quantiser with the bit depth chosen by a
+half-dB rule); quantisation to 5 bits costs 0.26 dB and fp16 weights cost
+nothing; but the 1.62 Mbit decoder swamps the 25 kbit of latents on an
+image this small, and JPEG spends the same all-in budget reaching 53.6 dB
+-- JPEG wins outright, and the README leads with that. The real
+measurement, on a 24-megapixel Unsplash photo (not checked in): the
+weights amortise to 0.169 bpp all-in and the codec reaches 34.84 dB --
+but the sign flips twice. PCA at the same budget gets 35.95 dB (smooth
+photographic content is nearly linear; 4x more training does not close
+it), and JPEG in the same 4.03 Mbit gets 41.24 dB. The run asserts the
+VAE-beats-PCA margin only on the bundled default and reports the
+comparison, whichever way it lands, on --image. The shipped
+numpy decoder is held to SEL's own forward pass (decode.sel, weights as
+data) to 2e-15, and tests pin the PCA margin, the quantisation/fp16
+costs, and that the KL did not collapse the posteriors. Rates are counted
+raw, no entropy coder: conservative in the codec's disfavour.
+
 ### v0.9: the salesman and the limits of relaxation -- the tsp example
 
 The companion piece to paths, by request: where shortest path's LP dual is
