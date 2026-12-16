@@ -691,6 +691,23 @@ report NOT converged; the max-iteration exit now applies the same standard
 judgement as the line-search exits, measured at the point actually
 returned.
 
+### v0.9: examples/ct -- the inversion as an edit away from the closed form
+
+Computed tomography in one file: Beer-Lambert turns photon counts into line
+integrals, the Radon transform is a pointwise 4-tensor (`A[v, t, i, j]`
+with linear bin splitting), filtered backprojection is pure closed form (the
+ramp filter as a convolution kernel written as a pointwise definition), and
+then the argmin replaces it -- a count-weighted ridge (`via newton`, the
+Hessian is constant) and a nonnegative TV reconstruction (`via lbfgs`, box
+bound by projection), each one line from the last. The data avoids the
+inverse crime: the sinogram is the closed-form ellipse line integral plus
+Poisson noise, never the pixel projector's own output. Checks: the
+projector matches a sparse NumPy build to 7e-15, FBP matches an FFT ramp
+filter to 2e-16, ridge matches the normal equations to 6e-15, TV matches
+scipy's L-BFGS-B to 3e-12 in the image, and the TV reconstruction halves
+the RMSE of both FBP and ridge. A drop-in example (James's zip), folded in
+as-is with only the test file added.
+
 ### v0.9: the third bug report -- fixes held to variants
 
 Nine issues (SEL-16..24): one regression this report's own fixes introduced,

@@ -1,0 +1,18 @@
+# Computed tomography
+
+Beer-Lambert, the Radon transform, filtered backprojection and the argmin that
+replaces it, in one SEL file. 48x48 pixels, 30 views, 5,000 photons per ray.
+
+```
+python examples/ct/run.py         # about 30 s on a laptop CPU; writes ct.png
+```
+
+<img src="ct.png" width="800" alt="Phantom, sinogram and four reconstructions">
+
+* The sinogram is the closed-form line integral of ellipses plus Poisson noise,
+  not the output of the projector being inverted.
+* The projector matches a sparse NumPy build; `fbp` matches an FFT ramp filter;
+  `ridge` matches the normal equations; `tvct` matches scipy's L-BFGS-B.
+* Both penalties were tuned for RMSE on a different noise draw of this phantom.
+* `A` is stored densely, views x bins x pixels. That is fine here and grows as
+  the fourth power of resolution, so a clinical size needs a matrix-free projector.

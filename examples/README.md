@@ -46,6 +46,11 @@ python examples/make_images.py        # regenerate every picture and verify each
 <p align="center">
   <a href="nls3d/"><img src="nls3d/nls3d.png" width="860" alt="Three branches of the 3D NLS self-similar collapse profile with their nonlinear eigenvalues, and the physical-space wave collapse"></a><br>
   <b><a href="nls3d/">nls3d</a></b> — 3D supercritical NLS collapse: complex profile Q(y) and both nonlinear eigenvalues (A, b) in one<br>selection, three branches from three starts, each confirmed by independent RK45 shooting (to 2.8e-8)
+</p>
+
+<p align="center">
+  <a href="ct/"><img src="ct/ct.png" width="700" alt="Phantom, sinogram, and four CT reconstructions: backprojection, FBP, ridge, and nonnegative TV"></a><br>
+  <b><a href="ct/">ct</a></b> — computed tomography: Beer-Lambert, the Radon transform, filtered backprojection and the argmin that<br>replaces it; every route matches an independent NumPy/SciPy reference, and nonnegative TV halves the RMSE
 </td>
 </tr>
 <tr>
