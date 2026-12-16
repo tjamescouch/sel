@@ -254,11 +254,16 @@ def _split(d, frac, part: str, seed: int = 0):
     if not 0 < frac < 1:
         raise SelError("train(D, f) / test(D, f): f is the training fraction, between 0 and 1")
     n = d.n if isinstance(d, DataSet) else int(np.shape(d)[0])
-    order = np.random.default_rng(seed).permutation(n)
     cut = int(round(frac * n))
-    idx = order[:cut] if part == "train" else order[cut:]
     if isinstance(d, WindowSet):
+        # overlapping windows leak under a shuffled split: nearly every target
+        # of a test window also sits inside some training window (SEL-7).
+        # Split the token stream contiguously instead, and drop the training
+        # windows that would straddle the cut
+        idx = np.arange(0, max(cut - d.width, 0)) if part == "train" else np.arange(cut, n)
         return DataSet(*d.take(jnp.asarray(idx)))
+    order = np.random.default_rng(seed).permutation(n)
+    idx = order[:cut] if part == "train" else order[cut:]
     if isinstance(d, DataSet):
         return DataSet(*(np.asarray(a)[idx] for a in d.arrays))
     return jnp.asarray(np.asarray(d)[idx])

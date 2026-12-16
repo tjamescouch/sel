@@ -69,6 +69,7 @@ PRELUDE_NAMES = {"jax", "jnp", "np", "math", "itertools", "contextlib", "ravel_p
                  "softmin", "expect_cat", "draw", "Normal", "N", "U", "logdensity", "expect_normal",
                  "KL", "newton", "lbfgs", "bfgs", "first_order", "unrolled", "solve", "cached", "app", "top",
                  "standard", "split", "Corpus", "read_corpus", "CORPORA", "read_text", "read_npz", "read_csv", "read_images",
+                 "same_range",
                  "program", "CX", "cx", "params", "base_dir", "seed", "samples", "_SCOPE", "_IDS"}
 REDUCERS = {"sum": "jnp.sum", "prod": "jnp.prod", "min": "jnp.min", "max": "jnp.max",
             "all": "jnp.all", "any": "jnp.any", "lse": "jax.scipy.special.logsumexp"}
@@ -110,7 +111,8 @@ class Block:
 
 class Compiler:
     def __init__(self, source: str, data: dict | None = None, base_dir: str | None = None,
-                 seed: int = 0, samples: int = 64, name: str = "program", strict: bool = False):
+                 seed: int = 0, samples: int = 64, name: str = "program", strict: bool = False,
+                 config: dict | str | None = None):
         from .program import Program
         self.source, self.name, self.strict = source, name, strict
         self.data = dict(data or {})
@@ -119,7 +121,8 @@ class Compiler:
                 raise CompileError(f"'{k}' is a Python function passed as data; express it in SEL to compile it")
             if k in PRELUDE_NAMES or keyword.iskeyword(k):
                 raise CompileError(f"the data name '{k}' clashes with a name the generated code uses; rename it")
-        self.prog = Program(source, self.data, seed=seed, samples=samples, base_dir=base_dir)
+        self.prog = Program(source, self.data, seed=seed, samples=samples, base_dir=base_dir,
+                            config=config)
         self.samples = samples
         self.stmts = parse(source)
         self.defs = group_defs([s for s in self.stmts if isinstance(s, N.Def)])
@@ -499,7 +502,10 @@ class Compiler:
         if name == "column":
             return f"jnp.asarray({args[0]})[:, int({args[1]})]"
         if name == "draw":
-            return f"draw({args[0]}, {args[1]}, cx)"
+            # number the call sites in emission (syntax) order, matching the
+            # interpreter's draw_site_tag, so each draw is independent (SEL-5)
+            self._draw_sites = getattr(self, "_draw_sites", -1) + 1
+            return f"draw({args[0]}, {args[1]}, cx, {self._draw_sites})"
         if name == "corpus":
             return f"read_corpus({', '.join(args)})"
         loaders = {"text": "read_text", "csv": "read_csv", "npz": "read_npz", "images": "read_images"}
@@ -518,6 +524,22 @@ class Compiler:
                     raise CompileError(f"inside its own equation, {e.base.id} is read as {e.base.id}[{t}-k]")
                 return f"{carry}[{K - k}]"
         base = self.expr(e.base, sc)
+        # a constant index into data of known shape: refuse out-of-range at
+        # compile time, where the interpreter raises -- the emitted JAX index
+        # would silently clamp (SEL-12)
+        if isinstance(e.base, N.Name) and e.base.id in self.data \
+                and not isinstance(self.data[e.base.id], (str,)) \
+                and hasattr(self.data[e.base.id], "shape"):
+            shp = self.data[e.base.id].shape
+            for axis, a in enumerate(e.args[:len(shp)]):
+                vi = None
+                if isinstance(a, N.Num) and a.text.isdigit():
+                    vi = int(a.text)
+                elif isinstance(a, N.Neg) and isinstance(a.expr, N.Num) and a.expr.text.isdigit():
+                    vi = -int(a.expr.text)
+                if vi is not None and (vi >= shp[axis] or vi < -shp[axis]):
+                    raise CompileError(f"{src(e)}: index {vi} is out of bounds for axis "
+                                       f"{axis}, which has {shp[axis]} entries")
         parts = []
         for a in e.args:
             if isinstance(a, N.BinOp) and a.op == "..":
@@ -605,11 +627,19 @@ class Compiler:
                         continue
                     base = self.expr(n.base, sc)
                     lo = max(lo, -off)
-                    his.append(f"{base}.shape[{axis}]" + (f" - {off}" if off > 0 else
-                                                           f" + {-off}" if off < 0 else ""))
+                    his.append((off, f"{base}.shape[{axis}]" + (f" - {off}" if off > 0 else
+                                                                f" + {-off}" if off < 0 else "")))
             if not his:
                 raise CompileError(f"cannot tell the range of index '{var}' in {src(body)}")
-            uniq = list(dict.fromkeys(his))
+            # the interpreter's rule (Probe.check): unequal plain lengths are
+            # a mistake, unless a shifted mention (s[t+1]) shows the ranges
+            # are meant to overlap -- then everything combines by min. Without
+            # the check, min() silently truncates the longer tensor (SEL-12)
+            plain = list(dict.fromkeys(h for o, h in his if o == 0))
+            offs = list(dict.fromkeys(h for o, h in his if o != 0))
+            if len(plain) > 1 and not offs:
+                plain = [f"same_range({var!r}, {src(body)!r}, {', '.join(plain)})"]
+            uniq = plain + offs
             out.append((lo, uniq[0] if len(uniq) == 1 else f"min({', '.join(uniq)})"))
         return out
 
@@ -1216,7 +1246,8 @@ class Compiler:
         method = plan.method or (
             "lbfgs" if module_groups
             else "newton" if pb.x0.size <= 400
-            else "newton" if not pb.cons and not nonsmooth_parts(node) and is_quadratic(pb.F, pb.x0)
+            else "newton" if not pb.cons and not nonsmooth_parts(node, self.prog.ev, self.prog.globals)
+            and is_quadratic(pb.F, pb.x0)
             else "lbfgs")
         if bounds is not None:
             method = "lbfgs"           # simple bounds go to L-BFGS-B
@@ -1545,14 +1576,19 @@ PRELUDE_SRC = (Path(__file__).with_name("_prelude.py")).read_text()
 
 
 def compile_source(source: str, data: dict | None = None, base_dir: str | None = None,
-                   name: str = "program", seed: int = 0, samples: int = 64, strict: bool = False) -> str:
-    return Compiler(source, data, base_dir, seed, samples, name, strict).compile()
+                   name: str = "program", seed: int = 0, samples: int = 64, strict: bool = False,
+                   config: dict | str | None = None) -> str:
+    return Compiler(source, data, base_dir, seed, samples, name, strict, config).compile()
 
 
-def compile_file(path, data: dict | None = None, out=None, samples: int = 64, strict: bool = False) -> str:
+def compile_file(path, data: dict | None = None, out=None, samples: int = 64, strict: bool = False,
+                 config: dict | str | None = None) -> str:
     path = Path(path)
+    sidecar = Path(f"{path}.yaml")
+    if config is None and sidecar.exists():
+        config = str(sidecar)          # the sidecar shapes what gets compiled (SEL-9)
     code = compile_source(path.read_text(), data, str(path.parent.resolve()), path.stem,
-                          samples=samples, strict=strict)
+                          samples=samples, strict=strict, config=config)
     if out:
         Path(out).write_text(code)
     return code

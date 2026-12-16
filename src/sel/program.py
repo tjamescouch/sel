@@ -24,7 +24,12 @@ def to_value(v):
         return Builtin(getattr(v, "__name__", "function"), v)
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         return v
-    return jnp.asarray(v)
+    a = np.asarray(v)
+    if a.dtype.kind in "iu" and a.dtype.itemsize < 4:
+        # widen int8/16 and uint8/16: SEL arithmetic is real arithmetic, and
+        # uint8 wraparound (X - 5, X + X) is never what a program means (SEL-14)
+        a = a.astype(np.int32)
+    return jnp.asarray(a)
 
 
 def to_python(v):
@@ -72,7 +77,8 @@ class Program:
         if seed is None:
             seed = self.config.get("seed", 0)
 
-        self._ctor = {"data": dict(data or {}), "seed": seed, "samples": samples}
+        self._ctor = {"data": dict(data or {}), "seed": seed, "samples": samples,
+                      "config": raw}
         self.ev = Evaluator(self, seed)
         if "chunk" in self.config:
             self.ev.chunk = self.config["chunk"]
@@ -126,6 +132,24 @@ class Program:
             via, origin = self.config["via"][name], self.config["path"]
         w = self.ev.solve(v, via=via, fresh=True, start=start)
         w.via_origin = origin
+        # definitions that mention this selection (or anything downstream of
+        # it) may be cached with an older solution; rebind them so two names
+        # for one solution cannot disagree (SEL-4)
+        from .evaluator import walk
+        affected = {name}
+        defs = [s for s in self.stmts if isinstance(s, N.Def)]
+        changed = True
+        while changed:
+            changed = False
+            for s in defs:
+                if s.name in affected:
+                    continue
+                if {n.id for n in walk(s.body) if isinstance(n, N.Name)} & affected:
+                    affected.add(s.name)
+                    changed = True
+        dependent = [s for s in defs if s.name in affected and s.name != name]
+        if dependent:
+            self.ev.bind_defs(self.globals, dependent)
         for k, val in w.values.items():
             if "." in k:                      # module parameters keep their owner's name
                 continue
@@ -167,7 +191,8 @@ class Program:
         c = self._ctor
         q = Program(self.source if source is None else source,
                     {**c["data"], **(data or {})},
-                    c["seed"] if seed is None else seed, c["samples"], self.base_dir)
+                    c["seed"] if seed is None else seed, c["samples"], self.base_dir,
+                    config=c["config"] or None)       # the sidecar travels too (SEL-9)
         q.ev.chunk = self.ev.chunk        # the memory knob travels with the program
         return q
 

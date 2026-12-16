@@ -138,6 +138,12 @@ rnn(n, h) ? Wh[h, h], Wx[h, n] = \xs. s
 
 Offsets (`x[t+1]`, `s[t-1]`) narrow an index's range to where they are defined.
 
+A constant index past the end is an error, and so is a slice that runs past
+either wall (`v[-3..-1]` means the last three entries). A *computed* index --
+`v[idx[i]]`, or anything only known under `vmap` -- is not checked: out of
+range it clamps to the nearest valid entry (JAX gather semantics). Keep
+computed indices in range yourself, e.g. with `clip`.
+
 A recurrence (or pointwise definition) that indexes no tensor gives its range
 explicitly, the same `i: a..b` form reductions use -- no dummy tensor of zeros:
 
@@ -350,7 +356,7 @@ Strings name files, relative to the program file.
 | `csv("t.csv")` | a numeric table; text columns become category codes |
 | `npz("a.npz", "X")` | an array from an `.npz` file |
 | `data(X, Y)` | a data set from arrays (rows are samples) |
-| `train(D, 0.9)`, `test(D, 0.9)` | deterministic split: first 90% / the rest |
+| `train(D, 0.9)`, `test(D, 0.9)` | deterministic split: a seeded shuffle, 90% / the rest; windowed text splits contiguously, dropping straddling windows, so no test target was trained on |
 | `inputs(D)`, `targets(D)`, `rows(D)`, `classes(D)`, `column(T, j)` | parts of a data set |
 
 ### Expectations

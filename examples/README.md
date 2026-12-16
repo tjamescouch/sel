@@ -29,6 +29,12 @@ python examples/make_images.py        # regenerate every picture and verify each
   </p><p align="center">
   <a href="wiener/"><img src="wiener/wiener.png" width="860" alt="GBM candles and paths, the learned hedge against Black-Scholes delta, the hedged P&L collapse, and the Kelly point"></a><br>
   <b><a href="wiener/">wiener</a></b> — selections under a Wiener process: the Kelly bet lands on Merton's closed form, and a variance-optimal<br>hedge rediscovers the Black–Scholes price and delta from sampled paths alone, collapsing the book's out-of-sample risk sevenfold
+  </p><p align="center">
+  <a href="denoise/"><img src="denoise/denoise.png" width="860" alt="Five variational denoisers on one phantom: Tikhonov blurs, Laplacian rings, TV staircases, Huber-TV smooths, L1-TV shrugs off impulses"></a><br>
+  <b><a href="denoise/">denoise</a></b> — the denoising family, one line apart: the quadratic two match exact DCT closed forms,<br>the nonlinear three match scipy, and L1 fidelity is immune to the impulse spikes that pockmark every L2 method
+  </p><p align="center">
+  <a href="vortex/"><img src="vortex/vortex.png" width="860" alt="Three 3D Navier-Stokes Burgers-Rott vortex regimes: inward-spiraling, axially-stretching streamlines, teal to orange with core speed"></a><br>
+  <b><a href="vortex/">vortex</a></b> — the 3D Navier–Stokes Burgers–Rott vortex family at three viscosities: each circulation profile<br>matches the exact closed form, and lowering viscosity concentrates the swirl into a tighter, faster orange core
 </td>
 </tr>
 <tr>

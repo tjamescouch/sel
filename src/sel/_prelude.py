@@ -43,8 +43,9 @@ class Ctx:
         """Witness measurement on n fixed sampled rows (None: the full data)."""
         return Ctx(self.seed, self.noise, None, None, n) if n else self
 
-    def draw_key(self):
+    def draw_key(self, site=0):
         key = jax.random.fold_in(jax.random.PRNGKey(self.seed), 7919)
+        key = jax.random.fold_in(key, int(site))
         for k in self.noise:
             key = jax.random.fold_in(key, k)
         return key
@@ -75,7 +76,10 @@ def contract(a, b):
     if a.ndim == 0 or b.ndim == 0:
         return a * b
     if a.shape == b.shape:
-        return jnp.sum(a * b)
+        # the same inner product as sum(a * b), but as a contraction: under
+        # nested vmaps it stays a dot_general (one batched matmul) instead of
+        # broadcasting a huge elementwise product -- attention lives on this
+        return jnp.tensordot(a, b, axes=a.ndim)
     return jnp.tensordot(a, b, axes=1)
 
 
@@ -355,9 +359,11 @@ def expect_cat(P, fn):
     return jnp.tensordot(p, vals, axes=(0, 0))
 
 
-def draw(P, G, cx):
-    """G samples from a discrete distribution, fixed for this context."""
-    idx = jax.random.categorical(cx.draw_key(), jnp.log(probs_of(P)), shape=(int(G),))
+def draw(P, G, cx, site=0):
+    """G samples from a discrete distribution, fixed for this context.
+
+    site numbers the call in the program, so separate draws are independent."""
+    idx = jax.random.categorical(cx.draw_key(site), jnp.log(probs_of(P)), shape=(int(G),))
     return idx if not isinstance(P, Cat) or P.support is None else P.support[idx]
 
 
@@ -422,17 +428,53 @@ def _min_norm(a, b):
 
 
 def _newton_root(g, x0):
-    def step(_, z):
-        return z - _min_norm(jax.jacobian(g)(z), g(z))
-    return jax.lax.fori_loop(0, 30, step, x0)
+    # stops when the residual is at the floor; the interpreter's newton_solve
+    def step(carry):
+        z, k = carry
+        return z - _min_norm(jax.jacobian(g)(z), g(z)), k + 1
+
+    def keep_going(carry):
+        z, k = carry
+        return (k < 30) & (jnp.linalg.norm(g(z)) > 1e-12 * (1.0 + jnp.linalg.norm(z)))
+
+    return jax.lax.while_loop(keep_going, step, (x0, 0))[0]
+
+
+def _descent_root(f, g, x0):
+    """Damped Newton on f (Armijo backtracking, gradient fallback when the
+    Newton direction points uphill), so the root is the minimum the eager
+    solver finds, not any stationary point (SEL-2); the interpreter's
+    descent_solve exactly, stopping at stationarity."""
+    ts = 2.0 ** -jnp.arange(14.0)
+
+    def step(carry):
+        z, _ = carry
+        gz = g(z)
+        d = _min_norm(jax.jacobian(g)(z), gz)
+        slope = jnp.vdot(gz, d)
+        d = jnp.where(slope > 0, d, gz)
+        slope = jnp.where(slope > 0, slope, jnp.vdot(gz, gz))
+        fz = f(z)
+        cand = z - ts[:, None] * d
+        fv = jax.vmap(f)(cand)
+        ok = fv <= fz - 1e-4 * ts * slope
+        k = jnp.argmax(ok)
+        return jnp.where(jnp.any(ok), cand[k], z), carry[1] + 1
+
+    def keep_going(carry):
+        z, k = carry
+        return (k < 40) & (jnp.linalg.norm(g(z)) > 1e-11 * (1.0 + jnp.abs(f(z))))
+
+    return jax.lax.while_loop(keep_going, step, (x0, 0))[0]
 
 
 def solve_implicit(f, x0):
     """A nested selection: argmin of smooth unconstrained f from x0, found by
-    Newton and differentiable by the implicit function theorem (custom_root)."""
+    damped Newton and differentiable by the implicit function theorem
+    (custom_root)."""
     g = jax.grad(f)
     return jax.lax.custom_root(g, jnp.ravel(jnp.asarray(x0, dtype=jnp.float64)),
-                               lambda gf, x: _newton_root(gf, x),
+                               lambda gf, x: _descent_root(f, gf, x),
                                lambda gf, y: _min_norm(jax.jacobian(gf)(y), y))
 
 
@@ -786,7 +828,18 @@ def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, c
     if eq is not None:
         f = lambda x: sign * objective(unravel(x), cx)
         ceq = lambda x: jnp.ravel(jnp.asarray(eq(unravel(x), cx), dtype=jnp.float64))
-        x, info = solve_eq(f, ceq, x0)
+        # descend first, as the interpreter does: Newton on the KKT system
+        # alone lands on any stationary point -- a maximum or a saddle as
+        # happily as the minimum (SEL-3)
+        x, info = solve_al(f, ceq, None, x0, inner="lbfgs" if method == "lbfgs" else "newton")
+        # then a KKT polish from the feasible descent point, kept only if it
+        # stays in the same basin (no objective increase)
+        fx = float(f(x))
+        xp, pinfo = solve_eq(f, ceq, x)
+        if pinfo["converged"] and float(f(xp)) <= fx + 1e-9 * (1.0 + abs(fx)):
+            pinfo["iterations"] += info["iterations"]
+            pinfo["method"] = "al + kkt polish"
+            x, info = xp, pinfo
         info["objective"] = float(objective(unravel(x), cx))
         return unravel(x), info
     if bounds is not None:
@@ -862,6 +915,16 @@ def concat(*xs):
     return jnp.concatenate([jnp.atleast_1d(jnp.asarray(x)) for x in xs], axis=-1)
 
 
+def same_range(name, where, *lengths):
+    """Several tensors decide one index's range: they must agree, as the
+    interpreter requires; min() would silently truncate the longer one."""
+    ls = sorted({int(l) for l in lengths})
+    if len(ls) > 1:
+        raise ValueError(f"index '{name}' ranges over {ls[0]} in one place and "
+                         f"{ls[-1]} in another in {where}")
+    return ls[0]
+
+
 def standard(x):
     x = jnp.asarray(x, dtype=jnp.float64)
     sd = jnp.std(x, axis=0)
@@ -870,8 +933,13 @@ def standard(x):
 
 def split(d, frac, part, seed=0):
     n = d.n if isinstance(d, Data) else int(np.shape(d)[0])
-    order = np.random.default_rng(seed).permutation(n)
     cut = int(round(float(frac) * n))
+    if isinstance(d, Windows):
+        # contiguous, with the straddling windows dropped, so no test target
+        # ever appears in a training window (SEL-7); the interpreter exactly
+        idx = np.arange(0, max(cut - d.width, 0)) if part == "train" else np.arange(cut, n)
+        return Data(*d.take(jnp.asarray(idx)))
+    order = np.random.default_rng(seed).permutation(n)
     idx = order[:cut] if part == "train" else order[cut:]
     if isinstance(d, Data):
         return Data(*d.take(jnp.asarray(idx)))

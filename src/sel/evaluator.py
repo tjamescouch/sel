@@ -30,7 +30,7 @@ import numpy as np
 from . import nodes as N
 from .printer import to_ascii
 from .values import (UNKNOWN, Builtin, ChebFn, Closure, Compose, DataSet, DerivFn, Discrete,
-                     Distribution, Env, FanOut, Fn, LogDensity, ModuleCtor, ModuleInstance,
+                     Distribution, DrawFn, Env, FanOut, Fn, LogDensity, ModuleCtor, ModuleInstance,
                      Normal, NormalFamily, Probe, ProbeOffset, Range, RecView, Scaled, SelError,
                      Selection, Slot, SlotRef, Store, Thunk, Uniform, Uninit, _unique)
 
@@ -771,12 +771,39 @@ class Evaluator:
         _, rest = jax.lax.scan(step, carry0, jnp.arange(K, T))
         return jnp.concatenate([carry0, rest])
 
-    def draw_key(self):
-        """Randomness for draw(...): fixed within a solver run, varying by context (prompt, iteration)."""
+    def draw_key(self, site: int = 0):
+        """Randomness for draw(...): fixed within a solver run, varying by context (prompt, iteration).
+
+        Each call site folds in its own tag, so two draws in one context are
+        independent samples rather than copies of each other."""
         key = jax.random.fold_in(jax.random.PRNGKey(int(self.store.seed)), 7919)
+        key = jax.random.fold_in(key, int(site))
         for k in self.noise_ctx:
             key = jax.random.fold_in(key, k)
         return key
+
+    def draw_site_tag(self, node) -> int:
+        """The syntax-order number of a draw(...) call site in the program."""
+        if getattr(self, "_draw_tags", None) is None:
+            from dataclasses import fields, is_dataclass
+            sites = []
+
+            def walk(n):
+                if isinstance(n, (tuple, list)):
+                    for x in n:
+                        walk(x)
+                    return
+                if not is_dataclass(n):
+                    return
+                if isinstance(n, N.Call) and isinstance(n.fn, N.Name) and n.fn.id == "draw":
+                    sites.append(n)
+                for f in fields(n):
+                    walk(getattr(n, f.name))
+
+            walk(getattr(self.prog, "stmts", ()))
+            self._draw_nodes = sites                      # keep the ids alive
+            self._draw_tags = {id(n): i for i, n in enumerate(sites)}
+        return self._draw_tags.get(id(node), 0)
 
     def einstein(self, body, bound: set, env: Env):
         """Sum each additive term over its free indices (Einstein convention)."""
@@ -792,6 +819,28 @@ class Evaluator:
         split(body, 1)
         changed, out = False, None
         for sign, t in terms:
+            # an index that happens to name a global is a fixed index, not a
+            # summation. With one mention that is the natural reading (w[T]);
+            # repeated, it reads as a contraction and is probably a shadowing
+            # accident -- say so once (SEL-13)
+            counts: dict = {}
+            for node in walk(t):
+                if isinstance(node, N.Index):
+                    for a in node.args:
+                        if isinstance(a, N.Name):
+                            counts[a.id] = counts.get(a.id, 0) + 1
+            for n in sorted(k for k, c in counts.items() if c >= 2 and k not in bound and env.has(k)):
+                seen = getattr(self, "_einstein_warned", set())
+                if (n, src(t)) in seen:
+                    continue
+                seen.add((n, src(t)))
+                self._einstein_warned = seen
+                import warnings
+                from .parser import SelWarning
+                warnings.warn(
+                    f"the repeated index '{n}' in {src(t)} is also a defined name, so it is "
+                    f"that fixed value, not summed over; rename the index if you meant "
+                    f"a contraction", SelWarning, stacklevel=99)
             free = sorted({n for n in self.index_names(t) if n not in bound and not env.has(n)})
             if free:
                 changed = True
@@ -1039,6 +1088,8 @@ class Evaluator:
             return self.apply(f, args[0])
         if not isinstance(f, Fn):
             raise SelError(f"{src(node.fn)} is not a function")
+        if isinstance(f, DrawFn):
+            self.draw_site = self.draw_site_tag(node)      # SEL-5: per-site randomness
         return f.call(self, args)
 
     def par_fn(self, node, env):
@@ -1100,6 +1151,15 @@ class Evaluator:
                 if lo_i < -b.shape[k] or hi_i >= b.shape[k]:
                     raise SelError(f"{src(node)}: the slice {lo_i}..{hi_i} runs past "
                                    f"axis {k}, which has {b.shape[k]} entries")
+                # normalise negative bounds first: v[-3..-1] is the last three
+                # entries, and slice(-3, -1 + 1) would be empty (SEL-14)
+                if lo_i < 0:
+                    lo_i += b.shape[k]
+                if hi_i < 0:
+                    hi_i += b.shape[k]
+                if hi_i < lo_i:
+                    raise SelError(f"{src(node)}: the slice runs backwards -- it covers "
+                                   f"rows {lo_i} to {hi_i} of axis {k}")
                 out.append(slice(lo_i, hi_i + 1))
                 continue
             # a concrete index past the end would silently clamp (JAX gather
@@ -1334,7 +1394,11 @@ class Evaluator:
                 raise SelError("draw a continuous variable into a single name")
             shape = dist.shape
             if shape is None:                           # bare N: learn the shape from use
-                key = (src(body), b.names[0], src(b.dist))
+                # keyed on the shapes of the body's free names too, so one
+                # call's learned shape is never reused for a differently
+                # shaped argument (SEL-6)
+                key = (src(body), b.names[0], src(b.dist),
+                       self._binding_fingerprint(body, env, b.names))
                 slot = self.noise_slots.setdefault(key, Slot(b.names[0]))
                 if slot.shape is None and not self.discovery:
                     # evaluated outside any selection: learn the shape now
@@ -1406,6 +1470,32 @@ class Evaluator:
         vals = jax.vmap(f)(jnp.asarray(P))
         return jnp.tensordot(jnp.asarray(W), vals, axes=(0, 0))
 
+    def _binding_fingerprint(self, body, env, skip) -> tuple:
+        """What the integrand's free names are bound to, so a verdict cached
+        for one binding never approves another (SEL-1). Tensors and numbers
+        count by shape only -- separability is structural, and their values
+        change every solver iterate -- while functions and thunks count by
+        identity, because `int f(x, y)` means a different integrand for every
+        f. The bound objects are pinned so their ids stay valid."""
+        skip = set(skip)
+        parts = []
+        for nm in sorted({n.id for n in walk(body) if isinstance(n, N.Name)}):
+            if nm in skip:
+                continue
+            e = env
+            while e is not None and nm not in e.vars:
+                e = e.parent
+            if e is None:
+                continue
+            v = e.vars[nm]
+            if isinstance(v, (int, float, complex, np.ndarray, jnp.ndarray)) or jnp.isscalar(v):
+                parts.append((nm, "shape", tuple(jnp.shape(v))))
+            else:
+                self._grid_pins = getattr(self, "_grid_pins", [])
+                self._grid_pins.append(v)
+                parts.append((nm, "id", id(v)))
+        return tuple(parts)
+
     def grid_integral(self, node, env, names: list, ts: list):
         """Separable evaluation of an N-D integrand on the tensor quadrature
         grid: each variable binds to a broadcast axis array, so a Chebyshev
@@ -1416,7 +1506,7 @@ class Evaluator:
         norm or dot product would entangle grid axes -- so the first concrete
         evaluation is verified against point evaluation at sampled nodes and
         the verdict is cached per integral; anything else falls back."""
-        key = src(node)
+        key = (src(node), self._binding_fingerprint(node.body, env, names))
         ok = self.grid_ok.get(key)
         if ok is False:
             return None

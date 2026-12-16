@@ -920,5 +920,6 @@ class DrawFn(Fn):
         P, G = (ev.value(a) for a in args)
         if not isinstance(P, Discrete):
             raise SelError("draw(P, G) samples from a discrete distribution, e.g. a soft selection %[a] ...")
-        idx = jax.random.categorical(ev.draw_key(), jnp.log(P.probs), shape=(int(G),))
+        idx = jax.random.categorical(ev.draw_key(getattr(ev, "draw_site", 0)),
+                                     jnp.log(P.probs), shape=(int(G),))
         return idx if P.support is None else P.support[idx]

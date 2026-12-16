@@ -118,7 +118,7 @@ def test_implicit_differentiation_through_equality_constraints():
     p = Program("""
 sim(k) = @[u: R -> R] int[t: 0..1] (0.5 * k * u'(t)^2 - 16 * u(t))
          st u(0) = 0, u(1) = 0
-sim via newton disc u: cheb(16)
+sim via newton disc u: cheb(8)
 
 identify = @[k >= 0.1] (u_star(0.5) - 0.5)^2 where u_star = sim(k)
 identify via lbfgs

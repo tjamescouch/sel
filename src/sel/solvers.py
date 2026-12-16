@@ -27,8 +27,8 @@ from jax.flatten_util import ravel_pytree
 
 from . import nodes as N
 from .evaluator import Let, group_defs, poison, src, walk
-from .values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Fn, Range, SelError, Selection, Slot,
-                     SlotRef, Thunk, Uninit, Witness)
+from .values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, Fn, Range, SelError,
+                     Selection, Slot, SlotRef, Thunk, Uninit, Witness)
 
 GRADIENT_METHODS = {"newton", "lbfgs", "adam", "sgd", "lsq", "gda", "rule"}
 STOCHASTIC = {"adam", "sgd", "gda", "rule"}   # fresh noise (and minibatches) every step
@@ -63,6 +63,12 @@ def strategy_plan(ev, label: str, via) -> Plan:
 
     plan = Plan()
     stmt = None
+    if via is None:
+        # the sidecar config names strategies by selection, and it must hold
+        # wherever the selection is solved -- a dependent definition, a sweep,
+        # a refine -- not only inside Program.run (SEL-4, SEL-9)
+        cfg = getattr(ev.prog, "config", None) or {}
+        via = cfg.get("via", {}).get(label)
     if via is not None:
         try:
             (stmt,) = parse(f"{label or 'it'} via {via}")
@@ -174,38 +180,84 @@ def collect_params(node) -> list:
 KINKED = {"relu", "abs", "min", "max", "clip", "sign"}
 
 
-def nonsmooth_parts(node) -> list:
+def call_bodies(ev, body, env, depth: int = 3) -> list:
+    """(tree, env) pairs: the body itself, then the bodies of the program-
+    defined functions it calls, followed transitively up to `depth` levels.
+    The solver's syntax scans -- integrals, domains, kinks -- iterate over
+    these, so moving an expression into a helper changes nothing (SEL-11)."""
+    out, seen = [(body, env)], set()
+    frontier = out
+    for _ in range(depth):
+        nxt = []
+        for tree, e in frontier:
+            if e is None:
+                continue
+            for n in walk(tree):
+                fn = getattr(n, "fn", None)
+                if not (isinstance(n, (N.App, N.Call)) and isinstance(fn, N.Name)):
+                    continue
+                if fn.id in seen:
+                    continue
+                seen.add(fn.id)
+                try:
+                    v = ev.lookup(e, fn.id) if ev is not None and e.has(fn.id) else None
+                except Exception:
+                    v = None
+                if isinstance(v, Closure):
+                    nxt.append((v.body, v.env))
+        out += nxt
+        frontier = nxt
+        if not frontier:
+            break
+    return out
+
+
+def nonsmooth_parts(node, ev=None, env=None) -> list:
     found = []
-    for n in walk(node.body):
-        if isinstance(n, N.Name) and n.id in KINKED:
-            found.append(n.id)
-        elif isinstance(n, N.Norm) and n.sub == "1":
-            found.append("an L1 norm")
-        elif isinstance(n, N.Binder) and n.kind in ("min", "max") and n is not node:
-            found.append(f"{n.kind}[...]")
+    for tree, _ in call_bodies(ev, node.body, env):
+        for n in walk(tree):
+            if isinstance(n, N.Name) and n.id in KINKED:
+                found.append(n.id)
+            elif isinstance(n, N.Norm) and n.sub == "1":
+                found.append("an L1 norm")
+            elif isinstance(n, N.Binder) and n.kind in ("min", "max") and n is not node:
+                found.append(f"{n.kind}[...]")
     return sorted(set(found))
 
 
 def find_domain(ev, node, env):
-    for n in walk(node.body):
-        if isinstance(n, N.Binder) and n.kind == "int" and n.binds \
-                and isinstance(n.binds[0], N.BindIn):
-            r = ev.eval(n.binds[0].domain, env)
-            if isinstance(r, Range):
-                return float(np.asarray(r.lo)), float(np.asarray(r.hi))
-    return -1.0, 1.0
+    for tree, e in call_bodies(ev, node.body, env):
+        for n in walk(tree):
+            if isinstance(n, N.Binder) and n.kind == "int" and n.binds \
+                    and isinstance(n.binds[0], N.BindIn):
+                try:
+                    r = ev.eval(n.binds[0].domain, e if e is not None else env)
+                except SelError:
+                    continue
+                if isinstance(r, Range):
+                    return float(np.asarray(r.lo)), float(np.asarray(r.hi))
+    raise SelError("the function unknown's domain is unknown: no integral over it was "
+                   "found in the objective (or in the helpers it calls), so its "
+                   "Chebyshev basis has no interval to live on; integrate over the "
+                   "intended domain, e.g. int[x: 0..1] ..., or inline the helper")
 
 
 def find_domain_n(ev, node, env, d: int):
     """Domains for a d-variable unknown, from the first d-dimensional integral
-    in the body; [-1, 1]^d when there is none."""
-    for n in walk(node.body):
-        if isinstance(n, N.Binder) and n.kind == "int" and len(n.binds) >= d \
-                and all(isinstance(b, N.BindIn) for b in n.binds):
-            rs = [ev.eval(b.domain, env) for b in n.binds[:d]]
-            if all(isinstance(r, Range) for r in rs):
-                return [(float(np.asarray(r.lo)), float(np.asarray(r.hi))) for r in rs]
-    return [(-1.0, 1.0)] * d
+    in the body or in the helpers it calls."""
+    for tree, e in call_bodies(ev, node.body, env):
+        for n in walk(tree):
+            if isinstance(n, N.Binder) and n.kind == "int" and len(n.binds) >= d \
+                    and all(isinstance(b, N.BindIn) for b in n.binds):
+                try:
+                    rs = [ev.eval(b.domain, e if e is not None else env) for b in n.binds[:d]]
+                except SelError:
+                    continue
+                if all(isinstance(r, Range) for r in rs):
+                    return [(float(np.asarray(r.lo)), float(np.asarray(r.hi))) for r in rs]
+    raise SelError("the function unknown's domain is unknown: no matching integral was "
+                   "found in the objective (or in the helpers it calls); integrate over "
+                   "the intended domain, e.g. int[x: 0..1, y: 0..1] ...")
 
 
 def type_shape(ev, t, env) -> tuple:
@@ -321,7 +373,10 @@ def solve(ev, sel: Selection, via=None, fresh: bool = False, start: dict | None 
         w.dtype = PRECISION.name          # the witness names its working precision
     finally:
         _DEPTH[0] -= 1
-    if via is None and start is None:
+    if (via is None and start is None) or fresh:
+        # a top-level run stores its witness even under an override, so every
+        # later reference to the selection sees the solution the run returned,
+        # not a silent re-solve with the program's own strategy (SEL-4)
         sel.witness = w
     return w
 
@@ -916,7 +971,7 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         raise SelError(f"'{label}': extragradient solves min-max games (@[x] ^[y] f)")
     if method == "lsq":
         method = "newton"
-    kinks = nonsmooth_parts(node)
+    kinks = nonsmooth_parts(node, ev, pb.env)
     if method is None:
         if nested:
             method = "grid" if x0.size == 1 else "nelder"
@@ -1062,7 +1117,8 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     # re-quadrature check: a solution can game a fixed Gauss rule by hiding all
     # the area between the last node and the wall; one extra evaluation at
     # double resolution catches that (the catenoid past critical separation)
-    if (any(isinstance(n_, N.Binder) and n_.kind == "int" for n_ in walk(node))
+    if (any(isinstance(n_, N.Binder) and n_.kind == "int"
+            for tree_, _ in call_bodies(ev, node, pb.env) for n_ in walk(tree_))
             and method not in STOCHASTIC and info.get("converged") and np.isfinite(fx)):
         try:
             with ev.mode(quad_scale=2):
@@ -1072,6 +1128,23 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         if abs(fx2 - fx) > PRECISION.grad_tol * (1.0 + abs(fx)):
             info["converged"] = False
             info["requad"] = (sign * fx, sign * fx2)
+
+    # an inner selection's differentiable forward solve can land on a different
+    # stationary point than the eager solver; one eager evaluation at the
+    # solution is a cheap, decisive check (SEL-2)
+    if (pb.nested and not pb.nested_constrained and method in GRADIENT_METHODS
+            and method not in STOCHASTIC and np.isfinite(fx)):
+        try:
+            fe = float(F(jnp.asarray(x), tracing=False))
+        except Exception:
+            fe = fx
+        if abs(fe - fx) > PRECISION.grad_tol * (1.0 + abs(fe)):
+            info["converged"] = False
+            info["inner_mismatch"] = (sign * fx, sign * fe)
+            fx = fe              # report the honest (eager) objective
+            objective = sign * fx
+            if node.kind in ("min", "max"):
+                value = jnp.asarray(objective)
 
     # second-order evidence at the solution (unconstrained smooth deterministic
     # problems up to the dense-Newton size): saddle / flat / strict verdict
@@ -1114,6 +1187,11 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         note += (f"; the integral is under-resolved: the objective is {a:.6g} with the current "
                  f"quadrature but {b:.6g} with twice the points -- raise it with quad N "
                  "in the strategy")
+    if info.get("inner_mismatch"):
+        a, b = info["inner_mismatch"]
+        note += (f"; the differentiable inner solve reaches {a:.6g} here but solving the inner "
+                 f"selection eagerly gives {b:.6g} -- the forward solve followed a different "
+                 "stationary point of the inner problem; the eager objective is reported")
     for g in groups:
         if g.kind != "fun":
             continue
@@ -1165,6 +1243,11 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         reason = "budget"
     elif info.get("infeasible"):
         reason = "constraints"
+    elif info.get("reason") == "search":
+        # derivative-free: there is no gradient test to pass; the verdict is
+        # the search finishing on a feasible, finite point
+        reason = ("search" if info.get("converged")
+                  else "constraints" if info["violation"] > PRECISION.viol_tol else "stalled")
     elif info.get("converged") or verdict == "saddle" or info.get("requad"):
         reason = "gradient"      # the first-order test passed (whatever came after it)
     else:
@@ -1236,9 +1319,50 @@ def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
         return vt.T @ (s_inv * (u.T @ b))
 
     def newton_solve(g, x):
-        def step(_, z):
-            return z - min_norm(jax.jacobian(g)(z), g(z))
-        return jax.lax.fori_loop(0, 30, step, x)
+        # stop when the residual is at the floor: custom_root never
+        # differentiates the forward solve, and each step pays for a full
+        # Jacobian (the report measured 629 s of one suite run spent here)
+        def step(carry):
+            z, k = carry
+            return z - min_norm(jax.jacobian(g)(z), g(z)), k + 1
+
+        def keep_going(carry):
+            z, k = carry
+            return (k < 30) & (jnp.linalg.norm(g(z)) > 1e-12 * (1.0 + jnp.linalg.norm(z)))
+
+        return jax.lax.while_loop(keep_going, step, (x, 0))[0]
+
+    def descent_solve(g, x):
+        # damped Newton on f itself, not just a root of its gradient: plain
+        # Newton converges to any stationary point, so an outer selection
+        # could differentiate through an inner MAXIMUM (SEL-2). Keep the
+        # Newton direction only when it points downhill, otherwise fall back
+        # to the gradient, and backtrack on f (Armijo), so the root custom_root
+        # differentiates at is the same minimum the eager solver finds. A
+        # while_loop stops at stationarity -- custom_root never differentiates
+        # the forward solve, and well-behaved inner problems finish in a few
+        # steps, not the full budget.
+        ts = 2.0 ** -jnp.arange(14.0)
+
+        def step(carry):
+            z, _ = carry
+            gz = g(z)
+            d = min_norm(jax.jacobian(g)(z), gz)
+            slope = jnp.vdot(gz, d)
+            d = jnp.where(slope > 0, d, gz)
+            slope = jnp.where(slope > 0, slope, jnp.vdot(gz, gz))
+            fz = f(z)
+            cand = z - ts[:, None] * d
+            fv = jax.vmap(f)(cand)
+            ok = fv <= fz - 1e-4 * ts * slope
+            k = jnp.argmax(ok)                      # the first passing step size
+            return jnp.where(jnp.any(ok), cand[k], z), carry[1] + 1
+
+        def keep_going(carry):
+            z, k = carry
+            return (k < 40) & (jnp.linalg.norm(g(z)) > 1e-11 * (1.0 + jnp.abs(f(z))))
+
+        return jax.lax.while_loop(keep_going, step, (x, 0))[0]
 
     def bfgs_solve(g, x):
         # the forward solve for `via lbfgs`: BFGS in JAX (traceable); the
@@ -1247,7 +1371,7 @@ def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
                                           options={"maxiter": 500, "gtol": max(1e-12, PRECISION.gtol ** 1.2)})
         return res.x
 
-    forward = bfgs_solve if plan.method in ("lbfgs", "bfgs") else newton_solve
+    forward = bfgs_solve if plan.method in ("lbfgs", "bfgs") else descent_solve
 
     def tangent_solve(g, y):
         return min_norm(jax.jacobian(g)(y), y)
@@ -1763,7 +1887,9 @@ def derivative_free(method: str, Fc, Rc, x0, args, positive: bool = False):
     def penalised(x):
         eq, ineq = Rc(x)
         viol = np.concatenate([np.abs(eq), np.maximum(ineq, 0.0)]) if (eq.size or ineq.size) else np.zeros(0)
-        return Fc(x) + 1e6 * float(np.sum(viol ** 2))
+        score = Fc(x) + 1e6 * float(np.sum(viol ** 2))
+        # a NaN score must lose to every finite one, or argmin picks it
+        return score if np.isfinite(score) else np.inf
 
     def violation(x):
         eq, ineq = Rc(x)
@@ -1791,15 +1917,29 @@ def derivative_free(method: str, Fc, Rc, x0, args, positive: bool = False):
             evals += int(res.nfev)
             if res.fun <= scores[k]:
                 x = np.array([res.x])
-        info = {"iterations": evals, "converged": True, "grad_norm": None, "violation": violation(x)}
+        viol = violation(x)
+        # the search itself always finishes; "converged" must still mean a
+        # feasible point with a finite score, or an infeasible problem and a
+        # NaN objective would both be reported as solved
+        ok = viol <= PRECISION.viol_tol and np.isfinite(penalised(x))
+        info = {"iterations": evals, "converged": ok, "grad_norm": None, "violation": viol,
+                "reason": "search"}
+        if not ok:
+            info["stop"] = ("constraint violation" if viol > PRECISION.viol_tol
+                            else "no finite objective on the grid")
         if k in (0, len(values) - 1):
             info["edge"] = float(values[k])
         return jnp.asarray(x), info
 
     res = so.minimize(penalised, x0, method="Nelder-Mead",
                       options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 20000, "maxfev": 40000})
-    return jnp.asarray(res.x), {"iterations": int(res.nit), "converged": bool(res.success),
-                                "grad_norm": None, "violation": violation(res.x)}
+    viol = violation(res.x)
+    ok = bool(res.success) and viol <= PRECISION.viol_tol and np.isfinite(res.fun)
+    info = {"iterations": int(res.nit), "converged": ok, "grad_norm": None, "violation": viol,
+            "reason": "search"}
+    if ok != bool(res.success) or not ok:
+        info["stop"] = ("constraint violation" if viol > PRECISION.viol_tol else res.message)
+    return jnp.asarray(res.x), info
 
 
 newton.prepare = _prepare_newton

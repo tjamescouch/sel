@@ -497,6 +497,91 @@ vanish exactly at that threshold). A reviewing lesson recorded for free:
 the first check of the brachistochrone compared against the wrong cycloid
 branch and declared the solver 19% too fast; the solver was right.
 
+### v0.9: examples/denoise -- the denoising family, one line apart
+
+Contributed whole: five variational image denoisers (Tikhonov H1, Laplacian
+H2, isotropic TV/ROF, Huber-TV, robust L1-TV) on one 48x48 phantom, each a
+one-line change of regulariser or fidelity term, all five solved by lbfgs
+from `start u: y` in 1.5 s. The checks are the good kind: the two quadratic
+methods match their exact 2D DCT-II spectral closed forms to 1e-8, the three
+nonlinear ones match an independent pure-NumPy/SciPy L-BFGS-B solve to
+~1e-11 in objective, and the structural claims are asserted, not narrated --
+the L1-fidelity book takes 6x less impulse damage than the L2 one.
+tests/test_denoise.py holds the compact versions.
+
+### v0.9: examples/vortex -- an exact 3D Navier-Stokes family
+
+Contributed whole: the Burgers-Rott stretched vortex, the classic exact
+solution of the full 3D incompressible Navier-Stokes equations, at three
+viscosities. The azimuthal momentum balance is a least-squares residual
+over a Chebyshev circulation profile g(r) (boundary conditions built into
+the ansatz), newton-solved in ~10 s for all three; each profile matches the
+closed form (1 - e^(-gam r^2/4nu))/(1 - e^(-gam/4nu)) -- to 2e-13 in the
+viscous regime -- and the physics claim is asserted, not narrated: vortex
+stretching spins the core up monotonically as nu falls. The picture
+integrates real 3D streamlines through the solved field.
+tests/test_vortex.py holds the compact checks.
+
+### v0.9: the second bug report -- equivalent programs must agree
+
+Fifteen issues (SEL-1..15), all confirmed and all fixed the same day, with
+`tests/test_bugreport2.py` holding one regression each. The report's theme
+was a class our suite never covered: two *equivalent* programs giving
+different answers. The fixes, by that theme:
+
+* **Cached by source text** (SEL-1, SEL-6): the fast-integral verdict and
+  the bare-N noise shape were memoised under the integrand's printed text,
+  so `I(g)` approved the grid path for `I(h)`, and `f(1.0)` pinned the
+  noise of `f(zeros(4))` to a scalar. Both keys now carry a fingerprint of
+  what the body's free names are bound to -- functions by identity, tensors
+  by shape (values change every iterate; separability and shape do not).
+* **The wrong stationary point** (SEL-2, SEL-3): the differentiable inner
+  solve and the compiled equality-constrained solve both ran undamped
+  Newton, which lands on maxima as happily as minima. The inner forward
+  solve is now damped Newton on f itself (Armijo, gradient fallback), the
+  compiled path descends through the augmented Lagrangian first and keeps a
+  KKT polish only when it does not increase f, and the outer witness
+  re-evaluates its objective with the inner selection solved eagerly -- a
+  disagreement marks it NOT converged and says why.
+* **Settings that did not travel** (SEL-4, SEL-9): the sidecar is now read
+  inside `strategy_plan`, so it holds for dependent definitions, sweeps,
+  `edit()` and `sel compile`, not just `Program.run`; a top-level `run`
+  stores its witness even under a `via=` override; and definitions
+  downstream of a re-solved selection are rebound, so `pred` and `err` can
+  never describe a different solution than the witness they sit next to.
+* **Randomness** (SEL-5): every `draw(...)` call site folds its
+  syntax-order number into its key, in the interpreter and the generated
+  code alike, so two draws are independent samples, not copies. Recorded
+  GRPO-style curves will shift: the stream changed.
+* **The windowed split leaked** (SEL-7): `train`/`test` shuffled
+  overlapping windows, so nearly every test target had been trained on.
+  Windowed data now splits contiguously, dropping the straddling windows;
+  plain data sets keep the seeded shuffle (image folders arrive ordered by
+  class), and the guide now says which is which.
+* **Honest verdicts elsewhere** (SEL-8, SEL-11): grid and nelder require a
+  feasible point and a finite score before saying converged (a NaN on the
+  grid used to win the argmin), and report `reason: search` instead of
+  borrowing "gradient"; the domain, under-resolved-integral and
+  non-smoothness scans now follow calls into program-defined helpers, so
+  moving an expression into `J(u)` changes nothing -- and a function
+  unknown whose domain genuinely appears nowhere is an error, not a silent
+  [-1, 1].
+* **The compiled gap** (SEL-10, SEL-12): the prelude's `contract` got the
+  same one-line tensordot fix the interpreter got (the 4x attention gap),
+  and `test_contraction.py` now checks the generated code's HLO too;
+  compiled constant indices into known data are rejected at compile time,
+  and an index ranging over two different lengths raises at run time
+  instead of `min()`-truncating.
+* **Small sharp edges** (SEL-13, SEL-14, SEL-15): a repeated Einstein index
+  that shadows a defined name warns (one mention stays silent -- `w[T]` is
+  the natural fixed-index reading); int8/16 and uint8/16 data widen to
+  int32 on load, so uint8 wraparound cannot happen; `v[-3..-1]` means the
+  last three entries; and `10^-3 x` now parses as `(10^-3) x`, the way
+  `10^3 x` always did, with `10^(-3 x)` still available by parenthesis.
+
+Computed indices under vmap (the tail of SEL-14) still clamp, JAX gather
+semantics; the guide documents it now. That is the one deliberate remainder.
+
 ### v0.9: examples/wiener -- stochastic calculus as selection
 
 The Wiener process fits the language with nothing added: noise is a drawn
@@ -514,6 +599,16 @@ paths, nothing in the program knowing either formula. The hedge's witness
 refuses to certify the kinked payoff and says to check the solution
 directly -- `check()` does, against reference.py and an out-of-sample
 numpy book whose risk the hedge collapses sevenfold.
+
+### The nested KKT path retraces: deferred to future work
+
+Differentiating an outer selection through an equality-constrained inner one
+(custom_root over the KKT system) costs ~15 s per outer iteration at
+cheb(8): the time is tracing/compilation, not the Newton steps (an early
+exit on the residual changed nothing). The second bug report flagged the
+test that exercises this (629 s on its 2-core box); the test now uses
+cheb(8) -- the inner solution is a quadratic, so cheb(16) doubled only the
+cost -- but the per-iteration retrace deserves a real look.
 
 ### Config and precision: deferred to future work
 

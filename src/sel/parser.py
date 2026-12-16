@@ -108,6 +108,8 @@ class Parser:
         self.i = 0
         self.norm = 0            # how many norms are open at this nesting level
         self.in_where = False    # inside a where block, a new line "name = ..." starts a new definition
+        self.in_exponent = False  # parsing the right side of ^: a prefix minus binds tight,
+                                  # so 10^-3 x means (10^-3) x, as 10^3 x means (10^3) x
 
     # -------------------------------------------------------------- utilities
 
@@ -144,12 +146,15 @@ class Parser:
         return self.advance().value
 
     def delimited(self, fn):
-        """Brackets start a fresh norm context: `||a (||b||)||` works."""
+        """Brackets start a fresh norm context: `||a (||b||)||` works.
+        They end an exponent context too: 10^(-3 x) reads normally."""
         saved, self.norm = self.norm, 0
+        saved_exp, self.in_exponent = self.in_exponent, False
         try:
             return fn()
         finally:
             self.norm = saved
+            self.in_exponent = saved_exp
 
     def binder_kind(self, k: int = 0) -> str | None:
         t, nxt = self.peek(k), self.peek(k + 1)
@@ -436,7 +441,14 @@ class Parser:
         t = self.advance()
         if action == "binary":
             op = t.value
-            right = self.expr(lbp - 1 if op in RIGHT_ASSOC else lbp)
+            if op in ("^", "**"):
+                saved, self.in_exponent = self.in_exponent, True
+                try:
+                    right = self.expr(lbp - 1)
+                finally:
+                    self.in_exponent = saved
+            else:
+                right = self.expr(lbp - 1 if op in RIGHT_ASSOC else lbp)
             if op in NONASSOC:
                 nxt = self.peek()
                 if nxt.kind == "OP" and nxt.value in NONASSOC and BINARY[nxt.value] == lbp:
@@ -480,7 +492,9 @@ class Parser:
             if v == "||":
                 return self.norm_expr(t)
             if v == "-":
-                return N.Neg(self.expr(NEG_BP))
+                # in an exponent the minus takes only the next tight factor:
+                # 10^-3 x is (10^-3) x; write 10^(-3 x) for the other reading
+                return N.Neg(self.expr(JUXT_BP if self.in_exponent else NEG_BP))
             if v == "\\":
                 return self.lambda_()
         raise self.error(f"expected an expression, found {t.describe()}", t)
