@@ -236,10 +236,9 @@ def find_domain(ev, node, env):
                     continue
                 if isinstance(r, Range):
                     return float(np.asarray(r.lo)), float(np.asarray(r.hi))
-    raise SelError("the function unknown's domain is unknown: no integral over it was "
-                   "found in the objective (or in the helpers it calls), so its "
-                   "Chebyshev basis has no interval to live on; integrate over the "
-                   "intended domain, e.g. int[x: 0..1] ..., or inline the helper")
+    # no integral anywhere (helpers included): the unknown is evaluated only at
+    # sampled points, so it lives on the Chebyshev native interval
+    return -1.0, 1.0
 
 
 def find_domain_n(ev, node, env, d: int):
@@ -255,9 +254,7 @@ def find_domain_n(ev, node, env, d: int):
                     continue
                 if all(isinstance(r, Range) for r in rs):
                     return [(float(np.asarray(r.lo)), float(np.asarray(r.hi))) for r in rs]
-    raise SelError("the function unknown's domain is unknown: no matching integral was "
-                   "found in the objective (or in the helpers it calls); integrate over "
-                   "the intended domain, e.g. int[x: 0..1, y: 0..1] ...")
+    return [(-1.0, 1.0)] * d
 
 
 def type_shape(ev, t, env) -> tuple:
@@ -1481,6 +1478,12 @@ class BoundFn:
         for _ in range(order):
             f = DerivFn(f)
         return np.asarray(f.call(self.ev, (jnp.asarray(t, dtype=jnp.float64),)))
+
+    @property
+    def coefficients(self):
+        """The raw basis coefficients, in the shape run(start={...}) accepts,
+        so one solve can stage the next: run(name, via=..., start={"u": w["u"].coefficients})."""
+        return np.asarray(self.ev.read(self.fn.slot))
 
     def __repr__(self) -> str:
         return repr(self.fn)

@@ -35,6 +35,9 @@ python examples/make_images.py        # regenerate every picture and verify each
   </p><p align="center">
   <a href="vortex/"><img src="vortex/vortex.png" width="860" alt="Three 3D Navier-Stokes Burgers-Rott vortex regimes: inward-spiraling, axially-stretching streamlines, teal to orange with core speed"></a><br>
   <b><a href="vortex/">vortex</a></b> — the 3D Navier–Stokes Burgers–Rott vortex family at three viscosities: each circulation profile<br>matches the exact closed form, and lowering viscosity concentrates the swirl into a tighter, faster orange core
+  </p><p align="center">
+  <a href="merton/"><img src="merton/merton.png" width="860" alt="Merton's problem three ways: wealth fan under the learned policy, allocation and consumption against the closed form, and the value function"></a><br>
+  <b><a href="merton/">merton</a></b> — one stochastic control problem solved in path space, by the HJB equation, and in closed form:<br>the verification theorem says the three must agree, and they do, each route checking the others
 </td>
 </tr>
 <tr>

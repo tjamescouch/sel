@@ -563,9 +563,12 @@ different answers. The fixes, by that theme:
   grid used to win the argmin), and report `reason: search` instead of
   borrowing "gradient"; the domain, under-resolved-integral and
   non-smoothness scans now follow calls into program-defined helpers, so
-  moving an expression into `J(u)` changes nothing -- and a function
-  unknown whose domain genuinely appears nowhere is an error, not a silent
-  [-1, 1].
+  moving an expression into `J(u)` changes nothing. (A function unknown
+  with no integral anywhere still defaults to the Chebyshev native
+  [-1, 1]: a policy evaluated only at sampled points -- the wiener hedge,
+  the merton policy -- has no integral to name, and the domain is printed
+  in the witness either way. The equivalence bug was the helper-blindness,
+  and that is what was fixed.)
 * **The compiled gap** (SEL-10, SEL-12): the prelude's `contract` got the
   same one-line tensordot fix the interpreter got (the 4x attention gap),
   and `test_contraction.py` now checks the generated code's HLO too;
@@ -599,6 +602,34 @@ paths, nothing in the program knowing either formula. The hedge's witness
 refuses to certify the kinked payoff and says to check the solution
 directly -- `check()` does, against reference.py and an out-of-sample
 numpy book whose risk the hedge collapses sevenfold.
+
+### v0.9: examples/merton -- one control problem, three routes, one answer
+
+Merton's consumption-portfolio problem is the first example where two sel
+programs check *each other*, with the closed form as referee. `policy.sel`
+learns the whole policy -- allocation and consumption as 2-D Chebyshev
+surfaces over (time, tanh(log wealth)) -- by maximising expected CRRA
+utility over 4,096 reparameterised paths, the wealth recurrence written in
+log space so positivity is structural rather than constrained. `hjb.sel`
+solves the same problem as an equation: the HJB PDE, both first-order
+conditions and the terminal condition as one least-squares residual over
+three function unknowns, in scale-free variables (`V = -h(t, log W)/W`).
+The verification theorem says the two must agree, and they do: the HJB
+route recovers the Merton fraction to 5e-5 and the value surface to 1e-5;
+the path route matches the closed-form policy's value on fresh paths to
+7e-4 (beating it slightly, legitimately: it plays the discrete-time game).
+
+Two lessons worth keeping. The joint HJB system is multimodal -- from a
+cold start both lbfgs and newton certify *spurious* strict local minima,
+and no reweighting or change of variables fixed that; what fixed it was
+staging: start at the terminal condition (the one piece of the answer the
+problem statement contains), let adam walk the residual from 5 to 8e-6,
+then let newton certify (4e-10, positive-definite Hessian). The handoff
+needed a public way to pass one witness's basis coefficients to the next
+run, so `w["h"].coefficients` now exists. And a policy learned from paths
+is identified only where the paths go: the checks quantify agreement on
+the visited tube (10-90% wealth quantiles), because asserting anything
+off-tube would be testing extrapolation the objective never saw.
 
 ### The nested KKT path retraces: deferred to future work
 

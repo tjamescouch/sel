@@ -1,0 +1,27 @@
+-- Merton's consumption-portfolio problem, solved in path space.
+--
+-- The unknowns are a whole investment policy: p(t, m) is the fraction of
+-- wealth in the risky asset, exp(q(t, m)) the consumption rate c/W, both
+-- functions of time and (squashed) log wealth. Wealth follows
+-- Euler-Maruyama in log space -- positive by construction -- and the
+-- selection maximises expected discounted CRRA utility (gamma = 2) of
+-- consumption plus a bequest. The draws are reparameterised, so the
+-- gradient flows through every sampled path.
+--
+-- data: T (steps), zs = zeros(T), tv[i] = i/T (padded to T+1), dw[i] = e^(-rho i/T)
+
+dt  = 1 / T
+mu  = 0.08
+r   = 0.02
+sig = 0.3
+rho = 0.05
+
+act = @+[p: (R, R) -> R, q: (R, R) -> R] E[z ~ N(zs, 1)]
+    (+[t: 0..T-1] -dw[t] exp(-(q(tv[t], m(l[t])) + l[t])) dt) - exp(-l[T] - rho)
+  where l[s: 0..T] = l[s-1] + (r + (mu - r) p(tv[s-1], m(l[s-1]))
+                               - exp(q(tv[s-1], m(l[s-1])))
+                               - 0.5 sig^2 p(tv[s-1], m(l[s-1]))^2) dt
+                     + sig sqrt(dt) p(tv[s-1], m(l[s-1])) z[s-1],
+        l[0] = 0,
+        m(x) = tanh(x)
+act via lbfgs disc p: cheb(3, 3) disc q: cheb(3, 3) samples 4096
