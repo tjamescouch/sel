@@ -1,0 +1,19 @@
+-- Hedging a call option, with no formula in sight. The unknown is a whole
+-- trading strategy h(t, moneyness) plus a premium c; the objective is the
+-- variance of the hedged book over the Wiener process: sell the option,
+-- collect c, trade h, square what is left at expiry. The minimiser of
+-- that variance is the Black-Scholes delta, and the premium is the
+-- Black-Scholes price -- found here from sampled paths alone.
+--
+-- Data: T (rebalancing steps) and zs (a zero vector of length T).
+
+dt  = 1 / T
+sig = 0.2
+K   = 1
+
+hedge = @[h: (R, R) -> R, c: R] E[z ~ N(zs, 1)]
+          (max(S[T] - K, 0) - c - +[t: 0..T-1] h(t * dt, m(S[t])) * (S[t+1] - S[t]))^2
+  where S[t: 0..T] = S[t-1] * (1 + sig * sqrt(dt) * z[t-1]),
+        S[0] = 1,
+        m(s) = (log(s) + 1) / 2
+hedge via lbfgs disc h: cheb(8, 8) samples 2048

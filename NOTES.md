@@ -497,6 +497,24 @@ vanish exactly at that threshold). A reviewing lesson recorded for free:
 the first check of the brachistochrone compared against the wrong cycloid
 branch and declared the solver 19% too fast; the solver was right.
 
+### v0.9: examples/wiener -- stochastic calculus as selection
+
+The Wiener process fits the language with nothing added: noise is a drawn
+vector (`E[z ~ N(zs, 1)]` -- the zeros vector shapes the draw, since shape
+inference cannot see through a recurrence), the SDE is a recurrence in the
+where block (Euler-Maruyama without saying so), and gradients flow through
+the paths because continuous draws are reparameterised; `samples N` fixes
+the noise, so plain lbfgs solves the sample-average problem. Two
+selections, both checked against closed forms: the Kelly bet (3 lbfgs
+iterations to Merton's (mu-rf)/sig^2, within Monte Carlo + dt error) and
+a variance-optimal call hedge over an unknown *trading strategy*
+h(t, moneyness) (2-D Chebyshev) plus a premium -- which rediscovers the
+Black-Scholes price (0.3%) and delta (a few hundredths) from 2,048 sampled
+paths, nothing in the program knowing either formula. The hedge's witness
+refuses to certify the kinked payoff and says to check the solution
+directly -- `check()` does, against reference.py and an out-of-sample
+numpy book whose risk the hedge collapses sevenfold.
+
 ### Config and precision: deferred to future work
 
 * **Per-program `dtype` (the sidecar key stays refused).** JAX's x64 flag

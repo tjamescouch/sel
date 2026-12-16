@@ -26,6 +26,9 @@ python examples/make_images.py        # regenerate every picture and verify each
   </p><p align="center">
   <a href="curves/"><img src="curves/curves.png" width="860" alt="Catenary against a cosh, the Fermat ray pinned to the road, and the brachistochrone against the cycloid"></a><br>
   <b><a href="curves/">curves</a></b> — three variational classics, each one argmin over a function unknown: the hanging chain matches the catenary to 1e-8,<br>the Fermat ray rides the road where the index gradient says to, and the bead rides the cycloid that dips below its destination
+  </p><p align="center">
+  <a href="wiener/"><img src="wiener/wiener.png" width="860" alt="GBM candles and paths, the learned hedge against Black-Scholes delta, the hedged P&L collapse, and the Kelly point"></a><br>
+  <b><a href="wiener/">wiener</a></b> — selections under a Wiener process: the Kelly bet lands on Merton's closed form, and a variance-optimal<br>hedge rediscovers the Black–Scholes price and delta from sampled paths alone, collapsing the book's out-of-sample risk sevenfold
 </td>
 </tr>
 <tr>
