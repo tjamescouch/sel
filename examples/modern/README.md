@@ -24,9 +24,11 @@ The whole block is one module, each feature a line or two:
 Trained on the order-2 Markov corpus from `examples/transformer` (the next
 character is decided by the character two back, so a bigram model is provably
 stuck at ln 4 ≈ 1.386 nats), the block lands between the bounds that make the
-result a proof: held-out loss ≈ 0.454, below the bigram optimum (attention
-reaches two back — one head locks onto exactly `j = i - 2`) and above the
-order-2 oracle ≈ 0.356 (the causal mask leaks nothing).
+result a proof: held-out loss ≈ 0.454, below the bigram optimum and above the
+order-2 oracle ≈ 0.356 (the causal mask leaks nothing). One head locks onto
+exactly `j = i - 1` — one back from the query, not two: the rule is two back
+from the *target*, and the query's own character already sits in the residual
+stream, so attention only needs to fetch the one before it.
 
 Checks (`reference.py`, `tests/test_modern.py`):
 
@@ -35,7 +37,9 @@ Checks (`reference.py`, `tests/test_modern.py`):
 - the parameter set is exactly the tied one;
 - RoPE's relative-position property holds: on a constant input every head's
   pre-mask score matrix is Toeplitz (constant diagonals, to 1e-14);
-- the loss sits in the (order-2 oracle, bigram optimum) band.
+- the loss sits in the (order-2 oracle, bigram optimum) band;
+- one head puts over half its held-out attention mass on `j = i - 1`, with
+  `argmax_j` exactly `i - 1` for every query.
 
 ```
 python examples/modern/run.py        # trains (~15 s), checks, writes modern.png

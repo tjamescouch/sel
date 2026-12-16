@@ -788,8 +788,12 @@ the held-out loss to 1e-15; the parameter list proves the embedding is tied
 (no unembedding matrix); on a constant input every head's pre-mask score
 matrix comes out Toeplitz to 1e-14 (RoPE's relative-position property); the
 held-out loss lands between the order-2 oracle and the bigram optimum, and
-the mean attention picture shows one head locked on exactly j = i-2 -- the
-model found the corpus's two-back rule.
+the mean attention picture shows one head locked on exactly j = i-1 -- one
+back from the query, which is two back from the target: the query's own
+character is already in the residual stream, so the head fetches only the
+one before it. (The first write-up said i-2, reading the corpus rule's
+offset where the picture plots the query's; a check and a test now pin the
+locked head's diagonal.)
 
 ### v0.9: the third bug report -- fixes held to variants
 

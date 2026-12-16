@@ -169,8 +169,8 @@ plan = @+[f: [n], g: [m]] f . a + g . b
 </p>
 
 <p align="center">
-  <a href="modern/"><img src="modern/modern.png" width="760" alt="Per-head held-out attention with one head locked on j = i-2, and the held-out loss between the bigram bound and the order-2 oracle"></a><br>
-  <b><a href="modern/">modern</a></b> — a modern Transformer block: tied embeddings, RoPE, grouped-query attention; one head locks onto exactly j = i−2.<br>Check: a numpy forward pass agrees to 1e-15, and the rotary scores come out Toeplitz.
+  <a href="modern/"><img src="modern/modern.png" width="760" alt="Per-head held-out attention with one head locked on j = i-1, and the held-out loss between the bigram bound and the order-2 oracle"></a><br>
+  <b><a href="modern/">modern</a></b> — a modern Transformer block: tied embeddings, RoPE, grouped-query attention; one head locks onto exactly j = i−1 (the query itself carries the other half of the order-2 rule).<br>Check: a numpy forward pass agrees to 1e-15, and the rotary scores come out Toeplitz.
 </p>
 
 <p align="center">
@@ -180,12 +180,12 @@ plan = @+[f: [n], g: [m]] f . a + g . b
 
 <p align="center">
   <a href="grpo/"><img src="grpo/grpo.png" width="760" alt="GRPO learning curves and final policy"></a><br>
-  <b><a href="grpo/">grpo</a></b> — GRPO in 25 lines; the sparse-reward story in one heatmap.<br>Check: the policy reaches the reward the exact oracle assigns.
+  <b><a href="grpo/">grpo</a></b> — GRPO in 25 lines; the flat rows where the policy never finds the answer are the sparse-reward story.<br>Check: the surrogate's gradient matches the policy-gradient formula to 1e-12.
 </p>
 
 <p align="center">
   <a href="zoo/"><img src="zoo/zoo.png" width="760" alt="The post-training zoo frontier"></a><br>
-  <b><a href="zoo/">zoo</a></b> — nine post-training methods on one reward-vs-KL frontier.<br>Check: every method sits where its own paper says it should.
+  <b><a href="zoo/">zoo</a></b> — nine post-training methods: eight share one reward-vs-KL frontier, reference-free SimPO sits below it.<br>Check: every preference loss matches an independent scipy optimisation.
 </p>
 
 <p align="center">

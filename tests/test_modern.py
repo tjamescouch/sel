@@ -66,6 +66,29 @@ def test_rope_scores_are_relative(trained):
     assert spread < 1e-8 * (1 + float(np.ptp(s)))
 
 
+def test_one_head_locks_one_back_from_the_query(trained):
+    # the corpus rule is two back from the TARGET, which is one back from the
+    # query: the query's own character already sits in the residual stream,
+    # so the locked head attends j = i - 1, not i - 2
+    p, params, _ = trained
+    ids = p["C"].encode((EX / "markov2.txt").read_text())
+    L = int(np.asarray(p["L"]))
+    X, _ = reference.test_windows(ids, L)
+    dk = params["modern0.Wv"].shape[1]
+    att_sum = None
+    for x in X[:: max(1, len(X) // 128)]:
+        s = reference.scores(params, x)
+        future = np.triu(np.ones((L, L), dtype=bool), 1)
+        a = reference.softmax((s - 1e9 * future) / np.sqrt(dk))
+        att_sum = a if att_sum is None else att_sum + a
+    att = att_sum / att_sum.sum(-1, keepdims=True)
+    mass1 = [(float(np.mean([att[g, r, i, i - 1] for i in range(1, L)])), g, r)
+             for g in range(att.shape[0]) for r in range(att.shape[1])]
+    best, g, r = max(mass1)
+    assert best > 0.5, mass1
+    assert all(int(np.argmax(att[g, r, i])) == i - 1 for i in range(1, L))
+
+
 def test_beats_bigram_without_leaking_the_future(trained):
     p, _, loss = trained
     ids = p["C"].encode((EX / "markov2.txt").read_text())
