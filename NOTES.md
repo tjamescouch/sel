@@ -5,6 +5,28 @@ The front page is [README.md](README.md); the language reference is
 checked, how the runtime works, release notes, and the rules the
 implementation settled.
 
+## circuit: the operating point was an argmin all along (2026-12-16)
+
+SPICE Newton-iterates Kirchhoff and keeps rescue heuristics for when Newton
+fails; circuit theory has had the variational answer since before the
+simulator existed. examples/circuit walks four steps in: Maxwell 1873 (a
+linear network's potentials minimise dissipated heat -- the ladder agrees
+with the nodal solve to 0.0 and rides the continued fraction to the
+golden-ratio conjugate), Millar 1951 (a diode bridge's co-content is
+convex, so the solve carries a certificate -- and scipy's fsolve on the
+same KCL equations genuinely diverges from the start (4, 2, 0.5), which we
+pin in a test as the folklore made reproducible), .TRAN as one selection
+(the rectifier's whole three-cycle waveform is a single function unknown;
+matches stiff Radau to 2.1e-3, with the diode knee setting the spectral
+bill), and the honest boundary: a tunnel diode's two co-content wells.
+There the argmin picks depth and the circuit picks history -- the
+cold-start ODE parks in the *shallower* well. Selection is not simulation
+once the device remembers; bistability is the physics telling you where
+variational methods end, not a solver bug. Scope line: no BSIM, no events,
+no netlists; incidence matrices are data. Surprise of the day: the fsolve
+failure wasn't staged -- it fell out of the first prototype run, with the
+co-content argmin sitting at |KCL| = 6e-11 beside it.
+
 ## Running programs
 
 ```

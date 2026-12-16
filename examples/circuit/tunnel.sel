@@ -1,0 +1,8 @@
+-- The honest boundary: a tunnel diode's N-shaped law makes the co-content
+-- non-convex -- two wells, two stable operating points. A selection picks
+-- the deeper well; the physical circuit picks by history. Selection is not
+-- simulation once the device remembers.
+
+tunnel = @[v: R] v^4 / 4 - 0.5 * v^3 + 0.3 * v^2 + (v - Vb)^2 / (2 * Rb)
+
+tunnel via newton start v: v0

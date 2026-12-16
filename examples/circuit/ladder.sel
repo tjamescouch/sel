@@ -1,0 +1,11 @@
+-- DC operating point of a linear resistor network, as Maxwell had it in
+-- 1873: of all node potentials, the physical ones minimise the dissipated
+-- heat. The minimiser of this quadratic IS Kirchhoff's current law.
+
+B : [m, nf]
+g : [m]
+I : [nf]
+
+op = @[v: [nf]] 0.5 * sum(g * (B v)^2) - sum(I * v)
+
+op via newton

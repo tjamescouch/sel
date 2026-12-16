@@ -214,6 +214,16 @@ flow = @[u: [n, n], v: [n, n]]
 ```
 
 <p align="center">
+  <a href="circuit/"><img src="circuit/circuit.png" width="860" alt="Ladder resistance converging to the golden-ratio conjugate, the bridge's diode operating points on Shockley's curve, the rectifier transient against Radau, and the tunnel diode's two co-content wells"></a><br>
+  <b><a href="circuit/">circuit</a></b> — four steps into SPICE territory, each one selection: Maxwell's minimum-heat theorem for a resistor ladder, a diode bridge solved as a convex co-content argmin, the rectifier's whole .TRAN as a single function unknown, and a tunnel diode marking where bistability ends the variational story.<br>Check: ladder == nodal solve == continued fraction (1e-10, heading for the golden-ratio conjugate); bridge |KCL| = 6e-11 with scipy's Newton pinned failing from a start the convex argmin shrugs off; rectifier vs stiff Radau 2.1e-3; both tunnel wells on the load line's roots.
+</p>
+
+```sel
+bridge = @[v: [nf]] 0.5 * sum(gr * (Br v + sr)^2)
+       + sum(isat * vt * (exp((Bd v + sd) / vt) - 1) - isat * (Bd v + sd))
+```
+
+<p align="center">
   <a href="bec/"><img src="bec/bec.png" width="860" alt="Condensate density with eight vortex cores, superfluid current streamlines circulating around each, and the phase field's 2-pi pinwheels"></a><br>
   <b><a href="bec/">bec</a></b> — a rotating Bose-Einstein condensate: the Gross-Pitaevskii energy over a complex order parameter, with a continuum norm constraint, nucleates eight quantised vortices and arranges them into a lattice no line of the objective asked for.<br>Check: the norm and energy re-measured by trapezoid rule (1.000000, gap 7.5e-4), and the phase circulation around every core is +1.0000 exactly.
 </p>

@@ -1,0 +1,17 @@
+-- DC operating point of a diode bridge. SPICE Newton-iterates Kirchhoff's
+-- equations and famously needs rescue heuristics; for voltage-controlled
+-- monotone elements the same point is the argmin of the circuit's
+-- co-content (Millar 1951): each resistor contributes half g (dv)^2, each
+-- diode the integral of Shockley's law -- and that sum is convex, so the
+-- solve carries a certificate where SPICE has folklore.
+
+Br : [mr, nf]
+sr : [mr]
+gr : [mr]
+Bd : [md, nf]
+sd : [md]
+
+bridge = @[v: [nf]] 0.5 * sum(gr * (Br v + sr)^2)
+       + sum(isat * vt * (exp((Bd v + sd) / vt) - 1) - isat * (Bd v + sd))
+
+bridge via lbfgs >> newton
