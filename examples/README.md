@@ -224,6 +224,17 @@ bridge = @[v: [nf]] 0.5 * sum(gr * (Br v + sr)^2)
 ```
 
 <p align="center">
+  <a href="lqr/"><img src="lqr/lqr.png" width="860" alt="The LQR trajectory settling to the origin, and the argmin's control sequence lying exactly on the Riccati dynamic-programming solution"></a><br>
+  <b><a href="lqr/">lqr</a></b> — finite-horizon optimal control as one argmin: a double integrator driven to the origin, the trajectory defined by the recurrence so every candidate control sequence is dynamically feasible (single shooting), against the backward Riccati recursion run independently.<br>Check: controls, trajectory and objective match dynamic programming to 8.7e-14 / 1.1e-14 / 2.8e-14; the strictly convex quadratic solves in newton's first step, Hessian certified positive definite.
+</p>
+
+```sel
+lqr = @[u: [H, 1]]
+  (+[t] (x[t+1] . (Q x[t+1]) + u[t] . (R u[t]))) + x[H] . (Qf x[H])
+  where x[t: 0..H] = A x[t-1] + B u[t-1], x[0] = x0
+```
+
+<p align="center">
   <a href="bec/"><img src="bec/bec.png" width="860" alt="Condensate density with eight vortex cores, superfluid current streamlines circulating around each, and the phase field's 2-pi pinwheels"></a><br>
   <b><a href="bec/">bec</a></b> — a rotating Bose-Einstein condensate: the Gross-Pitaevskii energy over a complex order parameter, with a continuum norm constraint, nucleates eight quantised vortices and arranges them into a lattice no line of the objective asked for.<br>Check: the norm and energy re-measured by trapezoid rule (1.000000, gap 7.5e-4), and the phase circulation around every core is +1.0000 exactly.
 </p>

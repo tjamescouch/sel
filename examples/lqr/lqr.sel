@@ -1,0 +1,24 @@
+-- Finite-horizon LQR on a double integrator: position p, velocity v,
+-- controllable acceleration u. Move to the origin, paying for state error
+-- and control effort:
+--
+--   min over u[0..H-1] of  sum_t (x[t+1]' Q x[t+1] + u[t]' R u[t])
+--                          + x[H]' Qf x[H]
+--   with x[t+1] = A x[t] + B u[t], x[0] = x0.
+--
+-- The only decision variable is the control sequence: the trajectory is
+-- the recurrence, so every candidate u is dynamically feasible by
+-- construction (single shooting). The classic solution is the backward
+-- Riccati recursion -- dynamic programming -- and reference.py runs it
+-- independently; the argmin must land on the same controls.
+--
+-- The stage cost reads the successor state x[t+1] (the states the
+-- controls can influence), which is also what lets the offsets infer
+-- every index range from the data.
+lqr = @[u: [H, 1]]
+  (+[t] (x[t+1] . (Q x[t+1]) + u[t] . (R u[t]))) + x[H] . (Qf x[H])
+  where x[t: 0..H] = A x[t-1] + B u[t-1], x[0] = x0
+
+-- The objective is a strictly convex quadratic in u, so newton's first
+-- step solves it: two iterations, the second to see the gradient vanish.
+lqr via newton
