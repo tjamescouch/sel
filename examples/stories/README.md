@@ -1,22 +1,22 @@
-# A transformer learns English in an hour
+# A transformer learns English in twelve minutes
 
 `stories.sel` is a causal transformer language model -- embeddings, learned
 positions, three pre-norm multi-head attention + feed-forward blocks, a
 normed softmax head, about 1.4M parameters -- in under 40 lines, trained on
 [TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories)
-(Eldan & Li 2023) at about 5,000 characters/second on a laptop CPU, in
+(Eldan & Li 2023) at about 25,000 characters/second on an M3 Ultra CPU, in
 float64.
 
 ```
-python examples/stories/run.py            # about an hour; writes stories.png
+python examples/stories/run.py            # about twelve minutes; writes stories.png
 python examples/stories/run.py --quick    # the same pipeline in a few minutes
 ```
 
 <img src="stories.png" width="860" alt="Held-out loss falling past the n-gram yardsticks, and the same story prompt continued at each checkpoint">
 
 The corpus (22.5 MB, auto-downloaded and checksummed) is the one built so
-that small models produce *coherent* English: an hour is enough to watch the
-samples pass from noise through words to sentences.
+that small models produce *coherent* English: twelve minutes is enough to
+watch the samples pass from noise through words to sentences.
 
 ## Attention is a soft selection
 
@@ -65,25 +65,35 @@ Held-out loss is measured on the last 256k characters of the stream, never
 trained on -- a contiguous tail, because random window splits leak almost
 every character of a test window into training.
 
-## The same hour in float32
+## The same run in float32
 
 `SEL_F32=1 python examples/stories/run.py` runs the identical program in
-single precision: half the memory (14 GB peak instead of 27), about 1.5x
-the speed (this run took 30 minutes against 45), and every witness stamps
-`[float32]` so the regime is never silent. The cost, measured -- same
-seeds, same data order:
+single precision: half the memory (3.3 GB peak instead of 6.2), twice the
+step speed (124 vs 250 ms/step; 7 minutes end to end against 12), and every
+witness stamps `[float32]` so the regime is never silent. The cost,
+measured -- same seeds, same data order:
 
 | chars seen | float64 | float32 |
 | --- | --- | --- |
-| 2.9M | 1.645 | 1.619 |
-| 8.6M | 1.099 | 1.117 |
+| 2.9M | 1.646 | 1.620 |
+| 8.6M | 1.099 | 1.111 |
 | 11.5M | 1.037 | 1.050 |
-| 17.2M | **0.970** | **0.988** |
+| 17.2M | **0.970** | **0.982** |
 
-A consistent ~0.015 nats from mid-run on: gradient round-off acting as a
+A consistent ~0.012 nats from mid-run on: gradient round-off acting as a
 little extra noise in Adam, not a measurement artifact. Both runs cross the
 4-gram yardstick between 8.6M and 11.5M characters, and the samples read
-alike. Per hour of wall clock, float32 comes out ahead -- it sees 1.5x the
-data in the same time. The independent numpy check still runs (in float64,
-from the float32 parameters): agreement lands near 3e-8 instead of 1e-12,
-which is exactly what single precision costs, made visible.
+alike. Per minute of wall clock, float32 comes out ahead -- it sees twice
+the data in the same time. The independent numpy check still runs (in
+float64, from the float32 parameters): agreement lands near 6e-8 instead of
+6e-16, which is exactly what single precision costs, made visible.
+
+## As fast as writing it by hand
+
+The same architecture hand-written in idiomatic JAX -- attention as batched
+einsums -- steps at 131 ms in float32 and 222 in float64 on this machine;
+sel steps at 124 and 250. Parity in float32, within 13% in float64. That
+was not free: it came from one line in the evaluator, found by bisecting
+the compiled HLO after an early version trained 8x slower (the release
+notes tell the story), and `tests/test_contraction.py` now pins the
+compiled shape so it stays true.

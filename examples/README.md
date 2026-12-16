@@ -19,7 +19,7 @@ python examples/make_images.py        # regenerate every picture and verify each
 <tr>
 <td align="center" colspan="2">
   <a href="stories/"><img src="stories/stories.png" width="860" alt="Held-out loss falling past the n-gram yardsticks, and the same story prompt continued at each checkpoint"></a><br>
-  <b><a href="stories/">stories</a></b> — a transformer learns English in an hour: 1.4M parameters on TinyStories, attention as the softmin binder, trained as one argmin;<br>the solved model equals an independent numpy forward pass to 1e-12 and beats every n-gram yardstick
+  <b><a href="stories/">stories</a></b> — a transformer learns English in minutes: 1.4M parameters on TinyStories, attention as the softmin binder, trained as one argmin;<br>the solved model equals an independent numpy forward pass to 1e-12 and beats every n-gram yardstick
 </td>
 </tr>
 <tr>

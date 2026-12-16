@@ -1,9 +1,9 @@
-"""Train the TinyStories transformer for about an hour, watching the model
-pass from noise through words to sentences; check the solved model logit for
-logit against an independent numpy forward pass (reference.py) and against
+"""Train the TinyStories transformer, about twelve minutes on an M3 Ultra CPU,
+watching the model pass from noise through words to sentences; check the solved
+model logit for logit against an independent numpy forward pass (reference.py) and against
 count-based n-gram yardsticks; draw the loss curve and the samples.
 
-    python examples/stories/run.py              # about an hour; writes stories.png
+    python examples/stories/run.py              # about 12 minutes; writes stories.png
     python examples/stories/run.py --quick      # a few minutes, tiny budget, same pipeline
 """
 import os
@@ -105,7 +105,7 @@ def check(p, w, params, d):
               f"{marks[order]:.3f} nats/char on the held-out tail "
               f"({time.time() - t0:.0f} s)")
     if not QUICK:
-        assert sel_loss < marks[4], "an hour of attention should beat counting"
+        assert sel_loss < marks[4], "twelve minutes of attention should beat counting"
     return marks
 
 
