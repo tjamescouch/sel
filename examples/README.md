@@ -140,6 +140,17 @@ plan = @+[f: [n], g: [m]] f . a + g . b
 </p>
 
 <p align="center">
+  <a href="paths/"><img src="paths/paths.png" width="860" alt="Terrain with two walls, the cost-to-goal field from one argmax, and the cells A* and Dijkstra settle"></a><br>
+  <b><a href="paths/">paths</a></b> — pathfinding as a selection: the cost-to-goal field is one argmax (the LP dual of shortest path), and A*, Dijkstra and a Bellman recurrence are fast ways of reaching it.<br>Check: the recurrence, Dijkstra, scipy's LP solver and A* all agree to 0.0; the argmax lands 5e-5 away.
+</p>
+
+```sel
+V[k: 0..K] = min(V[k-1], c + near(V[k-1]))      -- Bellman, as a recurrence
+field = @+[u: [n, n]] mean(u - u[gi, gj])       -- the same field as one argmax
+  st u - up(u) <= c, u - dn(u) <= c, u - lf(u) <= c, u - rt(u) <= c
+```
+
+<p align="center">
   <a href="curves/"><img src="curves/curves.png" width="860" alt="Catenary against a cosh, the Fermat ray pinned to the road, and the brachistochrone against the cycloid"></a><br>
   <b><a href="curves/">curves</a></b> — three variational classics, each one argmin over a function unknown.<br>Check: the chain matches the catenary to 1e-8, the bead rides the exact cycloid.
 </p>

@@ -708,6 +708,29 @@ scipy's L-BFGS-B to 3e-12 in the image, and the TV reconstruction halves
 the RMSE of both FBP and ridge. A drop-in example (James's zip), folded in
 as-is with only the test file added.
 
+### v0.9: pathfinding is an optimization problem -- the paths example
+
+James asked, going to bed, whether A* and pathfinding are optimization
+problems. examples/paths answers literally: on a weighted 4-neighbour
+grid, the cost-to-goal field is computed twice in SEL -- as a Bellman
+value-iteration recurrence (`V[k] = min(V[k-1], c + near(V[k-1]))`, a
+closed form like ct's fbp, clamped indices making border cells their own
+harmless neighbours), and as one argmax with an inequality per neighbour,
+the linear-programming dual of shortest path. Dijkstra and A* sit in
+reference.py as the independent algorithms. The checks came out stronger
+than hoped: the recurrence hits its exact fixed point and equals Dijkstra
+to 0.0, scipy's HiGHS on the same dual equals it to 0.0, A* agrees
+exactly while settling 838 cells to Dijkstra's 993, the argmax lands 5e-5
+away, and the greedy walk down the field pays exactly V[start]. One
+design lesson worth keeping: pinning the dual field with `u[goal] = 0`
+leaves a runaway direction -- shift the whole field up and only that one
+equality objects, so the AL loses an n^2 : 1 race and diverges on small
+grids. Like a transport potential the field is defined up to a constant;
+making the objective gauge-invariant (`mean(u - u[gi, gj])`, no equality)
+converges at every size tried, to 1.4e-14 at n = 16. TSP by elastic net
+was discussed and deliberately left out: its relaxation is not exact, and
+it deserves its own example with its own honesty story.
+
 ### v0.9: a real slice -- the dicom example
 
 examples/dicom runs [examples/ct](examples/ct/)'s program, byte for byte,

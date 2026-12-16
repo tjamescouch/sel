@@ -1,0 +1,31 @@
+-- Shortest paths as selections: the distance-to-goal field is one argmax,
+-- and Dijkstra, A* and value iteration are fast ways of reaching it.
+--
+-- The problem: walk the 4-neighbour grid paying c[i, j] for every cell you
+-- stand on except the goal. V[i, j] is the cheapest total from (i, j), so
+-- V[goal] = 0 and V = c + min over neighbours of V.
+--
+-- Data: costs c [n, n], the goal (gi, gj), V0 (0 at the goal, big
+-- elsewhere), iteration budget K.
+
+-- Route 1: Bellman value iteration, a pure recurrence -- no selection.
+-- Clamped indices make the border cell its own neighbour, which is harmless
+-- under min; the scan reaches the exact fixed point and stays there.
+near(W)[i: 0..n-1, j: 0..n-1] =
+  min(min(W[max(i - 1, 0), j], W[min(i + 1, n - 1), j]),
+      min(W[i, max(j - 1, 0)], W[i, min(j + 1, n - 1)]))
+V[k: 0..K] = min(V[k-1], c + near(V[k-1]))
+V[0] = V0
+bell = V[K]
+
+-- Route 2: the same field as one argmax. Raise every value as far as the
+-- slack allows: u <= c + u[neighbour] in each direction. This is the
+-- linear-programming dual of shortest path, and like a transport potential
+-- the field is defined up to a constant -- the objective measures it
+-- relative to the goal, and the optimum equals the Bellman fixed point.
+up(W)[i: 0..n-1, j: 0..n-1] = W[max(i - 1, 0), j]
+dn(W)[i: 0..n-1, j: 0..n-1] = W[min(i + 1, n - 1), j]
+lf(W)[i: 0..n-1, j: 0..n-1] = W[i, max(j - 1, 0)]
+rt(W)[i: 0..n-1, j: 0..n-1] = W[i, min(j + 1, n - 1)]
+field = @+[u: [n, n]] mean(u - u[gi, gj])
+  st u - up(u) <= c, u - dn(u) <= c, u - lf(u) <= c, u - rt(u) <= c
