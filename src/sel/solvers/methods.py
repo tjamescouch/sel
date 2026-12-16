@@ -1,0 +1,520 @@
+"""The numeric methods: newton, lbfgs, adam/sgd, the augmented Lagrangian,
+derivative-free search, and their shared pieces."""
+from __future__ import annotations
+from dataclasses import dataclass, field
+import jax
+import jax.numpy as jnp
+import jax.scipy.optimize
+import jax.scipy.sparse.linalg
+import numpy as np
+import scipy.optimize as so
+from jax.flatten_util import ravel_pytree
+from .. import nodes as N
+from .._prelude import curvature_verdict  # single-sourced: the compiler inlines the same code
+from ..evaluator import Let, group_defs, poison, push_where, src, walk
+from ..values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, Fn, Range, SelError,
+                     Selection, Slot, SlotRef, Thunk, Uninit, Witness)
+
+
+_DEPTH = [0]
+
+
+def maybe_jit(f):
+    """Compile at the top level; run eagerly inside another solve.
+
+    An inner selection is re-solved for every evaluation of the outer
+    objective, each time with a new closure, so compiling it would mean
+    recompiling every time. Eager execution reuses JAX's per-operation cache.
+    """
+    return jax.jit(f) if _DEPTH[0] <= 1 else f
+
+
+# ---------------------------------------------------------------- constrained optimisation
+
+def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: int = 0,
+                warmup=None, decay=None, inner=None, bounds=None):
+    """Augmented Lagrangian around a smooth inner solver (`inner` overrides the
+    named one: a step rule built by make_rule_solver). `bounds` (lo, hi arrays)
+    are the problem's simple-bound constraints: the inner L-BFGS-B enforces
+    them by projection, so their residual rows never activate and the final
+    gradient check is the projected one."""
+    inner = inner or {"newton": newton, "lbfgs": lbfgs, "adam": adam, "sgd": sgd}[method]
+    extra = {"keyed": True, "seed": seed, "warmup": warmup, "decay": decay} if keyed else {}
+    if bounds is not None:
+        extra["bounds"] = list(zip(bounds[0], bounds[1]))
+        x0 = jnp.clip(jnp.asarray(x0, dtype=jnp.float64), bounds[0], bounds[1])
+    eq0, in0 = Rval(x0)
+    if eq0.size == 0 and in0.size == 0:
+        fun = (lambda z, k: F(z, key=k)) if keyed else (lambda z: F(z))
+        x, info = inner(fun, x0, *args, **extra)
+        info["violation"] = 0.0
+        return x, info
+
+    def penalty(val, eq, ineq, lam, mu, rho):
+        val = val + lam @ eq + 0.5 * rho * (eq @ eq)
+        return val + (jnp.sum(jnp.maximum(0.0, mu + rho * ineq) ** 2) - jnp.sum(mu ** 2)) / (2 * rho)
+
+    # the subproblem is solved per-unit when the objective is clearly out of
+    # scale: one priced in dollars (a cost gradient of ~50 against constraint
+    # rows of ~1) would otherwise drown the penalty in the inner solver's
+    # relative tolerances, stall the violation around 1e-3, and get a feasible
+    # program called infeasible. The scale follows the iterate (recomputed
+    # each outer round, multipliers carried along), and the verdict and the
+    # reported gradient are judged in the problem's own units -- never on the
+    # scaled subproblem, which almost any point would pass from a far start.
+    gradF = maybe_jit(jax.grad(F)) if not keyed else None
+
+    def unit_scale(z):
+        """An exact power of two past a clear threshold, else 1.0, so a
+        well-scaled program's arithmetic is untouched (float32 verdicts are
+        marginal enough that a needless 1/6 flips them across platforms)."""
+        try:
+            m = max(abs(float(F(z))), float(jnp.max(jnp.abs(gradF(jnp.asarray(z))))))
+            if np.isfinite(m) and m > 32.0:
+                return float(2.0 ** -np.ceil(np.log2(m)))
+        except Exception:
+            pass
+        return 1.0
+
+    scale = unit_scale(x0) if not keyed else 1.0
+    rescaled = scale != 1.0        # whether the per-unit scaling ever engaged
+
+    if keyed:
+        def L(z, k, lam, mu, rho):
+            eq, ineq = RES(z, key=k)
+            return penalty(F(z, key=k), eq, ineq, lam, mu, rho)
+        compiled = inner.prepare(L, keyed=True)
+    else:
+        def L(z, lam, mu, rho, sc):
+            eq, ineq = RES(z)
+            return penalty(sc * F(z), eq, ineq, lam, mu, rho)
+        compiled = inner.prepare(L)
+    lam, mu, rho = jnp.zeros(eq0.size), jnp.zeros(in0.size), 10.0
+    x, total, prev, info = x0, 0, np.inf, {}
+    for _ in range(25):
+        params = (lam, mu, jnp.asarray(rho)) if keyed else \
+            (lam, mu, jnp.asarray(rho), jnp.asarray(scale))
+        x, info = inner(L, x, *args, params=params, compiled=compiled, **extra)
+        total += info["iterations"]
+        eq, ineq = Rval(x)
+        viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
+        lam = lam + rho * eq
+        mu = jnp.maximum(0.0, mu + rho * ineq)
+        if viol < PRECISION.al_stop:
+            break
+        if viol > 0.25 * prev:
+            rho *= 10.0
+        prev = viol
+        if not keyed:
+            # a start far from the solution leaves the first scale far too
+            # small once the iterate has moved (SEL-16): recompute it where
+            # the solve now stands, carrying the multipliers to the new units
+            s2 = unit_scale(x)
+            if s2 != scale:
+                lam, mu, scale = lam * (s2 / scale), mu * (s2 / scale), s2
+                rescaled = True
+    info["iterations"] = total
+    info["violation"] = max(viol, 0.0)
+    if not keyed:
+        # polish: the loop breaks on feasibility right after a multiplier step
+        # the last inner solve never saw, so its gradient norm measures that
+        # lag, not distance from the optimum. One warm-started solve under the
+        # final multipliers settles the verdict (and it is the verdict's solve:
+        # its gradient is projected at any bounds by the inner method itself).
+        # The multipliers now carry the constraints, so the penalty's stiffness
+        # has done its work: polish at the initial rho, whose mild conditioning
+        # lets the line search actually reach stationarity. From a far start
+        # the objective's size falls by orders of magnitude as the iterate
+        # descends, so the polish repeats under a freshly judged scale until
+        # the scale is self-consistent (SEL-16); a well-scaled solve passes
+        # through here exactly once, arithmetic untouched.
+        for _ in range(8):
+            s2 = unit_scale(x)
+            if s2 != scale:
+                lam, mu, scale = lam * (s2 / scale), mu * (s2 / scale), s2
+                rescaled = True
+            x, polish = inner(L, x, *args,
+                              params=(lam, mu, jnp.asarray(10.0), jnp.asarray(scale)),
+                              compiled=compiled, **extra)
+            eq, ineq = Rval(x)
+            settled = unit_scale(x) == scale
+            if settled and (polish["converged"]
+                            or grad_converged(polish["grad_norm"] / scale, float(F(x)))
+                            or scale == 1.0):
+                # a well-scaled solve passes through exactly once, untouched
+                break
+            # not there yet: carry the multipliers forward at the mild rho
+            # and go round again under a freshly judged scale
+            lam = lam + 10.0 * eq
+            mu = jnp.maximum(0.0, mu + 10.0 * ineq)
+            total += polish["iterations"]
+        eq, ineq = Rval(x)
+        viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
+        if rescaled and viol > PRECISION.viol_tol:
+            # the polish rounds chased stationarity across a long descent and
+            # let feasibility drift: restore it with escalating-rho multiplier
+            # rounds at the settled scale, then take one last mild polish for
+            # the verdict's gradient
+            rho2, prev2 = 10.0, viol
+            for _ in range(12):
+                x, polish = inner(L, x, *args,
+                                  params=(lam, mu, jnp.asarray(rho2), jnp.asarray(scale)),
+                                  compiled=compiled, **extra)
+                total += polish["iterations"]
+                eq, ineq = Rval(x)
+                viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
+                lam = lam + rho2 * eq
+                mu = jnp.maximum(0.0, mu + rho2 * ineq)
+                if viol < PRECISION.al_stop:
+                    break
+                if viol > 0.25 * prev2:
+                    rho2 *= 10.0
+                prev2 = viol
+            x, polish = inner(L, x, *args,
+                              params=(lam, mu, jnp.asarray(10.0), jnp.asarray(scale)),
+                              compiled=compiled, **extra)
+            eq, ineq = Rval(x)
+        if rescaled:
+            # the inner solves ran per-unit, but the verdict and the reported
+            # gradient are in the problem's own units: the unscaled Lagrangian
+            # gradient is the scaled one divided by the scale (SEL-16: judging
+            # the scaled problem lets almost any point pass from a far start)
+            gn = polish["grad_norm"] / scale
+            viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
+            polish["grad_norm"] = gn
+            polish["converged"] = grad_converged(gn, float(F(x))) and viol <= PRECISION.viol_tol
+            if polish["converged"]:
+                polish.pop("stop", None)
+        elif not polish["converged"]:
+            # the inner method may hold itself to a stricter bar (newton's
+            # deep tolerance); the witness's verdict is the standard one
+            polish["converged"] = grad_converged(polish["grad_norm"], float(F(x)))
+            if polish["converged"]:
+                polish.pop("stop", None)
+        info = polish
+        info["iterations"] = total + polish["iterations"]
+        viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
+        info["violation"] = max(viol, 0.0)
+    if viol > PRECISION.viol_tol and rho >= 1e6:
+        # the violation stayed bounded away from zero while the penalty ran up
+        info["infeasible"] = True
+        info["converged"] = False
+    return x, info
+
+
+NEWTON_DENSE_MAX = 400     # above this, Newton goes matrix-free (CG on Hessian-vector products)
+
+
+HESSIAN_BLOCK = 8          # forward tangents per block when assembling a dense Hessian
+
+
+def _hessian_blocks(g, x, block: int = HESSIAN_BLOCK):
+    """Dense Hessian from forward tangents in blocks.
+
+    jax.hessian pushes all n tangents at once, which multiplies every
+    intermediate of the objective (a 32^3-point quadrature, say) by n -- the
+    79 GB failure mode. One tangent at a time is memory-safe but repeats the
+    shared primal/reverse work n times. Blocks share that work within a vmap
+    while capping memory at `block` tangents."""
+    n = x.size
+    nb = -(-n // block)
+    pad = nb * block - n
+    T = jnp.concatenate([jnp.eye(n), jnp.zeros((pad, n))]) if pad else jnp.eye(n)
+    blk = lambda V: jax.vmap(lambda v: jax.jvp(g, (x,), (v,))[1])(V)
+    H = jax.lax.map(blk, T.reshape(nb, block, n)).reshape(nb * block, n)
+    return H[:n]
+
+
+def _hessian_fn(fun):
+    """A dense Hessian with bounded peak memory (see _hessian_blocks)."""
+    def H(x, *params):
+        g = lambda z: jax.grad(fun)(z, *params)
+        if x.size <= 64:
+            return jax.jacfwd(g)(x)
+        return _hessian_blocks(g, x)
+    return H
+
+
+def _prepare_newton(fun):
+    return (maybe_jit(fun), maybe_jit(jax.grad(fun)), maybe_jit(_hessian_fn(fun)))
+
+
+def newton(fun, x0, max_iter: int = 100, params=(), compiled=None):
+    """Damped Newton with backtracking. Exact in one step on quadratics.
+
+    Above NEWTON_DENSE_MAX unknowns the step is solved matrix-free by
+    conjugate gradients on Hessian-vector products instead of a dense solve."""
+    fj, gj, Hj = compiled or _prepare_newton(fun)
+    f = lambda z: fj(z, *params)
+    g = lambda z: gj(z, *params)
+    H = lambda z: Hj(z, *params)
+    x = jnp.asarray(x0, dtype=jnp.float64)
+    big = x.size > NEWTON_DENSE_MAX
+    hvp = maybe_jit(lambda z, v: jax.jvp(lambda w: gj(w, *params), (z,), (v,))[1]) if big else None
+    Hconst = None
+    if big:
+        # constant-Hessian probe: a quadratic assembles H once, column by
+        # column (bounded memory: one HVP at a time), and then every step is
+        # an exact dense solve instead of an inexact CG run
+        try:
+            key = jax.random.PRNGKey(0)
+            vp = jax.random.normal(key, x.shape)
+            a = hvp(x, vp)
+            b2 = hvp(x + jax.random.normal(jax.random.fold_in(key, 1), x.shape), vp)
+            scale = float(jnp.max(jnp.abs(a))) + 1e-12
+            if bool(jnp.all(jnp.isfinite(a))) and bool(jnp.all(jnp.isfinite(b2))) \
+                    and float(jnp.max(jnp.abs(a - b2))) <= 1e-9 * scale:
+                Hconst = _hessian_blocks(lambda z: gj(z, *params), x)
+        except Exception:
+            Hconst = None
+    fx = f(x)
+    reg, it, converged, gn = 0.0, 0, False, float("nan")
+    for it in range(1, max_iter + 1):
+        gx = g(x)
+        gn = float(jnp.linalg.norm(gx))
+        if not np.isfinite(gn):
+            break
+        if grad_converged(gn, float(fx), PRECISION.deep_tol):
+            converged = True
+            break
+        Hx = Hconst if Hconst is not None else (None if big else H(x))
+        p, r = None, reg
+        for _ in range(16):
+            if Hx is None:
+                cand, _ = jax.scipy.sparse.linalg.cg(
+                    lambda v, rr=r: hvp(x, v) + rr * v, -gx, maxiter=int(x.size), tol=1e-12)
+            else:
+                cand = jnp.linalg.solve(Hx + r * jnp.eye(x.size), -gx)
+            if bool(jnp.all(jnp.isfinite(cand))) and float(cand @ gx) < 0:
+                p = cand
+                break
+            r = 1e-8 if r == 0 else 10 * r
+        if p is None:
+            p = -gx
+        slope, t = float(p @ gx), 1.0
+        while t > 1e-14:
+            fn = f(x + t * p)
+            if np.isfinite(float(fn)) and float(fn) <= float(fx) + 1e-4 * t * slope:
+                break
+            t *= 0.5
+        else:
+            converged = grad_converged(gn, float(fx))
+            break
+        small = float(fx) - float(fn) <= 1e-15 * (1.0 + abs(float(fx)))
+        x, fx = x + t * p, fn
+        reg = r / 10 if r > 1e-8 else 0.0
+        if small and t == 1.0:
+            gn = float(jnp.linalg.norm(g(x)))
+            converged = grad_converged(gn, float(fx))
+            break
+    if not converged and np.isfinite(gn):
+        # the iteration budget ran out chasing the deep tolerance: the witness's
+        # verdict is the standard one, like the line-search exits above, judged
+        # at the point actually returned (gn was measured before the last step)
+        gn = float(jnp.linalg.norm(g(x)))
+        converged = grad_converged(gn, float(fx))
+    info = {"iterations": it, "converged": converged, "grad_norm": gn}
+    if Hconst is not None:
+        info["hessian"] = np.asarray(Hconst)   # constant, so exact at the solution too
+    return x, info
+
+
+def _prepare_lbfgs(fun):
+    return maybe_jit(jax.value_and_grad(fun))
+
+
+def grad_converged(gn: float, fx: float, tol: float | None = None) -> bool:
+    """Is this gradient norm small enough to call the point stationary?
+
+    Relative to the objective's size, but capped: when |f| has run off to huge
+    values (an unbounded objective stopped by a step-size or ftol limit), a
+    tolerance proportional to |f| would call any gradient small. Tolerances,
+    floor and cap come from PRECISION, so under SEL_F32=1 the judgement is a
+    float32 judgement."""
+    tol = PRECISION.grad_tol if tol is None else tol
+    return (np.isfinite(gn) and np.isfinite(fx)
+            and gn <= max(PRECISION.floor, min(tol * (1.0 + abs(fx)), PRECISION.cap)))
+
+
+def lbfgs(fun, x0, maxiter: int = 5000, params=(), compiled=None, bounds=None):
+    vg = compiled or _prepare_lbfgs(fun)
+
+    cliff = [None]
+    best = [np.inf, None]
+
+    def fg(z):
+        v, gr = vg(jnp.asarray(z), *params)
+        v = float(v)
+        gr = np.asarray(gr, dtype=np.float64)
+        if not np.isfinite(v) or not np.all(np.isfinite(gr)):
+            # a domain cliff (log or logdet outside its cone, an overflow) is
+            # never an improvement -- but it must be reported as a LARGE
+            # FINITE value: scipy's Fortran line search interpolates with the
+            # number it is given, and an inf poisons that arithmetic so badly
+            # it aborts at the starting point instead of backtracking
+            big = 1e12 if cliff[0] is None else cliff[0]
+            return big, np.zeros_like(gr)
+        if cliff[0] is None:
+            cliff[0] = 10.0 * abs(v) + 1e3
+        if v < best[0]:
+            best[0], best[1] = v, np.array(z, dtype=np.float64)
+        return v, gr
+
+    res = so.minimize(fg, np.asarray(x0, dtype=np.float64), jac=True, method="L-BFGS-B",
+                      bounds=bounds,
+                      options={"maxiter": int(maxiter), "maxcor": 30,
+                               "gtol": PRECISION.gtol, "ftol": PRECISION.ftol})
+    x = np.asarray(res.x, dtype=np.float64)
+    # the cliff value above is finite and flat, so scipy can stop ON the
+    # cliff and report a zero gradient there; a point whose true value is
+    # not finite is never returned and never certified
+    raw = float(vg(jnp.asarray(np.where(np.isfinite(x), x, 0.0)), *params)[0]) \
+        if np.all(np.isfinite(x)) else np.nan
+    on_cliff = not np.isfinite(raw)
+    if on_cliff and best[1] is not None:
+        x, on_cliff = best[1], False
+    fx, g = fg(x)
+    if on_cliff:
+        info = {"iterations": int(res.nit), "converged": False,
+                "grad_norm": float("nan"),
+                "stop": "the objective is not finite at the final point"}
+        return jnp.asarray(x), info
+    if bounds is not None:       # at an active bound only the projected gradient must vanish
+        lo = np.array([-np.inf if b[0] is None else b[0] for b in bounds])
+        hi = np.array([np.inf if b[1] is None else b[1] for b in bounds])
+        g = x - np.clip(x - g, lo, hi)
+    gn = float(np.linalg.norm(g))
+    # scipy's `success` also covers ftol / step-size stops far from stationarity;
+    # "converged" here is strictly a statement about the gradient (BUG-4)
+    converged = grad_converged(gn, fx)
+    info = {"iterations": int(res.nit), "converged": converged, "grad_norm": gn}
+    if not converged:
+        msg = res.message if isinstance(res.message, str) else res.message.decode(errors="replace")
+        msg = msg.upper()
+        info["stop"] = ("line-search step-size limit reached" if "ABNORMAL" in msg
+                        else "the objective stopped decreasing before the gradient became small"
+                        if "REDUCTION OF F" in msg
+                        else "iteration limit reached" if ("ITERATIONS" in msg or "EXCEEDS LIMIT" in msg)
+                        else msg.strip().lower())
+    return jnp.asarray(x), info   # x, not res.x: scipy's point may sit on the cliff
+
+
+def scheduled_lr(lr, t, wu, cosw, total):
+    """Warmup then cosine decay, inside the trace so compiled code matches exactly."""
+    f = jnp.where(wu > 0, jnp.minimum(t / jnp.maximum(wu, 1.0), 1.0), 1.0)
+    prog = jnp.maximum(t - wu, 0.0) / jnp.maximum(total - wu, 1.0)
+    return lr * f * jnp.where(cosw > 0, 0.5 * (1.0 + jnp.cos(jnp.pi * prog)), 1.0)
+
+
+def _prepare_first_order(fun, keyed: bool = False, rule: str = "adam"):
+    vg = jax.value_and_grad(fun)
+    b1, b2, eps = 0.9, 0.999, 1e-8
+
+    @jax.jit
+    def step(x, m, v, t, lr, wu, cosw, total, key, *params):
+        args = ((key,) if keyed else ()) + params
+        _, gr = vg(x, *args)
+        lr = scheduled_lr(lr, t, wu, cosw, total)
+        if rule == "sgd":                                   # SGD with momentum
+            m = 0.9 * m + gr
+            return x - lr * m, m, v
+        m = b1 * m + (1 - b1) * gr
+        v = b2 * v + (1 - b2) * gr * gr
+        mh, vh = m / (1 - b1 ** t), v / (1 - b2 ** t)
+        return x - lr * mh / (jnp.sqrt(vh) + eps), m, v
+
+    return step
+
+
+def _first_order(rule, fun, x0, lr, steps, params, compiled, keyed, seed, warmup, decay):
+    step = compiled or _prepare_first_order(fun, keyed, rule)
+    x = jnp.asarray(x0, dtype=jnp.float64)
+    m = v = jnp.zeros_like(x)
+    base = jax.random.PRNGKey(seed)
+    wu, cosw = float(warmup or 0), 1.0 if decay == "cosine" else 0.0
+    for t in range(1, int(steps) + 1):
+        x, m, v = step(x, m, v, float(t), float(lr), wu, cosw, float(steps),
+                       jax.random.fold_in(base, t), *params)
+    if keyed:       # the caller measures the full-batch gradient
+        return x, {"iterations": int(steps), "converged": False, "grad_norm": None}
+    fx, gr = maybe_jit(jax.value_and_grad(fun))(x, *params)
+    gn = float(jnp.linalg.norm(gr))
+    return x, {"iterations": int(steps), "converged": grad_converged(gn, float(fx), PRECISION.loose_tol),
+               "grad_norm": gn}
+
+
+def adam(fun, x0, lr: float = 1e-2, steps: int = 2000, params=(), compiled=None,
+         keyed: bool = False, seed: int = 0, warmup=None, decay=None):
+    return _first_order("adam", fun, x0, lr, steps, params, compiled, keyed, seed, warmup, decay)
+
+
+def sgd(fun, x0, lr: float = 1e-2, steps: int = 2000, params=(), compiled=None,
+        keyed: bool = False, seed: int = 0, warmup=None, decay=None):
+    return _first_order("sgd", fun, x0, lr, steps, params, compiled, keyed, seed, warmup, decay)
+
+
+# ---------------------------------------------------------------- derivative-free
+
+def derivative_free(method: str, Fc, Rc, x0, args, positive: bool = False):
+    def penalised(x):
+        eq, ineq = Rc(x)
+        viol = np.concatenate([np.abs(eq), np.maximum(ineq, 0.0)]) if (eq.size or ineq.size) else np.zeros(0)
+        score = Fc(x) + 1e6 * float(np.sum(viol ** 2))
+        # a NaN score must lose to every finite one, or argmin picks it
+        return score if np.isfinite(score) else np.inf
+
+    def violation(x):
+        eq, ineq = Rc(x)
+        parts = [np.abs(eq), np.maximum(ineq, 0.0)]
+        return float(max((p.max() for p in parts if p.size), default=0.0))
+
+    evals = 0
+    if method == "grid":
+        if x0.size != 1:
+            raise SelError("grid search works on one scalar variable; use via nelder")
+        if args:
+            values = np.asarray(args[0], dtype=np.float64).ravel()
+        else:
+            values = np.logspace(-6, 3, 46) if positive else np.linspace(-10, 10, 81)
+        scores = [penalised(np.array([v])) for v in values]
+        evals += len(values)
+        k = int(np.argmin(scores))
+        x = np.array([values[k]])
+        # refine between the neighbouring grid points
+        lo = values[max(k - 1, 0)]
+        hi = values[min(k + 1, len(values) - 1)]
+        if hi > lo:
+            res = so.minimize_scalar(lambda v: penalised(np.array([v])), bounds=(lo, hi),
+                                     method="bounded", options={"xatol": 1e-10 * (1 + abs(x[0]))})
+            evals += int(res.nfev)
+            if res.fun <= scores[k]:
+                x = np.array([res.x])
+        viol = violation(x)
+        # the search itself always finishes; "converged" must still mean a
+        # feasible point with a finite score, or an infeasible problem and a
+        # NaN objective would both be reported as solved
+        ok = viol <= PRECISION.viol_tol and np.isfinite(penalised(x))
+        info = {"iterations": evals, "converged": ok, "grad_norm": None, "violation": viol,
+                "reason": "search"}
+        if not ok:
+            info["stop"] = ("constraint violation" if viol > PRECISION.viol_tol
+                            else "no finite objective on the grid")
+        if k in (0, len(values) - 1):
+            info["edge"] = float(values[k])
+        return jnp.asarray(x), info
+
+    res = so.minimize(penalised, x0, method="Nelder-Mead",
+                      options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 20000, "maxfev": 40000})
+    viol = violation(res.x)
+    ok = bool(res.success) and viol <= PRECISION.viol_tol and np.isfinite(res.fun)
+    info = {"iterations": int(res.nit), "converged": ok, "grad_norm": None, "violation": viol,
+            "reason": "search"}
+    if ok != bool(res.success) or not ok:
+        info["stop"] = ("constraint violation" if viol > PRECISION.viol_tol else res.message)
+    return jnp.asarray(res.x), info
+
+
+newton.prepare = _prepare_newton
+lbfgs.prepare = _prepare_lbfgs
+adam.prepare = lambda fun, keyed=False: _prepare_first_order(fun, keyed, "adam")
+sgd.prepare = lambda fun, keyed=False: _prepare_first_order(fun, keyed, "sgd")

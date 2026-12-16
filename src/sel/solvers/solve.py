@@ -1,0 +1,803 @@
+"""Solving a selection end to end: dispatch, witnesses, verdicts, and the
+differentiable inner-solve path."""
+from __future__ import annotations
+from dataclasses import dataclass, field
+import jax
+import jax.numpy as jnp
+import jax.scipy.optimize
+import jax.scipy.sparse.linalg
+import numpy as np
+import scipy.optimize as so
+from jax.flatten_util import ravel_pytree
+from .. import nodes as N
+from .._prelude import curvature_verdict  # single-sourced: the compiler inlines the same code
+from ..evaluator import Let, group_defs, poison, push_where, src, walk
+from ..values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, Fn, Range, SelError,
+                     Selection, Slot, SlotRef, Thunk, Uninit, Witness)
+from .plan import FREE_METHODS, GRADIENT_METHODS, Plan, SADDLE_METHODS, STOCHASTIC, describe, strategy_plan
+from .problem import Group, apply_start, box_bounds, call_bodies, declare, is_quadratic, is_saddle, nonsmooth_parts, setup
+from .methods import NEWTON_DENSE_MAX, _DEPTH, maybe_jit, constrained, derivative_free, grad_converged, lbfgs
+from .rules import make_rule_solver, rule_apply, rule_arity
+
+
+# ---------------------------------------------------------------- solve
+
+
+def solve(ev, sel: Selection, via=None, fresh: bool = False, start: dict | None = None) -> Witness:
+    if sel.witness is not None and via is None and not fresh:
+        return sel.witness
+    _DEPTH[0] += 1
+    try:
+        with ev.mode(discovery=False, tracing=False, touched=None, uninit=None, nested_seen=False):
+            w = _solve(ev, sel, via, start)
+        w.dtype = PRECISION.name          # the witness names its working precision
+    finally:
+        _DEPTH[0] -= 1
+    if (via is None and start is None) or fresh:
+        # a top-level run stores its witness even under an override, so every
+        # later reference to the selection sees the solution the run returned,
+        # not a silent re-solve with the program's own strategy (SEL-4)
+        sel.witness = w
+    return w
+
+
+def _solve(ev, sel: Selection, via, start: dict | None = None) -> Witness:
+    label = sel.label or sel.node.kind
+    plan = strategy_plan(ev, label, via, origin=sel.origin)
+    if start:
+        plan.start.update(start)
+    modes = {}
+    if plan.samples:
+        modes["samples"] = plan.samples
+    if plan.quad:
+        modes["quad"] = plan.quad
+    if modes:
+        with ev.mode(**modes):
+            return _solve_plan(ev, sel, plan, label)
+    return _solve_plan(ev, sel, plan, label)
+
+
+def solve_saddle(ev, sel: Selection, plan: Plan, label: str) -> Witness:
+    """Two-player zero-sum game: alternating gradient descent-ascent."""
+    node, env = sel.node, sel.env
+    inner = node.body
+    if node.constraints or inner.constraints:
+        raise SelError(f"'{label}': constraints in min-max problems are not supported yet")
+    o_local, o_groups, o_cons, _ = declare(ev, node, env, plan, label)
+    env2 = env.child(o_local)
+    i_local, i_groups, i_cons, _ = declare(ev, inner, env2, plan, label)
+    if o_cons or i_cons:
+        raise SelError(f"'{label}': bounds on min-max variables are not supported yet")
+    if plan.start:
+        apply_start(ev, o_groups + i_groups, plan.start, label)
+    env3 = env2.child(i_local)
+    touched = ev.discover(lambda: ev.eval(inner.body, env3))
+    if node.bare:
+        taken = {s.id for g in o_groups + i_groups for s in g.slots}
+        extra = [s for s in touched.values() if s.owner and s.id not in taken and s.id not in ev.overrides]
+        if extra:
+            o_groups.append(Group("parameters", extra, "params"))
+    xs = [s for g in o_groups for s in g.slots]
+    ys = [s for g in i_groups for s in g.slots]
+    if not xs or not ys:
+        raise SelError(f"'{label}': both players need variables to choose")
+    x0, ux = ravel_pytree([jnp.asarray(ev.read(s), dtype=jnp.float64) for s in xs])
+    y0, uy = ravel_pytree([jnp.asarray(ev.read(s), dtype=jnp.float64) for s in ys])
+    outer_sign = 1.0 if node.kind in ("argmin", "min") else -1.0      # minimiser of outer_sign * f
+
+    def f(x, y, key=None):
+        with ev.override({**dict(zip(xs, ux(x))), **dict(zip(ys, uy(y)))}), \
+                ev.mode(tracing=True, step_key=key, batch=plan.batch if key is not None else None):
+            return outer_sign * ev.scalar(ev.eval(inner.body, env3), label)
+
+    method = plan.method or "gda"
+    if method not in ("gda", "adam", "eg"):
+        raise SelError(f"'{label}' is a min-max game; solve it with via gda(lr, steps), "
+                       "via adam(lr, steps) or via extragradient(lr, steps)")
+    lr = float(plan.args[0]) if plan.args else (0.01 if method == "adam" else 0.05)
+    steps = int(plan.args[1]) if len(plan.args) > 1 else 5000
+    gx = jax.jit(jax.grad(f, argnums=0))
+    gy = jax.jit(jax.grad(f, argnums=1))
+    b1, b2, eps = 0.9, 0.999, 1e-8
+
+    if method == "eg":
+        # extragradient: evaluate the gradient at a half step, then step from
+        # the original point -- converges on smooth convex-concave games where
+        # simultaneous/alternating GDA cycles. Deterministic: no fresh noise.
+        @jax.jit
+        def eg_step(x, y):
+            xh, yh = x - lr * gx(x, y), y + lr * gy(x, y)
+            return x - lr * gx(xh, yh), y + lr * gy(xh, yh)
+
+        x, y, it = x0, y0, 0
+        for it in range(1, steps + 1):
+            x, y = eg_step(x, y)
+            if it % 50 == 0 and float(max(jnp.linalg.norm(gx(x, y)),
+                                          jnp.linalg.norm(gy(x, y)))) <= 1e-10:
+                break
+        gnx, gny = float(jnp.linalg.norm(gx(x, y))), float(jnp.linalg.norm(gy(x, y)))
+        fx = float(jax.jit(f)(x, y))
+        for s, v in zip(xs, ux(x)):
+            ev.store.values[s.id] = v
+        for s, v in zip(ys, uy(y)):
+            ev.store.values[s.id] = v
+        values = {}
+        for g in o_groups + i_groups:
+            if g.kind == "var":
+                values[g.name] = np.asarray(ev.store.values[g.slots[0].id])
+            else:
+                for s in g.slots:
+                    values[s.name] = np.asarray(ev.store.values[s.id])
+        objective = outer_sign * fx
+        scale = 1.0 + abs(objective)
+        picks = [jnp.asarray(values[g.name]) if g.kind == "var" else g.obj for g in o_groups]
+        value = objective if node.kind in ("min", "max") else (picks[0] if len(picks) == 1 else tuple(picks))
+        eg_conv = grad_converged(max(gnx, gny), objective)
+        return Witness(label=label, kind=node.kind, values=values, value=value, objective=objective,
+                       violation=0.0, method=describe("extragradient", plan), iterations=it,
+                       converged=eg_conv, grad_norm=max(gnx, gny),
+                       reason="gradient" if eg_conv else "iteration limit",
+                       note=("saddle point by extragradient (deterministic); the gradient norm "
+                             "covers both players; for non-convex games this is a local "
+                             "equilibrium at best"))
+
+    @jax.jit
+    def step(x, y, mx, vx, my, vy, t, key):
+        dx = jax.grad(f, argnums=0)(x, y, jax.random.fold_in(key, 0))
+        if method == "adam":
+            mx, vx = b1 * mx + (1 - b1) * dx, b2 * vx + (1 - b2) * dx * dx
+            dx = (mx / (1 - b1 ** t)) / (jnp.sqrt(vx / (1 - b2 ** t)) + eps)
+        x = x - lr * dx                                   # minimiser moves first
+        dy = jax.grad(f, argnums=1)(x, y, jax.random.fold_in(key, 1))
+        if method == "adam":
+            my, vy = b1 * my + (1 - b1) * dy, b2 * vy + (1 - b2) * dy * dy
+            dy = (my / (1 - b1 ** t)) / (jnp.sqrt(vy / (1 - b2 ** t)) + eps)
+        y = y + lr * dy                                   # then the maximiser responds
+        return x, y, mx, vx, my, vy
+
+    x, y = x0, y0
+    mx = vx = jnp.zeros_like(x0)
+    my = vy = jnp.zeros_like(y0)
+    base = jax.random.PRNGKey(ev.store.seed)
+    for t in range(1, steps + 1):
+        x, y, mx, vx, my, vy = step(x, y, mx, vx, my, vy, float(t), jax.random.fold_in(base, t))
+    gnx, gny = float(jnp.linalg.norm(gx(x, y))), float(jnp.linalg.norm(gy(x, y)))
+    fx = float(jax.jit(f)(x, y))
+    for s, v in zip(xs, ux(x)):
+        ev.store.values[s.id] = v
+    for s, v in zip(ys, uy(y)):
+        ev.store.values[s.id] = v
+    values = {}
+    for g in o_groups + i_groups:
+        if g.kind == "var":
+            values[g.name] = np.asarray(ev.store.values[g.slots[0].id])
+        else:
+            for s in g.slots:
+                values[s.name] = np.asarray(ev.store.values[s.id])
+    objective = outer_sign * fx
+    scale = 1.0 + abs(objective)
+    picks = [jnp.asarray(values[g.name]) if g.kind == "var" else g.obj for g in o_groups]
+    value = objective if node.kind in ("min", "max") else (picks[0] if len(picks) == 1 else tuple(picks))
+    return Witness(label=label, kind=node.kind, values=values, value=value, objective=objective,
+                   violation=0.0, method=describe(method, plan), iterations=steps,
+                   converged=(max(gnx, gny) <= PRECISION.grad_tol * scale) or None, grad_norm=max(gnx, gny),
+                   reason="budget",
+                   note=("saddle point by alternating gradient descent-ascent with fresh noise"
+                         + (f" and minibatches of {plan.batch}" if plan.batch else "")
+                         + " each step; the gradient norm covers both players on the full data; "
+                         "for non-convex games this is a local equilibrium at best"))
+
+
+
+def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
+    if is_saddle(ev, sel.node, sel.env):
+        return solve_saddle(ev, sel, plan, label)
+    pb = setup(ev, sel, plan, label)
+    node, groups, decision, positive = pb.node, pb.groups, pb.decision, pb.positive
+    x0, unravel, sign, F, RES = pb.x0, pb.unravel, pb.sign, pb.F, pb.RES
+    # Gradients flow through inner selections (implicit differentiation) unless
+    # an inner selection has constraints; then only derivative-free methods work.
+    nested = pb.nested_constrained
+
+    # Concrete (non-differentiated) evaluations: compiled unless the objective
+    # contains an inner selection, which must run eagerly.
+    if nested:
+        Fval = lambda x: F(x, tracing=False)
+        Rval = lambda x: RES(x, tracing=False)
+    else:
+        Fval, Rval = maybe_jit(F), maybe_jit(RES)
+
+    # 4. solver
+    method = plan.method
+    has_params = any(g.kind in ("module", "params") for g in groups)
+    if method in SADDLE_METHODS:
+        raise SelError(f"'{label}': extragradient solves min-max games (@[x] ^[y] f)")
+    if method == "lsq":
+        method = "newton"
+    kinks = nonsmooth_parts(node, ev, pb.env)
+    if method is None:
+        if nested:
+            method = "grid" if x0.size == 1 else "nelder"
+        elif has_params:
+            method = "lbfgs"
+        elif x0.size > NEWTON_DENSE_MAX:
+            # a quadratic objective (constant Hessian) is one exact matrix-free
+            # Newton step; anything else at this size runs L-BFGS
+            method = "newton" if not kinks and not pb.cons and is_quadratic(F, x0) else "lbfgs"
+        else:
+            method = "newton"
+    if nested and method in GRADIENT_METHODS:
+        raise SelError(f"'{label}' contains an inner selection with inequality constraints, which "
+                       "cannot be differentiated yet; use via grid(...) or via nelder")
+    if (plan.warmup or plan.decay) and method not in ("adam", "sgd") \
+            and not any(m in ("adam", "sgd") for m, _ in (plan.stages or [])):
+        raise SelError(f"'{label}': warmup and decay schedule the learning rate of adam or sgd; "
+                       "a step rule writes its own schedule")
+
+    rule_inner, solver_args = None, plan.args
+    if method == "rule":
+        if not plan.args:
+            raise SelError(f"'{label}': rule takes the step function, e.g. "
+                           f"{label} via rule(step) steps 500, with "
+                           "step(x, g, m) = (x - lr (mu m + g), mu m + g)")
+        rule_inner = make_rule_solver(ev, plan.args[0], unravel, label)
+        solver_args = [int(plan.steps)] if plan.steps else []
+
+    bounds = box_bounds(ev, pb) if (pb.cons and method == "lbfgs" and not nested) else None
+    starts, points, best = [], [], None
+    for seed in (plan.seeds or [None]):
+        if seed is None:
+            xs = x0
+            if method in GRADIENT_METHODS:
+                # measure (stochastic only): trace F once on a fixed subsample, so this
+                # check and the final witness measurement avoid a full-data pass
+                with ev.mode(measure=plan.measure if method in STOCHASTIC else None):
+                    f00 = float(Fval(xs))
+                if not np.isfinite(f00):
+                    raise SelError(
+                        f"the objective of '{label}' is {f00:g} at its starting point, so a "
+                        f"gradient method cannot begin; it is probably undefined there (a log or "
+                        f"division at zero) -- reparameterise (e.g. exp), shift the start, or "
+                        f"use via nelder")
+        else:
+            key = jax.random.PRNGKey(seed)
+            vals = []
+            for s in decision:
+                key, k = jax.random.split(key)
+                vals.append(s.initial(k, randomize=True))
+            xs, _ = ravel_pytree([jnp.asarray(v, dtype=jnp.float64) for v in vals])
+        if bounds is not None:
+            # every constraint is a simple box bound: let L-BFGS-B project
+            xb = jnp.clip(jnp.asarray(xs, dtype=jnp.float64), bounds[0], bounds[1])
+            x, info = lbfgs(F, xb, *plan.args, bounds=list(zip(bounds[0], bounds[1])))
+            eq, ineq = Rval(x)
+            info["violation"] = float(max(jnp.max(jnp.abs(eq), initial=0.0),
+                                          jnp.max(ineq, initial=0.0), 0.0))
+        elif method in FREE_METHODS:
+            Fc = lambda x: float(Fval(jnp.asarray(x)))
+            Rc = lambda x: tuple(np.asarray(r) for r in Rval(jnp.asarray(x)))
+            x, info = derivative_free(method, Fc, Rc, np.asarray(xs), plan.args,
+                                      positive=bool(positive) and x0.size == 1)
+        else:
+            albounds = (box_bounds(ev, pb, partial=True)
+                        if (pb.cons and method == "lbfgs" and not nested) else None)
+            x = xs
+            # via a >> b: each stage starts from the previous stage's point
+            for m, a in (plan.stages or [(method, solver_args)]):
+                x, info = constrained(m, F, RES, Rval, x, a,
+                                      keyed=m in STOCHASTIC, seed=seed or 0,
+                                      warmup=plan.warmup if m in ("adam", "sgd") else None,
+                                      decay=plan.decay if m in ("adam", "sgd") else None,
+                                      inner=rule_inner, bounds=albounds)
+            if method in STOCHASTIC:
+                # judge the result with fixed noise on the full data (or on `measure`
+                # sampled rows), not on the last minibatch
+                with ev.mode(measure=plan.measure):
+                    gn = float(jnp.linalg.norm(maybe_jit(jax.grad(F))(jnp.asarray(x))))
+                info["grad_norm"] = gn
+                info["converged"] = None        # a step budget, not a convergence test
+        with ev.mode(measure=plan.measure if method in STOCHASTIC else None):
+            fx = float(Fval(x))
+        starts.append(sign * fx)
+        score = fx + 1e6 * info["violation"] ** 2
+        if not np.isfinite(score):
+            score = np.inf              # a non-finite run never wins multi-start (BUG-3)
+        points.append((score, np.asarray(x, dtype=np.float64)))
+        if best is None or score < best[0]:
+            best = (score, x, info, fx)
+
+    _, x, info, fx = best
+
+    # for an argmin/argmax, the point is the answer: count distinct solutions
+    distinct = None
+    if len(starts) > 1 and node.kind in ("argmin", "argmax"):
+        pts = [q for s, q in points if np.isfinite(s)]
+        if pts:
+            scale = 1.0 + max(float(np.linalg.norm(q)) for q in pts)
+            reps: list = []
+            for q in pts:
+                if all(float(np.linalg.norm(q - r)) > 1e-3 * scale for r in reps):
+                    reps.append(q)
+            distinct = len(reps)
+
+    # 5. commit and report
+    for s, v in zip(decision, unravel(jnp.asarray(x))):
+        ev.store.values[s.id] = v
+
+    # one concrete evaluation at the solution: each inner selection re-solves
+    # with its own strategy, and its witness goes on the outer one
+    inner = []
+    if pb.nested:
+        log: list = []
+        try:
+            with ev.mode(inner_log=log):
+                F(jnp.asarray(x), tracing=False)
+        except Exception:
+            pass        # best-effort: e.g. an inner selection under a vmapped expectation
+        seen = set()
+        for w in log:
+            if w.label not in seen:
+                seen.add(w.label)
+                inner.append(w)
+    values = {}
+    for g in groups:
+        if g.kind == "var":
+            values[g.name] = np.asarray(ev.store.values[g.slots[0].id])
+        elif g.kind == "fun":
+            values[g.name] = BoundFn(ev, g.obj)
+        else:
+            for s in g.slots:
+                values[s.name] = np.asarray(ev.store.values[s.id])
+    objective = sign * fx
+    if node.kind in ("min", "max"):
+        value = jnp.asarray(objective)
+    else:
+        picks = []
+        for g in groups:
+            if g.kind == "var":
+                picks.append(jnp.asarray(values[g.name]))
+            elif g.kind in ("fun", "module"):
+                picks.append(g.obj)
+            else:
+                picks.append({s.name: values[s.name] for s in g.slots})
+        value = picks[0] if len(picks) == 1 else tuple(picks)
+
+    # re-quadrature check: a solution can game a fixed Gauss rule by hiding all
+    # the area between the last node and the wall; one extra evaluation at
+    # double resolution catches that (the catenoid past critical separation)
+    if (any(isinstance(n_, N.Binder) and n_.kind == "int"
+            for tree_, _ in call_bodies(ev, node, pb.env) for n_ in walk(tree_))
+            and method not in STOCHASTIC and info.get("converged") and np.isfinite(fx)):
+        try:
+            with ev.mode(quad_scale=2):
+                fx2 = float(F(jnp.asarray(x)))
+        except Exception:
+            fx2 = fx
+        if abs(fx2 - fx) > PRECISION.grad_tol * (1.0 + abs(fx)):
+            info["converged"] = False
+            info["requad"] = (sign * fx, sign * fx2)
+
+    # an inner selection's differentiable forward solve can land on a different
+    # stationary point than the eager solver; one eager evaluation at the
+    # solution is a cheap, decisive check (SEL-2)
+    if (pb.nested and not pb.nested_constrained and method in GRADIENT_METHODS
+            and method not in STOCHASTIC and np.isfinite(fx)):
+        try:
+            fe = float(F(jnp.asarray(x), tracing=False))
+        except Exception:
+            fe = fx
+        if abs(fe - fx) > PRECISION.grad_tol * (1.0 + abs(fe)):
+            info["converged"] = False
+            info["inner_mismatch"] = (sign * fx, sign * fe)
+            fx = fe              # report the honest (eager) objective
+            objective = sign * fx
+            if node.kind in ("min", "max"):
+                value = jnp.asarray(objective)
+
+    # second-order evidence at the solution (unconstrained smooth deterministic
+    # problems up to the dense-Newton size): saddle / flat / strict verdict
+    verdict, curv_note, curv_tried = None, "", False
+    if (PRECISION.curvature     # the probe's differencing floors mean nothing in f32
+            and method in GRADIENT_METHODS and method not in STOCHASTIC and not kinks
+            and not pb.cons and info.get("converged") and np.isfinite(fx)
+            and (0 < x0.size <= NEWTON_DENSE_MAX or info.get("hessian") is not None)):
+        curv_tried = True
+        try:
+            verdict, curv_note = curvature_verdict(F, x, node.kind, H=info.get("hessian"))
+        except Exception:
+            verdict = None
+    if verdict == "saddle":
+        info["converged"] = False       # the gradient test passed, the point is still no optimum
+
+    note = ("best point of a grid search, then refined locally" if method == "grid"
+            else curv_note if verdict is not None
+            else "local search; convexity is not checked, so this may be a local optimum")
+    if distinct is not None and distinct > 1:
+        note += (f"; the {len(starts)} starts reached {distinct} distinct solutions, "
+                 "so the solution is not unique -- the reported one is the best found")
+    if pb.nested and not pb.nested_constrained:
+        note += "; gradients pass through inner selections by implicit differentiation"
+    if method in STOCHASTIC:
+        note = ("stochastic: fresh noise every step"
+                + (f" and minibatches of {plan.batch}" if plan.batch else "")
+                + "; objective and gradient norm are measured on "
+                + (f"{plan.measure} sampled rows" if plan.measure else "the full data")
+                + " with fixed noise")
+    if (verdict is None and method in GRADIENT_METHODS and plan.seeds is None
+            and ev.warm_start is None
+            and len(groups) >= 2 and info.get("converged") and x0.size
+            and bool(jnp.all(x0 == 0)) and bool(jnp.array_equal(jnp.asarray(x), x0))):
+        note += ("; the zero start is a stationary point and the solver never left it -- when "
+                 "unknowns multiply each other (U V) this is usually a saddle, not an optimum; "
+                 "try seeds 0..9 or an explicit start (start x: v0 on the strategy line)")
+    if info.get("requad"):
+        a, b = info["requad"]
+        note += (f"; the integral is under-resolved: the objective is {a:.6g} with the current "
+                 f"quadrature but {b:.6g} with twice the points -- raise it with quad N "
+                 "in the strategy")
+    if info.get("inner_mismatch"):
+        a, b = info["inner_mismatch"]
+        note += (f"; the differentiable inner solve reaches {a:.6g} here but solving the inner "
+                 f"selection eagerly gives {b:.6g} -- the forward solve followed a different "
+                 "stationary point of the inner problem; the eager objective is reported")
+    for g in groups:
+        if g.kind != "fun":
+            continue
+        c = np.asarray(ev.store.values[g.slots[0].id])
+        lead = float(np.max(np.abs(c))) + 1e-300
+        start = 1 if getattr(g.obj, "out", None) else 0
+        if any(float(np.max(np.abs(np.take(c, -1, axis=a2)))) > 1e-2 * lead
+               for a2 in range(start, c.ndim)):
+            note += (f"; the Chebyshev series for '{g.name}' is not resolved (its trailing "
+                     f"coefficients are not small) -- raise disc {g.name}: cheb(...) and quad N")
+    if "edge" in info:
+        note += (f"; the best value is at the edge of the search grid ({info['edge']:g}), "
+                 "so the optimum may lie outside it -- widen the grid with via grid(...)")
+    steppy = sorted(set(kinks) & {"floor", "mod", "sign"})
+    if steppy and method in GRADIENT_METHODS | {"lsq"}:
+        note += (f"; the objective is piecewise constant in places ({', '.join(steppy)}), "
+                 "where a zero gradient means nothing -- a gradient method cannot see "
+                 "across the steps; use via nelder or via grid(...)")
+    elif kinks and method in GRADIENT_METHODS | {"lsq"}:
+        note += (f"; the objective is not smooth ({', '.join(kinks)}), so the gradient test of "
+                 "convergence is unreliable -- check the solution directly")
+    inner_red = node.body
+    while isinstance(inner_red, Let):
+        inner_red = inner_red.body
+    if (isinstance(inner_red, N.Binder) and inner_red.kind in ("min", "max")
+            and inner_red.kind != {"argmin": "min", "min": "min",
+                                   "argmax": "max", "max": "max"}[node.kind]):
+        # a direct minimax over a discrete index: every solver stalls on the
+        # kinks where the active index switches; the epigraph form is smooth
+        f_ = "f(x, j)" if inner_red.kind == "max" else "-f(x, j)"
+        note += ("; the objective is an inner "
+                 + inner_red.kind + " over an index -- solvers stall where the active index "
+                 "switches; rewrite it in epigraph form, @[x, s] s st " + f_ + " <= s, "
+                 "which the augmented Lagrangian handles cleanly")
+    if bounds is not None:
+        note += "; the simple bounds are enforced by L-BFGS-B projection"
+    if not info.get("converged") and info.get("stop"):
+        note += f"; stopped early: {info['stop']}"
+    if info.get("infeasible"):
+        note += ("; the constraints appear infeasible: the violation stays at "
+                 f"{info['violation']:.2g} while the penalty grows")
+    if not np.isfinite(objective):
+        note += "; the objective is not finite -- it is probably unbounded or overflows float64"
+    elif info.get("converged") is False:
+        xn = float(np.linalg.norm(np.asarray(x, dtype=np.float64)))
+        if xn >= 1e6 or abs(objective) >= 1e12:
+            direction = "above" if node.kind in ("argmax", "max") else "below"
+            note += (f"; the objective appears unbounded {direction}: the iterates ran away "
+                     f"(|x| ~ {xn:.1g})")
+    # machine-readable verdicts (feature request F3): the stop reason and the
+    # curvature verdict as fields, so scripts need not parse the note
+    curvature = verdict if verdict is not None else ("inconclusive" if curv_tried else None)
+    if method in STOCHASTIC:
+        reason = "budget"
+    elif info.get("infeasible"):
+        reason = "constraints"
+    elif info.get("reason") == "search":
+        # derivative-free: there is no gradient test to pass; the verdict is
+        # the search finishing on a feasible, finite point
+        reason = ("search" if info.get("converged")
+                  else "constraints" if info["violation"] > PRECISION.viol_tol else "stalled")
+    elif info.get("converged") or verdict == "saddle" or info.get("requad"):
+        reason = "gradient"      # the first-order test passed (whatever came after it)
+    else:
+        stop = (info.get("stop") or "").lower()
+        reason = ("iteration limit" if "iteration limit" in stop
+                  else "stalled" if stop else None)
+
+    # the selection's scope, with its where-definitions bound over the solved
+    # values, so w.fn("psi") works without defining psi twice
+    env3 = pb.env
+    if isinstance(node.body, Let):
+        env3 = pb.env.child()
+        ev.bind_defs(env3, node.body.defs)
+    return Witness(label=label, kind=node.kind, values=values, value=value, objective=objective,
+                   violation=info["violation"], method=describe(method, plan),
+                   iterations=info["iterations"], converged=info["converged"],
+                   grad_norm=info.get("grad_norm"), starts=starts if len(starts) > 1 else [],
+                   note=note, inner=inner, distinct=distinct, scope=(ev, env3),
+                   reason=reason, curvature=curvature)
+
+
+def solve_differentiable(ev, sel: Selection):
+    """Solve an inner selection inside a function JAX is differentiating.
+
+    The forward solve uses the method named on the selection (Newton by
+    default; lbfgs runs a BFGS minimisation in JAX; adam/sgd unroll their
+    steps), and the derivative with respect to everything the objective
+    closes over comes from the implicit function theorem via
+    jax.lax.custom_root. Assumes the inner problem is smooth and locally
+    strongly convex at its solution.
+    """
+    label = sel.label or sel.node.kind
+    if sel.witness is not None and _independent_of_trace(ev, sel):
+        # the inner selection depends on nothing the outer solve is tracing:
+        # its stored witness is a constant of the outer problem, and re-solving
+        # it here would silently describe a different solution than the witness
+        # every plain evaluation sees (SEL-21)
+        return sel.witness.value
+    plan = strategy_plan(ev, label, None, origin=sel.origin)
+    modes = {}
+    if plan.samples:        # samples/quad on the via line hold here too, not
+        modes["samples"] = plan.samples     # only on the non-traced path
+    if plan.quad:
+        modes["quad"] = plan.quad
+    with ev.mode(**modes):
+        return _solve_differentiable(ev, sel, plan, label)
+
+
+def _independent_of_trace(ev, sel: Selection) -> bool:
+    """Whether a solved inner selection can be treated as a constant: no slot
+    it reaches is overridden by the outer trace, and every free name resolves
+    to a plain concrete value (anything opaque -- a helper, a recurrence view,
+    an unforced thunk -- disqualifies, conservatively)."""
+    import jax.core
+    from ..evaluator import walk
+    from ..values import DataSet, Thunk
+    try:
+        if any(s.id in ev.overrides for s in ev.slots_in_env(sel.node, sel.env, exclude=set())):
+            return False
+        names = {n.id for n in walk(sel.node) if isinstance(n, N.Name)}
+        for nm in sorted(names):
+            e = sel.env
+            while e is not None and nm not in e.vars:
+                e = e.parent
+            if e is None:
+                continue
+            v = e.vars[nm]
+            if isinstance(v, Thunk):
+                if v.cached is None:
+                    return False
+                v = v.cached[1]
+            if isinstance(v, jax.core.Tracer):
+                return False
+            if not (isinstance(v, (int, float, complex, np.ndarray, jnp.ndarray, DataSet))
+                    or jnp.isscalar(v)):
+                return False
+    except Exception:
+        return False
+    return True
+
+
+def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
+    if plan.method in ("adam", "sgd", "rule"):
+        return solve_unrolled(ev, sel, plan, label)
+    if plan.method in FREE_METHODS | SADDLE_METHODS:
+        raise SelError(f"'{label}' is solved via {plan.text or plan.method}, which has no "
+                       f"derivative; an outer selection cannot differentiate through it -- "
+                       f"name a smooth method on '{label}' (newton, lbfgs), or solve the "
+                       f"outer selection via grid(...) or via nelder")
+    pb = setup(ev, sel, Plan(), label)
+    if any(g.kind in ("module", "params") for g in pb.groups):
+        raise SelError(f"'{label}': differentiating through an inner selection over network "
+                       "parameters is not supported yet")
+    f = pb.F
+    grad = jax.grad(f)
+    n = pb.x0.size
+
+    def min_norm(a, b):
+        # the least-squares solution via SVD rather than jnp.linalg.lstsq:
+        # lstsq also builds its residual (norm(...)**2, lax.integer_pow),
+        # which has no transpose rule on some JAX versions and breaks
+        # reverse mode through custom_root. Min-norm steps are exact on
+        # nonsingular Hessians, and gauge-singular ones (softmax logits)
+        # get no junk along null directions.
+        u, s, vt = jnp.linalg.svd(a, full_matrices=False)
+        tol = jnp.finfo(a.dtype).eps * max(a.shape) * s[0]
+        s_inv = jnp.where(s > tol, 1.0 / s, 0.0)
+        return vt.T @ (s_inv * (u.T @ b))
+
+    def newton_solve(g, x):
+        # stop when the residual is at the floor: custom_root never
+        # differentiates the forward solve, and each step pays for a full
+        # Jacobian (the report measured 629 s of one suite run spent here)
+        def step(carry):
+            z, k = carry
+            return z - min_norm(jax.jacobian(g)(z), g(z)), k + 1
+
+        def keep_going(carry):
+            z, k = carry
+            return (k < 30) & (jnp.linalg.norm(g(z)) > 1e-12 * (1.0 + jnp.linalg.norm(z)))
+
+        return jax.lax.while_loop(keep_going, step, (x, 0))[0]
+
+    def descent_solve(g, x, fun=None):
+        # damped Newton on f itself, not just a root of its gradient: plain
+        # Newton converges to any stationary point, so an outer selection
+        # could differentiate through an inner MAXIMUM (SEL-2). Keep the
+        # Newton direction only when it points downhill, otherwise fall back
+        # to the gradient, and backtrack on f (Armijo), so the root custom_root
+        # differentiates at is the same minimum the eager solver finds. A
+        # while_loop stops at stationarity -- custom_root never differentiates
+        # the forward solve, and well-behaved inner problems finish in a few
+        # steps, not the full budget.
+        fun = f if fun is None else fun
+        ts = 2.0 ** -jnp.arange(14.0)
+
+        def step(carry):
+            z, _ = carry
+            gz = g(z)
+            d = min_norm(jax.jacobian(g)(z), gz)
+            slope = jnp.vdot(gz, d)
+            d = jnp.where(slope > 0, d, gz)
+            slope = jnp.where(slope > 0, slope, jnp.vdot(gz, gz))
+            fz = fun(z)
+            cand = z - ts[:, None] * d
+            fv = jax.vmap(fun)(cand)
+            ok = fv <= fz - 1e-4 * ts * slope
+            k = jnp.argmax(ok)                      # the first passing step size
+            return jnp.where(jnp.any(ok), cand[k], z), carry[1] + 1
+
+        def keep_going(carry):
+            z, k = carry
+            return (k < 40) & (jnp.linalg.norm(g(z)) > 1e-11 * (1.0 + jnp.abs(fun(z))))
+
+        return jax.lax.while_loop(keep_going, step, (x, 0))[0]
+
+    def bfgs_solve(g, x):
+        # the forward solve for `via lbfgs`: BFGS in JAX (traceable); the
+        # derivative still comes from tangent_solve, so only the root matters
+        res = jax.scipy.optimize.minimize(f, x, method="BFGS",
+                                          options={"maxiter": 500, "gtol": max(1e-12, PRECISION.gtol ** 1.2)})
+        return res.x
+
+    forward = bfgs_solve if plan.method in ("lbfgs", "bfgs") else descent_solve
+
+    def tangent_solve(g, y):
+        return min_norm(jax.jacobian(g)(y), y)
+
+    if pb.cons:
+        # equality constraints: solve the smooth KKT system
+        #   [ grad f + A(x)^T lam ] = 0,   c(x) = 0
+        # with Newton, and differentiate it with the implicit function theorem
+        # via custom_root (the tangent solve is the KKT saddle system). (BUG-5)
+        eq0, in0 = pb.RES(pb.x0)
+        if in0.size:
+            raise SelError(f"'{label}' has inequality constraints; differentiating through them "
+                           "is not supported yet -- solve the outer selection via grid(...) or via nelder")
+        m = eq0.size
+        ceq = lambda x: pb.RES(x)[0]
+
+        def kkt(z):
+            x, lam = z[:n], z[n:]
+            gL = jax.grad(f)(x) + jax.jacobian(ceq)(x).T @ lam
+            return jnp.concatenate([gL, ceq(x)])
+
+        z0 = jnp.concatenate([pb.x0, jnp.zeros(m)])
+
+        def kkt_solve(gf, w0):
+            # Newton on the KKT system alone lands on any stationary point,
+            # a maximum as happily as the minimum (SEL-19): descend first on
+            # an augmented Lagrangian ladder, then polish on the KKT system,
+            # keeping the polish only when it stays in the same basin
+            xx, lam = w0[:n], jnp.zeros(m)
+            for rho in (10.0, 100.0, 1000.0):
+                def phi(v, lam=lam, rho=rho):
+                    r = ceq(v)
+                    return f(v) + lam @ r + 0.5 * rho * jnp.sum(r * r)
+                xx = descent_solve(jax.grad(phi), xx, fun=phi)
+                lam = lam + rho * ceq(xx)
+            za = jnp.concatenate([xx, lam])
+            zp = newton_solve(gf, za)
+            ok = (jnp.linalg.norm(gf(zp)) <= 1e-8 * (1.0 + jnp.linalg.norm(zp))) \
+                & (f(zp[:n]) <= f(xx) + 1e-9 * (1.0 + jnp.abs(f(xx))))
+            return jnp.where(ok, zp, za)
+
+        x = jax.lax.custom_root(kkt, z0, kkt_solve, tangent_solve)[:n]
+    else:
+        x = jax.lax.custom_root(grad, pb.x0, forward, tangent_solve)
+    if pb.node.kind in ("min", "max"):
+        return pb.sign * f(x)
+    parts = pb.unravel(x)
+    picks = []
+    for g, v in zip(pb.groups, parts):
+        if g.kind == "fun":
+            if not isinstance(g.obj, ChebFn):
+                raise SelError(f"'{label}': differentiating through a selection over a "
+                               "multi-variable function unknown is not supported yet")
+            picks.append(ChebConst(g.name, v, g.obj.a, g.obj.b))
+        else:
+            picks.append(v)
+    return picks[0] if len(picks) == 1 else tuple(picks)
+
+
+def solve_unrolled(ev, sel: Selection, plan: Plan, label: str):
+    """Inside a trace: a fixed number of Adam/SGD/step-rule steps (gradients
+    flow through the unrolled steps)."""
+    pb = setup(ev, sel, plan, label)
+    if pb.cons:
+        raise SelError(f"'{label}': constraints are not supported for unrolled inner solves")
+    base = ev.noise_key(f"solver|{label}")
+    zeros = jnp.zeros_like(pb.x0)
+
+    if plan.method == "rule":
+        if not plan.args:
+            raise SelError(f"'{label}': rule takes the step function, e.g. "
+                           f"{label} via rule(step) steps 100")
+        step_fn = plan.args[0]
+        nstate = rule_arity(step_fn, label)
+        steps = int(plan.steps) if plan.steps else 100
+
+        def body(t, carry):
+            x, states = carry
+            g = jax.grad(lambda z: pb.F(z, key=jax.random.fold_in(base, t)))(x)
+            nx, ns = rule_apply(ev, step_fn, nstate, label, pb.unravel(x), pb.unravel(g),
+                                tuple(pb.unravel(s) for s in states))
+            flat = lambda leaves: jnp.concatenate([jnp.ravel(v) for v in leaves])
+            return flat(nx), tuple(flat(s) for s in ns)
+
+        x, _ = jax.lax.fori_loop(0, steps, body,
+                                 (pb.x0, tuple(zeros for _ in range(nstate))))
+    else:
+        lr = float(plan.args[0]) if plan.args else 1e-2
+        steps = int(plan.args[1]) if len(plan.args) > 1 else 100
+        rule = plan.method
+        b1, b2, eps = 0.9, 0.999, 1e-8
+
+        def body(t, carry):
+            x, m, v = carry
+            g = jax.grad(lambda z: pb.F(z, key=jax.random.fold_in(base, t)))(x)
+            if rule == "sgd":
+                m = 0.9 * m + g
+                return x - lr * m, m, v
+            m, v = b1 * m + (1 - b1) * g, b2 * v + (1 - b2) * g * g
+            tt = t + 1.0
+            return x - lr * (m / (1 - b1 ** tt)) / (jnp.sqrt(v / (1 - b2 ** tt)) + eps), m, v
+
+        x, _, _ = jax.lax.fori_loop(0, steps, body, (pb.x0, zeros, zeros))
+    if pb.node.kind in ("min", "max"):
+        return pb.sign * pb.F(x)
+    parts = pb.unravel(x)
+    picks = [ChebConst(g.name, v, g.obj.a, g.obj.b) if g.kind == "fun" and isinstance(g.obj, ChebFn)
+             else v for g, v in zip(pb.groups, parts)]
+    return picks[0] if len(picks) == 1 else tuple(picks)
+
+
+class BoundFn:
+    """A solved function variable, callable from Python."""
+
+    def __init__(self, ev, fn: Fn):
+        self.ev, self.fn = ev, fn
+
+    def __call__(self, *ts):
+        return np.asarray(self.fn.call(self.ev, tuple(jnp.asarray(t, dtype=jnp.float64)
+                                                      for t in ts)))
+
+    def derivative(self, t, order: int = 1):
+        from ..values import DerivFn
+        f = self.fn
+        for _ in range(order):
+            f = DerivFn(f)
+        return np.asarray(f.call(self.ev, (jnp.asarray(t, dtype=jnp.float64),)))
+
+    @property
+    def coefficients(self):
+        """The raw basis coefficients, in the shape run(start={...}) accepts,
+        so one solve can stage the next: run(name, via=..., start={"u": w["u"].coefficients})."""
+        return np.asarray(self.ev.read(self.fn.slot))
+
+    def __repr__(self) -> str:
+        return repr(self.fn)
