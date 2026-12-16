@@ -16,21 +16,27 @@ python examples/paths/run.py          # a few seconds; writes paths.png
 ```sel
 V[k: 0..K] = min(V[k-1], c + near(V[k-1]))      -- Bellman, as a recurrence
 
-field = @+[u: [n, n]] mean(u - u[gi, gj])       -- the same field as one argmax
-  st u - up(u) <= c, u - dn(u) <= c, u - lf(u) <= c, u - rt(u) <= c
+field = @+[u: [n, n]] mean(u)                   -- the same field as one argmax
+  st u - up(u) <= c, u - dn(u) <= c, u - lf(u) <= c, u - rt(u) <= c,
+     u[gi, gj] = 0
 ```
 
 * Checks: the recurrence reaches its exact fixed point; it equals Dijkstra to
-  0.0; the argmax matches it to 5e-5 and scipy's LP solver (HiGHS) on the same
+  0.0; the argmax matches it to 2e-5 and scipy's LP solver (HiGHS) on the same
   dual matches to 0.0; A* agrees with everything exactly while settling 838
   cells to Dijkstra's 993; and walking downhill through the field pays exactly
   `V[start]`.
 * The clamped indices in `near` make a border cell its own neighbour, which is
   harmless under `min`.
-* Like a transport potential, the dual field is defined up to a constant, so
-  the objective reads it relative to the goal; pinning the goal with an
-  equality instead leaves a runaway direction (shift everything up) that one
-  constraint must hold against the whole field's reward.
+* Like a transport potential, the dual field is defined up to a constant.
+  Reading the objective relative to the goal keeps that gauge freedom in the
+  problem -- an exact null direction the iterates can drift along with zero
+  gradient, which is precisely what they did on some platforms. The goal pin
+  `u[gi, gj] = 0` removes it outright, and the slack rows then chain every
+  cell to the pinned goal, so no direction is free: shifting the field up
+  violates the chain, and the plain `mean(u)` objective puts only its own
+  1/n^2 weight on the pinned cell, so the equality settles well inside
+  tolerance.
 * A discrete argmax over paths would be combinatorial; the dual field is what
   makes it one smooth selection with linear constraints.
 * Speed, honestly: A* takes 1.5 ms, scipy's HiGHS 20 ms, the SEL argmax about

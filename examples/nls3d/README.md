@@ -28,6 +28,12 @@ starting points discover different branches:
 | excited | 12 | (0.85, 0.33) | (0.8300286, 0.3141721) | 2.8e-5 / 7.0e-6 |
 | multi-oscillation | 12 | (1.00, 0.25) | (0.9173498, 0.2122932) | 2.8e-8 / 2.2e-8 |
 
+The low branches run plain `newton` from their starts. The multi-oscillation
+branch runs `lbfgs >> newton` (`nls3d_far` in the program): from any nearby
+start, newton's early steps on this residual are platform-sensitive enough to
+fall into the ground state's basin on some machines; lbfgs walks the residual
+down stably first, and newton certifies where it lands.
+
 Checks (`reference.py`, `tests/test_nls3d.py`): each branch is confirmed by
 independent SciPy RK45 shooting — integrate the real ODE system from a series
 start at the origin and root-find `(A, b)` on the two radiation residuals at
