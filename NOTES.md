@@ -708,6 +708,20 @@ scipy's L-BFGS-B to 3e-12 in the image, and the TV reconstruction halves
 the RMSE of both FBP and ridge. A drop-in example (James's zip), folded in
 as-is with only the test file added.
 
+### v0.9: the gallery, reviewed
+
+An outside read of the example pages: the work was hidden by the order and
+the absence of code. The gallery (examples/README.md) is now grouped by
+subject -- physics and PDEs, imaging, geometry and motion, finance,
+learning, solvers -- leads with the strongest pictures, carries 2-5 lines
+of SEL under the top picks (soapfilm's whole problem, the denoise family,
+the vortex residual, the ct pair, the turing recurrences, the transport
+dual), and each caption is one sentence plus its one check. The front
+README's table shrank from 28 rows to five plus a link. Six pictures fixed
+(zoo's label pile-up, frontier's and bilevel's legends, trefoil's clipped
+floor, geodesic's white space, modern's title collision) and the heavy ones
+quantized to 256 colors -- visually identical, 9.2 MB down to 5.9 MB.
+
 ### v0.9: the feature requests from the example builds
 
 Four asks from writing denoise, vortex, blowup and nls3d; two turned out to

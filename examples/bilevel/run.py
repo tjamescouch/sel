@@ -111,7 +111,7 @@ ax.set_xlabel(r"ridge penalty $\lambda$")
 ax.set_ylabel("validation loss")
 ax.set_title("tune = @[l >= 0] ||yva - Xva R(l)||^2   with   R(l) = @[w] ||ytr - Xtr w||^2 + l ||w||^2\n"
              "the outer gradient comes from the implicit function theorem, not a grid")
-ax.legend(loc="upper left", framealpha=0.9, fontsize=9)
+ax.legend(loc="lower left", framealpha=0.9, fontsize=9)
 ax.grid(alpha=0.25, which="both")
 fig.tight_layout()
 fig.savefig(HERE / "bilevel.png")

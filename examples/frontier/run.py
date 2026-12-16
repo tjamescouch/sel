@@ -100,7 +100,7 @@ def draw(free, long, tan, mu, S, rts):
     ax.plot(pc * vt, pc * rt_, "*", color="#1d3557", ms=15, label="tangency (max Sharpe)")
     ax.set_xlabel("volatility (% / yr)")
     ax.set_ylabel("expected return (% / yr)")
-    ax.legend(frameon=False, fontsize=9, loc="lower right")
+    ax.legend(frameon=False, fontsize=9, loc="upper left")
     ax.spines[["top", "right"]].set_visible(False)
     ax.set_title("every point is a constrained argmin", fontsize=10, color="0.35")
 

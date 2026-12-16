@@ -101,7 +101,7 @@ def main():
         raise SystemExit("matplotlib not installed; skipping the picture")
     fig, (ax, ax2) = plt.subplots(1, 2, figsize=(13, 5.4), dpi=160)
     marks = {"reference W0": ("*", "0.3", 16), "oracle (exact)": ("D", "black", 9)}
-    nudge = {"dpo": (-32, 8), "oracle (exact)": (8, -12), "REINFORCE": (8, 2)}
+    nudge = {"REINFORCE": (16, 9), "oracle (exact)": (16, -5), "dpo": (16, -19)}
     for name, rew, kl, _ in rows:
         m, col, ms = marks.get(name, ("o" if name in ("dpo", "ipo", "simpo", "orpo")
                                       else "s", None, 9))
@@ -112,6 +112,7 @@ def main():
     ax.set_ylabel("expected true reward")
     ax.set_title("Nine post-training methods, one testbed, one frontier")
     ax.grid(alpha=0.25)
+    ax.set_xlim(right=2.15)       # room for the labels of the crowded top-right cluster
     for label, curve in curves.items():
         ax2.plot(range(len(curve)), curve, lw=2, label=label)
     ax2.axhline(reward_of(Worc), color="black", ls="--", lw=1, label="oracle (exact)")

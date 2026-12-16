@@ -20,8 +20,14 @@ from sel.builtins import make_builtins  # noqa: E402
 # input assembly); none is expressible in SEL (sg needs the stop_gradient
 # primitive, topk/sort need lax sorting, concat changes shape). transpose,
 # from the same report, went to prelude.sel instead.
-SYNTAX_FORMS = 33
-BUILTINS = 58
+# v0.9: +1 form (All, the ':' whole-axis index) and +1 builtin (select, the
+# elementwise conditional), admitted by the December 2026 feature requests
+# from the denoise/vortex/blowup/nls3d builds (NOTES: "the feature requests
+# from the example builds"); neither is expressible in SEL (':' needs a shape
+# the program cannot name, select needs where's value-level masking -- mask
+# arithmetic propagates the unchosen branch's NaN).
+SYNTAX_FORMS = 34
+BUILTINS = 59
 
 
 def test_syntax_form_count():

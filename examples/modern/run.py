@@ -111,7 +111,8 @@ def draw(params, loss, h1, h2, X):
     ax.axhline(h1, color="0.65", lw=0.8, ls="--")
     ax.axhline(h2, color="0.35", lw=0.8, ls="--")
     ax.set_ylabel("held-out loss (nats)", fontsize=9)
-    ax.set_title("below the bigram bound:\nattention reaches two back", fontsize=8.5, pad=6)
+    ax.text(0.97, 0.80, "below the bigram bound:\nattention reaches two back",
+            transform=ax.transAxes, ha="right", va="top", fontsize=8.5, color="0.25")
     ax.spines[["top", "right"]].set_visible(False)
     fig.suptitle("tied embeddings + RoPE + grouped-query attention on an order-2 Markov "
                  "corpus -- cyan marks j = i - 2", fontsize=10.5)

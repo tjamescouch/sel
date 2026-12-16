@@ -89,7 +89,7 @@ def draw(path, hpath, HA, HB):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    fig = plt.figure(figsize=(12.8, 6.0), dpi=160)
+    fig = plt.figure(figsize=(12.8, 5.2), dpi=160)
 
     ax = fig.add_subplot(1, 2, 1, projection="3d")
     ax.computed_zorder = False
@@ -104,10 +104,10 @@ def draw(path, hpath, HA, HB):
     ax.set_zlim(0, 1.0)
     ax.set_axis_off()
     ax.view_init(elev=52, azim=-90)
-    ax.set_box_aspect((1, 1, 0.5), zoom=1.32)
+    ax.set_box_aspect((1, 1, 0.5), zoom=1.36)
     ax.set_title("parallel rays lensed by the metric of a hill\n"
                  "(every curve 3e-5 from scipy's geodesic-ODE solve)",
-                 fontsize=10, color="0.3", y=0.92)
+                 fontsize=10, color="0.3", y=0.99)
 
     ax2 = fig.add_subplot(1, 2, 2)
     th = np.linspace(0, np.pi, 300)
@@ -119,7 +119,7 @@ def draw(path, hpath, HA, HB):
     ax2.scatter(*HA[0], s=40, color="#2a6f97", zorder=5)
     ax2.scatter(HB[:, 0], HB[:, 1], s=18, color="0.2", zorder=5)
     ax2.axhline(0, color="0.3", lw=1.2)
-    ax2.set_xlim(-3.1, 3.3), ax2.set_ylim(-0.05, 2.1)
+    ax2.set_xlim(-2.15, 3.4), ax2.set_ylim(-0.05, 2.15)
     ax2.set_aspect("equal")
     ax2.set_axis_off()
     ax2.set_title("the same program in the Poincare half-plane\n"
@@ -128,7 +128,7 @@ def draw(path, hpath, HA, HB):
 
     fig.suptitle("geodesics as one selection:  argmin sum g_ab(x) v^a v^b  --  "
                  "the metric tensor is the program", y=0.99)
-    fig.subplots_adjust(left=0.0, right=1.0, top=0.86, bottom=0.02, wspace=0.02)
+    fig.subplots_adjust(left=0.0, right=1.0, top=0.88, bottom=0.02, wspace=0.04)
     fig.savefig(here / "geodesic.png")
     print(f"wrote {here / 'geodesic.png'}")
 
