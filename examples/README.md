@@ -214,6 +214,23 @@ flow = @[u: [n, n], v: [n, n]]
 ```
 
 <p align="center">
+  <a href="bec/"><img src="bec/bec.png" width="860" alt="Condensate density with eight vortex cores, superfluid current streamlines circulating around each, and the phase field's 2-pi pinwheels"></a><br>
+  <b><a href="bec/">bec</a></b> — a rotating Bose-Einstein condensate: the Gross-Pitaevskii energy over a complex order parameter, with a continuum norm constraint, nucleates eight quantised vortices and arranges them into a lattice no line of the objective asked for.<br>Check: the norm and energy re-measured by trapezoid rule (1.000000, gap 7.5e-4), and the phase circulation around every core is +1.0000 exactly.
+</p>
+
+```sel
+bec = @[u: (R, R) -> R, v: (R, R) -> R]
+  int[x: -3.5..3.5, y: -3.5..3.5] (
+    0.5 * (dx(u)(x, y)^2 + dy(u)(x, y)^2 + dx(v)(x, y)^2 + dy(v)(x, y)^2)
+    + 0.5 * (x^2 + y^2) * (u(x, y)^2 + v(x, y)^2)
+    + 0.5 * g * (u(x, y)^2 + v(x, y)^2)^2
+    - omega * (u(x, y) * (x * dy(v)(x, y) - y * dx(v)(x, y))
+               - v(x, y) * (x * dy(u)(x, y) - y * dx(u)(x, y)))
+  )
+  st int[x: -3.5..3.5, y: -3.5..3.5] (u(x, y)^2 + v(x, y)^2) = 1
+```
+
+<p align="center">
   <a href="codec/"><img src="codec/codec.png" width="860" alt="Grace Hopper's portrait, the VAE codec's reconstruction, and PCA at the same bit budget, with detail crops"></a><br>
   <b><a href="codec/">codec</a></b> — a VAE trained on one image's own 32x32 patches, shipped decoder and all: the four-line ELBO uses the runtime's reparameterised draws and closed-form KL.<br>Check: the shipped numpy decoder matches SEL's forward pass to 2e-15, and the VAE beats PCA at the same bit budget by 1.0 dB — while the README's accounting keeps the losses: JPEG wins at every size tried, PCA wins on smooth photographic content, and bit allocation wins nothing because the KL already whitened the latents.
 </p>

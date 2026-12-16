@@ -1,0 +1,20 @@
+-- A rotating Bose-Einstein condensate: the Abrikosov vortex lattice.
+--
+-- Minimise the Gross-Pitaevskii energy in the rotating frame over a complex
+-- order parameter psi = u + i v -- kinetic energy, harmonic trap, repulsive
+-- self-interaction, and the rotation term -omega psi* Lz psi -- subject to
+-- unit L2 norm. Nothing in the objective names a vortex: above the critical
+-- rotation the minimiser nucleates quantised zeros of |psi|^2 on its own,
+-- and they arrange themselves into a lattice.
+
+bec = @[u: (R, R) -> R, v: (R, R) -> R]
+  int[x: -3.5..3.5, y: -3.5..3.5] (
+    0.5 * (dx(u)(x, y)^2 + dy(u)(x, y)^2 + dx(v)(x, y)^2 + dy(v)(x, y)^2)
+    + 0.5 * (x^2 + y^2) * (u(x, y)^2 + v(x, y)^2)
+    + 0.5 * g * (u(x, y)^2 + v(x, y)^2)^2
+    - omega * (u(x, y) * (x * dy(v)(x, y) - y * dx(v)(x, y))
+               - v(x, y) * (x * dy(u)(x, y) - y * dx(u)(x, y)))
+  )
+  st int[x: -3.5..3.5, y: -3.5..3.5] (u(x, y)^2 + v(x, y)^2) = 1
+
+bec via lbfgs disc u: cheb(18, 18), v: cheb(18, 18) quad 28

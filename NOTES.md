@@ -708,6 +708,29 @@ scipy's L-BFGS-B to 3e-12 in the image, and the TV reconstruction halves
 the RMSE of both FBP and ridge. A drop-in example (James's zip), folded in
 as-is with only the test file added.
 
+### v0.9: the condensate that invents a lattice -- the bec example
+
+A pitch arrived fully formed (from one of the survey conversations) and,
+unusually, survived verification almost verbatim: a rotating
+Bose-Einstein condensate as a Gross-Pitaevskii energy minimisation over a
+complex order parameter psi = u + i v, two coupled (R, R) -> R unknowns
+on cheb(18, 18) with an integral norm constraint. The physics is the
+showcase: nothing in the objective names a vortex, yet at omega = 0.88,
+g = 80 the minimiser nucleates eight quantised zeros and arranges them
+into a mirror-symmetric lattice -- spontaneous symmetry breaking and
+topological quantisation falling out of @ and st. Ten seconds to solve;
+violation 2.5e-10. The checks re-measure everything with none of the
+solver's machinery: L2 norm by trapezoid rule (1.000000), the whole GP
+energy redone with finite differences (gap 7.5e-4 from the witness
+objective), and the circulation integral of grad arg(psi) around every
+detected core = +1.0000, all co-rotating. The honest subtlety is the
+seed: u = v = 0 is a stationary saddle and a symmetric start cannot
+choose vortex positions, so the start is a slightly asymmetric Gaussian;
+the count and geometry are then the minimiser's own. Tests run the full
+solve (12 s). Likely the prettiest figure in the gallery: density with
+eight punched cores, superfluid current circulating around each, and a
+2 pi phase pinwheel at every core.
+
 ### v0.9: next-frame prediction -- the video example
 
 James's bedtime prompt: "ponder next frame prediction, and video
