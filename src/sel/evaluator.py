@@ -379,6 +379,14 @@ class Evaluator:
                     v = self.force_thunk(e, name, v)
                 return v
             e = e.parent
+        # a name with no binding may be a solved unknown published by run():
+        # definitions written in anticipation of the solve (P[i, j] rebuilt
+        # from the duals f, g) read it as a value. Publications are only a
+        # fallback, never a binding: env.has does not see them, so an implicit
+        # reduction index can never become a published scalar (SEL-28)
+        pub = getattr(self.prog, "scope", None)
+        if pub is not None and name in pub.vars:
+            return pub.vars[name]
         raise SelError(f"unknown name '{name}'")
 
     def plain_state(self) -> bool:

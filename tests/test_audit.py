@@ -155,3 +155,19 @@ c[i: 0..2] = u[i, k] v[k] + 0 * m
     np.testing.assert_allclose(after, [6.0, 15.0, 24.0])
     # the published solution is still reachable ad hoc
     assert abs(float(p.eval("k")) - 1.0) < 1e-8
+
+
+def test_definitions_read_published_solutions_as_values():
+    # the transport idiom: P is written in anticipation of the solve and
+    # rebuilds the primal from the published duals -- a published name is a
+    # value fallback, never an index binding
+    src = """
+fit = @+[f: [3]] f . a - 0.5 * ||f||^2
+fit via lbfgs
+P[i: 0..2] = f[i] * a[i]
+"""
+    a = np.array([1.0, 2.0, 3.0])
+    p = Program(src, data={"a": a})
+    w = p.run("fit")
+    assert w.converged
+    np.testing.assert_allclose(np.asarray(p.eval("P")), a * a, atol=1e-6)
