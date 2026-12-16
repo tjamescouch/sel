@@ -95,7 +95,16 @@ Every flagship is self-contained and carries a differential test — the check
 is part of the example. Each one draws its own picture from the solved
 program: see the **[example gallery](examples/README.md)**.
 
-<a href="examples/README.md"><img src="examples/trefoil/trefoil.png" width="400" alt="The charged trefoil"><img src="examples/stokes/stokes.png" width="355" alt="Stokes flow"></a>
+<p align="center">
+  <a href="examples/README.md"><img src="examples/vortex/vortex.png" width="830" alt="3D Navier-Stokes Burgers-Rott vortex: inward spiral and axial stretching, with the swirl profile matching the exact solution"></a>
+</p>
+
+<table align="center">
+  <tr>
+    <td align="center"><a href="examples/maxwell/README.md"><img src="examples/maxwell/maxwell.png" width="410" alt="Maxwell in tensor form: the light cone found, not imposed"></a></td>
+    <td align="center"><a href="examples/swarm/README.md"><img src="examples/swarm/swarm.png" width="410" alt="The swarm crossing: 15,732 pairwise constraints, exactly active through the crossing"></a></td>
+  </tr>
+</table>
 
 | | What it shows |
 | --- | --- |
