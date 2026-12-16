@@ -20,6 +20,9 @@ python examples/make_images.py        # regenerate every picture and verify each
 <td align="center" colspan="2">
   <a href="stories/"><img src="stories/stories.png" width="860" alt="Held-out loss falling past the n-gram yardsticks, and the same story prompt continued at each checkpoint"></a><br>
   <b><a href="stories/">stories</a></b> — a transformer learns English in minutes: 1.4M parameters on TinyStories, attention as the softmin binder, trained as one argmin;<br>the solved model equals an independent numpy forward pass to 1e-12 and beats every n-gram yardstick
+  </p><p align="center">
+  <a href="frontier/"><img src="frontier/frontier.png" width="860" alt="The efficient frontier, long-only frontier, capital market line and tangency portfolio, with the long-only transition map"></a><br>
+  <b><a href="frontier/">frontier</a></b> — Markowitz portfolio selection as a family of constrained argmins, the frontier traced by one sweep over target returns;<br>every portfolio matches its closed form (KKT system, two-fund theorem, tangency = S<sup>-1</sup>(&mu; - rf)) and the long-only mandate matches scipy
 </td>
 </tr>
 <tr>

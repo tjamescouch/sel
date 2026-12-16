@@ -727,13 +727,20 @@ def _bound_target(e, var_names: set):
     return None
 
 
-def box_bounds(ev, pb: Problem):
+def box_bounds(ev, pb: Problem, partial: bool = False):
     """(lo, hi) arrays over the flat vector when every constraint is a simple
     bound (x >= c, x[i] <= c) on a decision variable with a constant other
     side; None otherwise. Simple bounds go straight to L-BFGS-B instead of
-    the augmented-Lagrangian outer loop (BUG-7)."""
+    the augmented-Lagrangian outer loop (BUG-7).
+
+    With `partial`, other constraints are skipped instead of refusing: the
+    bounds found (None if there are none) go to the augmented Lagrangian's
+    inner L-BFGS-B, which projects iterates and the convergence-check
+    gradient, so a solution at an active bound is judged by the projected
+    gradient -- the one that actually vanishes there."""
     var_slots = {g.name: g.slots[0] for g in pb.groups if g.kind == "var"}
     offsets, off = {}, 0
+    found = False
     for s in pb.decision:
         size = int(np.prod(s.shape, dtype=int)) if s.shape else 1
         offsets[s.id] = (off, s.shape or ())
@@ -742,35 +749,46 @@ def box_bounds(ev, pb: Problem):
     flip = {">=": "<=", "<=": ">=", ">": "<", "<": ">"}
     for c in pb.cons:
         if isinstance(c, Let) or not (isinstance(c, N.BinOp) and c.op in flip):
+            if partial:
+                continue
             return None
         left, right, op = c.left, c.right, c.op
         if _bound_target(left, set(var_slots)) is None:
             left, right, op = right, left, flip[op]
         tgt = _bound_target(left, set(var_slots))
         if tgt is None or _mentions(right, set(var_slots)):
+            if partial:
+                continue
             return None
         name, idx = tgt
         try:
             bound = float(np.asarray(ev.value(ev.eval(right, pb.env))))
         except Exception:
+            if partial:
+                continue
             return None
         o, shape = offsets[var_slots[name].id]
         mask = np.zeros(shape or (), bool)
         if idx:
             if len(idx) > len(shape):
+                if partial:
+                    continue
                 return None
             try:
                 mask[idx] = True
             except IndexError:
+                if partial:
+                    continue
                 return None
         else:
             mask[...] = True
         pos = o + np.flatnonzero(np.ravel(mask))
+        found = True
         if op in (">=", ">"):
             lo[pos] = np.maximum(lo[pos], bound)
         else:
             hi[pos] = np.minimum(hi[pos], bound)
-    if np.any(lo > hi):
+    if np.any(lo > hi) or (partial and not found):
         return None
     return lo, hi
 
@@ -962,9 +980,12 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
             x, info = derivative_free(method, Fc, Rc, np.asarray(xs), plan.args,
                                       positive=bool(positive) and x0.size == 1)
         else:
+            albounds = (box_bounds(ev, pb, partial=True)
+                        if (pb.cons and method == "lbfgs" and not nested) else None)
             x, info = constrained(method, F, RES, Rval, xs, solver_args,
                                   keyed=method in STOCHASTIC, seed=seed or 0,
-                                  warmup=plan.warmup, decay=plan.decay, inner=rule_inner)
+                                  warmup=plan.warmup, decay=plan.decay, inner=rule_inner,
+                                  bounds=albounds)
             if method in STOCHASTIC:
                 # judge the result with fixed noise on the full data (or on `measure`
                 # sampled rows), not on the last minibatch
@@ -1350,11 +1371,17 @@ def describe(method: str, plan: Plan) -> str:
 # ---------------------------------------------------------------- constrained optimisation
 
 def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: int = 0,
-                warmup=None, decay=None, inner=None):
+                warmup=None, decay=None, inner=None, bounds=None):
     """Augmented Lagrangian around a smooth inner solver (`inner` overrides the
-    named one: a step rule built by make_rule_solver)."""
+    named one: a step rule built by make_rule_solver). `bounds` (lo, hi arrays)
+    are the problem's simple-bound constraints: the inner L-BFGS-B enforces
+    them by projection, so their residual rows never activate and the final
+    gradient check is the projected one."""
     inner = inner or {"newton": newton, "lbfgs": lbfgs, "adam": adam, "sgd": sgd}[method]
     extra = {"keyed": True, "seed": seed, "warmup": warmup, "decay": decay} if keyed else {}
+    if bounds is not None:
+        extra["bounds"] = list(zip(bounds[0], bounds[1]))
+        x0 = jnp.clip(jnp.asarray(x0, dtype=jnp.float64), bounds[0], bounds[1])
     eq0, in0 = Rval(x0)
     if eq0.size == 0 and in0.size == 0:
         fun = (lambda z, k: F(z, key=k)) if keyed else (lambda z: F(z))
@@ -1392,6 +1419,28 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
         prev = viol
     info["iterations"] = total
     info["violation"] = max(viol, 0.0)
+    if not keyed:
+        # polish: the loop breaks on feasibility right after a multiplier step
+        # the last inner solve never saw, so its gradient norm measures that
+        # lag, not distance from the optimum. One warm-started solve under the
+        # final multipliers settles the verdict (and it is the verdict's solve:
+        # its gradient is projected at any bounds by the inner method itself).
+        # The multipliers now carry the constraints, so the penalty's stiffness
+        # has done its work: polish at the initial rho, whose mild conditioning
+        # lets the line search actually reach stationarity
+        x, polish = inner(L, x, *args, params=(lam, mu, jnp.asarray(10.0)),
+                          compiled=compiled, **extra)
+        eq, ineq = Rval(x)
+        if not polish["converged"]:
+            # the inner method may hold itself to a stricter bar (newton's
+            # deep tolerance); the witness's verdict is the standard one
+            polish["converged"] = grad_converged(polish["grad_norm"], float(F(x)))
+            if polish["converged"]:
+                polish.pop("stop", None)
+        info = polish
+        info["iterations"] = total + polish["iterations"]
+        viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
+        info["violation"] = max(viol, 0.0)
     if viol > PRECISION.viol_tol and rho >= 1e6:
         # the violation stayed bounded away from zero while the penalty ran up
         info["infeasible"] = True

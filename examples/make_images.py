@@ -15,8 +15,8 @@ from pathlib import Path
 HERE = Path(__file__).parent
 EXAMPLES = ["hello", "transformer", "bilevel", "grpo", "soapfilm", "pendulum",
             "zoo", "stokes", "trefoil", "optimizers", "schrodinger", "orbitals",
-            "transport", "turing", "swarm", "geodesic", "maxwell"]
-# examples/stories is left out on purpose: its run.py trains for about an
+            "transport", "turing", "swarm", "geodesic", "maxwell", "frontier"]
+# examples/stories is left out on purpose: its run.py trains for about a
 # quarter-hour (python examples/stories/run.py regenerates stories.png)
 
 picked = [a for a in sys.argv[1:] if a in EXAMPLES] or EXAMPLES

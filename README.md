@@ -117,6 +117,7 @@ program: see the **[example gallery](examples/README.md)**.
 | [`examples/geodesic/`](examples/geodesic/) | The metric tensor is the program: a fan of 24 geodesics as **one** selection over `g_ab(x) v^a v^b` — lensed around a hill (scipy's geodesic-ODE solve 3e-5 away), then the same fan in the Poincaré half-plane, matching the exact circles and `acosh` distances |
 | [`examples/maxwell/`](examples/maxwell/) | Maxwell's equations in tensor form: `d_mu F^{mu nu} = J^nu` and the Bianchi identity, solved for the field-strength tensor of a radiating dipole as one spacetime least-squares selection — the light cone found, not imposed; an independent FDTD solve agrees to ~1e-3 |
 | [`examples/stories/`](examples/stories/) | A transformer learns English over lunch: 1.4M parameters on TinyStories, attention written as the softmin binder (`%[j] score` — the causal mask is just a large score), trained as one argmin over a 21M-character stream; the solved model equals an independent numpy forward pass to 1e-12 and beats every smoothed n-gram yardstick |
+| [`examples/frontier/`](examples/frontier/) | The Markowitz efficient frontier as a family of argmins: variance minimized under fully-invested and target-return equalities, swept over targets; the long-only mandate is just a bound on the unknown, the tangency portfolio a one-line Sharpe argmax — every portfolio checked against its closed form (KKT, two-fund theorem, S^-1(mu - rf)) and scipy |
 
 ## Compiles to standalone JAX
 

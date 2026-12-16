@@ -454,6 +454,34 @@ with the numpy reference holds unchanged (association order shifts below
 optimized HLO of a small attention block and fails on any rank-5 tensor of
 real extent, so the broadcast can never sneak back.
 
+### v0.9: bounds through the augmented Lagrangian, and an honest AL verdict
+
+Writing the Markowitz example (`examples/frontier/`) surfaced two witness
+problems on constrained solves, both fixed:
+
+* **Simple bounds now pass through the AL to L-BFGS-B.** `@[w: [N] >= 0]`
+  plus equality constraints used to fall entirely to the augmented
+  Lagrangian, which treated the bound as a penalty: iterates could go
+  slightly negative, and the final gradient norm included the component a
+  bound legitimately absorbs, so a correct solution at an active bound was
+  reported NOT converged. `box_bounds(partial=True)` now extracts the
+  simple-bound constraints and hands them to the inner L-BFGS-B, which
+  projects iterates (the bound holds exactly: weights come back 0, not
+  -9e-10) and judges convergence by the projected gradient -- the one that
+  actually vanishes there. The bound's residual rows never activate, so AL
+  semantics are unchanged.
+* **The AL verdict comes from a polish solve.** The outer loop breaks on
+  feasibility immediately after a multiplier update the last inner solve
+  never saw, so its gradient norm measured multiplier lag; and by then rho
+  has often escalated, whose stiffness caps what any line search can
+  reach. One warm-started inner solve under the final multipliers at the
+  initial mild rho settles the verdict: "converged" now means KKT
+  stationarity. (A few iterations' cost, equality-constrained solves only.)
+
+The example also reconfirmed the house rule from the zoo rounds: write
+objectives in units where they are O(1) -- returns as decimals, not
+percent -- because the convergence tolerance is relative to 1 + |f|.
+
 ### Config and precision: deferred to future work
 
 * **Per-program `dtype` (the sidecar key stays refused).** JAX's x64 flag
