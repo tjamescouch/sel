@@ -1,0 +1,21 @@
+-- The travelling salesman by elastic net (Durbin & Willshaw 1987): a
+-- continuous relaxation of a combinatorial problem, annealed.
+--
+-- A closed ring of M points y is pulled two ways: each city attracts the
+-- ring through a soft minimum over ring points (the logsumexp is the log
+-- partition of the softmin distribution %[j] over ring points), and the
+-- ring's own segments want to be short. At large k a city feels the whole
+-- ring; as k anneals toward zero the soft minimum hardens into "the
+-- nearest ring point", and the ring snaps onto a tour.
+--
+-- The relaxation is NOT exact, and no gradient witness can certify a
+-- discrete tour; run.py measures it against brute force where brute force
+-- is affordable, and against 2-opt where it is not.
+--
+-- Data: cities C [n, 2], ring start y0 [M, 2], temperature k, weights a, b.
+
+net = @[y: [M, 2]] b * mean(seg) - a * mean(att)
+  where D[i: 0..n-1, j: 0..M-1] = (C[i, 0] - y[j, 0])^2 + (C[i, 1] - y[j, 1])^2
+        att[i: 0..n-1] = logsumexp(-D[i, :] / (2 k^2))
+        seg[j: 0..M-1] = (y[mod(j + 1, M), 0] - y[j, 0])^2 + (y[mod(j + 1, M), 1] - y[j, 1])^2
+net via lbfgs start y: y0
