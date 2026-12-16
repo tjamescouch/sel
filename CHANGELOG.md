@@ -24,6 +24,22 @@ What stands behind the number:
   differentiated, which is almost never what the writer meant, and
   residuals written that way "converge" to constants). Parenthesize
   `('[x] f(x)) + ...` for a term, `'[x] (...)` for the sum.
+- A release-day core audit (SEL-25..28) closed four ways meaning could
+  be rediscovered from names, modes or example values:
+  - a solve's modes (`samples`, `quad`) can no longer be cached into a
+    global definition permanently; during the solve a referenced
+    definition inherits the `via` line's modes, on its own it keeps its
+    defaults, and the under-resolution probe now sees integrals behind
+    definitions (SEL-25);
+  - the compiler emits bounds and starts as expressions over the data,
+    so `st x <= cap` compiled with `cap = 1` still clamps at 2.5 when
+    run with `cap = 2.5` (SEL-26);
+  - the interpreter and the compiled runtime share one
+    `curvature_verdict`, so a saddle reads NOT converged in both
+    (SEL-27);
+  - strategy lines bind to the top-level definition, not to every
+    selection sharing its name, and published solutions live in an
+    overlay the program's own definitions never see (SEL-28).
 
 ## 0.9.0 and before
 

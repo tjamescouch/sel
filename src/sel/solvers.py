@@ -26,7 +26,8 @@ import scipy.optimize as so
 from jax.flatten_util import ravel_pytree
 
 from . import nodes as N
-from .evaluator import Let, group_defs, poison, src, walk
+from ._prelude import curvature_verdict  # single-sourced: the compiler inlines the same code
+from .evaluator import Let, group_defs, poison, push_where, src, walk
 from .values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, Fn, Range, SelError,
                      Selection, Slot, SlotRef, Thunk, Uninit, Witness)
 
@@ -55,16 +56,34 @@ class Plan:
     measure: int | None = None      # stochastic witnesses measure on N sampled rows
     quad: int | None = None         # Gauss-Legendre points per integral axis
     start: dict = field(default_factory=dict)   # explicit starting values by variable name
+    start_ast: dict = field(default_factory=dict)  # the unevaluated start expressions, for
+                                                   # the compiler: a start can read data, and
+                                                   # baking its example value breaks reuse
     steps: int | None = None        # step count for via rule(step)
     stages: list | None = None      # chained solvers (via lbfgs(100) >> newton): [(method, args)]
 
 
-def strategy_plan(ev, label: str, via) -> Plan:
+_ANY_ORIGIN = object()     # trusted by-name lookups (top-level solves, the compiler)
+
+
+def _plan_env(ev):
+    """Strategy options evaluate in the user-facing scope: globals plus any
+    published solutions, so `start x: y` can read an earlier stage."""
+    return getattr(ev.prog, "scope", ev.prog.globals)
+
+
+def strategy_plan(ev, label: str, via, origin=_ANY_ORIGIN) -> Plan:
     from .parser import parse
 
     plan = Plan()
     stmt = None
-    if via is None:
+    # a strategy names its selection, but the NAME is not the identity: a local
+    # where-def that happens to be called 'fit' must not pick up the top-level
+    # fit's via line (or its sidecar entry). Callers that hold the selection
+    # pass its origin; it must be the definition the program binds to that name.
+    shadowed = (origin is not _ANY_ORIGIN
+                and getattr(ev.prog, "def_origin", {}).get(label) is not origin)
+    if via is None and not shadowed:
         # the sidecar config names strategies by selection, and it must hold
         # wherever the selection is solved -- a dependent definition, a sweep,
         # a refine -- not only inside Program.run (SEL-4, SEL-9)
@@ -75,7 +94,7 @@ def strategy_plan(ev, label: str, via) -> Plan:
             (stmt,) = parse(f"{label or 'it'} via {via}")
         except Exception as err:
             raise SelError(f"cannot read strategy '{via}': {err}") from None
-    else:
+    elif not shadowed:
         lines = ev.prog.strategies.get(label)
         if lines:
             stmt = lines[0]
@@ -89,7 +108,7 @@ def strategy_plan(ev, label: str, via) -> Plan:
             method, args = solver.id, []
         elif isinstance(solver, N.Call) and isinstance(solver.fn, N.Name):
             method = solver.fn.id
-            args = [ev.value(ev.eval(a, ev.prog.globals)) for a in solver.args]
+            args = [ev.value(ev.eval(a, _plan_env(ev))) for a in solver.args]
         else:
             raise SelError(f"unknown solver {src(solver)}")
         if method == "extragradient":
@@ -130,34 +149,35 @@ def strategy_plan(ev, label: str, via) -> Plan:
             v = opt.value
             if not (isinstance(v, N.Call) and isinstance(v.fn, N.Name)):
                 raise SelError(f"disc needs a basis such as cheb(32), got {src(v)}")
-            plan.disc[opt.target] = (v.fn.id, [ev.value(ev.eval(a, ev.prog.globals)) for a in v.args])
+            plan.disc[opt.target] = (v.fn.id, [ev.value(ev.eval(a, _plan_env(ev))) for a in v.args])
         elif opt.key == "seeds":
-            v = ev.eval(opt.value, ev.prog.globals)
+            v = ev.eval(opt.value, _plan_env(ev))
             if isinstance(v, Range):
                 plan.seeds = list(range(int(v.lo), int(v.hi) + 1))
             else:
                 plan.seeds = list(range(int(ev.value(v))))
         elif opt.key == "iterations":
-            plan.iterations = int(ev.value(ev.eval(opt.value, ev.prog.globals)))
+            plan.iterations = int(ev.value(ev.eval(opt.value, _plan_env(ev))))
         elif opt.key == "batch":
-            plan.batch = int(ev.value(ev.eval(opt.value, ev.prog.globals)))
+            plan.batch = int(ev.value(ev.eval(opt.value, _plan_env(ev))))
         elif opt.key == "samples":
-            plan.samples = int(ev.value(ev.eval(opt.value, ev.prog.globals)))
+            plan.samples = int(ev.value(ev.eval(opt.value, _plan_env(ev))))
         elif opt.key == "warmup":
-            plan.warmup = int(ev.value(ev.eval(opt.value, ev.prog.globals)))
+            plan.warmup = int(ev.value(ev.eval(opt.value, _plan_env(ev))))
         elif opt.key == "decay":
             if not (isinstance(opt.value, N.Name) and opt.value.id == "cosine"):
                 raise SelError(f"unknown decay '{src(opt.value)}'; only 'decay cosine' is supported")
             plan.decay = "cosine"
         elif opt.key == "measure":
-            plan.measure = int(ev.value(ev.eval(opt.value, ev.prog.globals)))
+            plan.measure = int(ev.value(ev.eval(opt.value, _plan_env(ev))))
         elif opt.key == "quad":
-            plan.quad = int(ev.value(ev.eval(opt.value, ev.prog.globals)))
+            plan.quad = int(ev.value(ev.eval(opt.value, _plan_env(ev))))
         elif opt.key == "start":
             # start x0 (one variable) or start a: a0, named per variable
-            plan.start[opt.target or ""] = ev.value(ev.eval(opt.value, ev.prog.globals))
+            plan.start[opt.target or ""] = ev.value(ev.eval(opt.value, _plan_env(ev)))
+            plan.start_ast[opt.target or ""] = opt.value
         elif opt.key == "steps":
-            plan.steps = int(ev.value(ev.eval(opt.value, ev.prog.globals)))
+            plan.steps = int(ev.value(ev.eval(opt.value, _plan_env(ev))))
         elif opt.key == "inner":
             pass            # inner strategies are chosen by the inner selection's own label
         else:
@@ -210,7 +230,7 @@ def call_bodies(ev, body, env) -> list:
     an expression into a helper changes nothing (SEL-11). A call's evaluable
     arguments are bound to the helper's parameters, so a bound passed as an
     argument (J(u, 10)) can still be read (SEL-23)."""
-    out, seen = [(body, env)], set()
+    out, seen, seen_names = [(body, env)], set(), set()
     frontier = out
     while frontier:
         nxt = []
@@ -218,6 +238,22 @@ def call_bodies(ev, body, env) -> list:
             if e is None:
                 continue
             for n in walk(tree):
+                # a bare name can hide a definition's whole body (s = int[...]
+                # referenced as s), so the syntax scans must read through it the
+                # way they read through helper calls; the thunk carries its Def
+                if isinstance(n, N.Name) and n.id not in seen_names:
+                    seen_names.add(n.id)
+                    v, e2 = None, e
+                    while e2 is not None:
+                        if n.id in e2.vars:
+                            v = e2.vars[n.id]
+                            break
+                        e2 = e2.parent
+                    node = v.node if isinstance(v, Thunk) else None
+                    if node is not None:
+                        for d in (node if isinstance(node, tuple) else (node,)):
+                            nxt.append((push_where(d.body, d.where), e))
+                    continue
                 fn = getattr(n, "fn", None)
                 if not (isinstance(n, (N.App, N.Call)) and isinstance(fn, N.Name)):
                     continue
@@ -438,7 +474,7 @@ def solve(ev, sel: Selection, via=None, fresh: bool = False, start: dict | None 
 
 def _solve(ev, sel: Selection, via, start: dict | None = None) -> Witness:
     label = sel.label or sel.node.kind
-    plan = strategy_plan(ev, label, via)
+    plan = strategy_plan(ev, label, via, origin=sel.origin)
     if start:
         plan.start.update(start)
     modes = {}
@@ -837,25 +873,21 @@ def _bound_target(e, var_names: set):
     return None
 
 
-def box_bounds(ev, pb: Problem, partial: bool = False):
-    """(lo, hi) arrays over the flat vector when every constraint is a simple
-    bound (x >= c, x[i] <= c) on a decision variable with a constant other
-    side; None otherwise. Simple bounds go straight to L-BFGS-B instead of
-    the augmented-Lagrangian outer loop (BUG-7).
-
-    With `partial`, other constraints are skipped instead of refusing: the
-    bounds found (None if there are none) go to the augmented Lagrangian's
-    inner L-BFGS-B, which projects iterates and the convergence-check
-    gradient, so a solution at an active bound is judged by the projected
-    gradient -- the one that actually vanishes there."""
+def bound_rows(pb: Problem, partial: bool = False):
+    """(size, rows) where rows are (positions, op, right-ast) for constraints
+    that are simple bounds (x >= c, x[i] <= c) on a decision variable; None
+    when some constraint is not (unless `partial` skips it). The structural
+    pass is shared by the interpreter's box_bounds and the compiler's bound
+    emission, so what counts as a simple bound can never drift between them;
+    only the right-hand sides' values are produced differently (evaluated
+    here, emitted as expressions there)."""
     var_slots = {g.name: g.slots[0] for g in pb.groups if g.kind == "var"}
     offsets, off = {}, 0
-    found = False
     for s in pb.decision:
         size = int(np.prod(s.shape, dtype=int)) if s.shape else 1
         offsets[s.id] = (off, s.shape or ())
         off += size
-    lo, hi = np.full(off, -np.inf), np.full(off, np.inf)
+    rows = []
     flip = {">=": "<=", "<=": ">=", ">": "<", "<": ">"}
     for c in pb.cons:
         if isinstance(c, Let) or not (isinstance(c, N.BinOp) and c.op in flip):
@@ -871,12 +903,6 @@ def box_bounds(ev, pb: Problem, partial: bool = False):
                 continue
             return None
         name, idx = tgt
-        try:
-            bound = float(np.asarray(ev.value(ev.eval(right, pb.env))))
-        except Exception:
-            if partial:
-                continue
-            return None
         o, shape = offsets[var_slots[name].id]
         mask = np.zeros(shape or (), bool)
         if idx:
@@ -892,7 +918,34 @@ def box_bounds(ev, pb: Problem, partial: bool = False):
                 return None
         else:
             mask[...] = True
-        pos = o + np.flatnonzero(np.ravel(mask))
+        rows.append((o + np.flatnonzero(np.ravel(mask)), op, right))
+    return off, rows
+
+
+def box_bounds(ev, pb: Problem, partial: bool = False):
+    """(lo, hi) arrays over the flat vector when every constraint is a simple
+    bound (x >= c, x[i] <= c) on a decision variable with a constant other
+    side; None otherwise. Simple bounds go straight to L-BFGS-B instead of
+    the augmented-Lagrangian outer loop (BUG-7).
+
+    With `partial`, other constraints are skipped instead of refusing: the
+    bounds found (None if there are none) go to the augmented Lagrangian's
+    inner L-BFGS-B, which projects iterates and the convergence-check
+    gradient, so a solution at an active bound is judged by the projected
+    gradient -- the one that actually vanishes there."""
+    sized = bound_rows(pb, partial)
+    if sized is None:
+        return None
+    off, rows = sized
+    lo, hi = np.full(off, -np.inf), np.full(off, np.inf)
+    found = False
+    for pos, op, right in rows:
+        try:
+            bound = float(np.asarray(ev.value(ev.eval(right, pb.env))))
+        except Exception:
+            if partial:
+                continue
+            return None
         found = True
         if op in (">=", ">"):
             lo[pos] = np.maximum(lo[pos], bound)
@@ -920,85 +973,6 @@ def is_quadratic(F, x0) -> bool:
     except Exception:
         return False
 
-
-def curvature_verdict(F, x, kind: str, H=None):
-    """Second-order evidence at the returned point. Returns (verdict, note).
-
-    An ill-conditioned basis is not a flat objective, so eigenvalue ratios
-    alone cannot decide (a resolved spectral problem reaches lambda_min /
-    lambda_max ~ 1e-9 while strictly convex), and a near-null eigenvalue is
-    not trustworthy either way: assembly round-off lifts an exact symmetry's
-    zero above any fixed tolerance. Three stages: Jacobi-scale the Hessian
-    (D^-1/2 H D^-1/2 removes basis-induced spread, keeps true null directions
-    null); accept only clearly positive curvature outright; and in the grey
-    zone ask the objective itself along the softest direction at two step
-    sizes, t and t/10. True quadratic curvature scales the second difference
-    by ~100; a straight step leaving a curved valley (or a quartic bottom)
-    scales it by ~10,000, and only the quadratic case counts as a rise -- a
-    curved valley of minimisers would otherwise read as rising at any single
-    step size."""
-    x = jnp.asarray(x, dtype=jnp.float64)
-    if H is None:
-        H = _hessian_fn(lambda z: F(z))(x)
-    H = np.atleast_2d(np.asarray(H))
-    n = H.shape[0]
-    if not np.all(np.isfinite(H)):
-        return None, ""
-    which = "maximum" if kind in ("argmax", "max") else "minimum"
-    d = np.diag(H)
-    s = np.where(d > 0, 1.0 / np.sqrt(np.where(d > 0, d, 1.0)), 1.0)
-    Hs = (H * s[:, None]) * s[None, :]
-    lam, vec = np.linalg.eigh(0.5 * (Hs + Hs.T))
-    lmax = float(np.max(np.abs(lam))) + 1e-300
-    tol = 1e3 * np.finfo(np.float64).eps * max(n, 4) * lmax
-    lmin = float(lam[0])
-    if lmin < -1e-8 * lmax:
-        # confidently negative curvature; mildly negative values near zero can
-        # be an epsilon-converged point's noise and go to the directional test
-        return "saddle", (f"the gradient vanishes but this is a saddle point, not a {which}: "
-                          f"the Hessian has a negative curvature direction -- try seeds 0..9 "
-                          "or an explicit start (start x: v0 on the strategy line)")
-    if lmin > 1e-8 * lmax:
-        return "strict", (f"a strict local {which}: the Hessian at the solution is positive "
-                          "definite; global optimality is still not checked")
-    ratio = lmin / lmax
-    v = s * vec[:, 0]
-    nv = float(np.linalg.norm(v))
-    if nv > 0:
-        v = jnp.asarray(v / nv)
-        t = 1.0 + float(jnp.linalg.norm(x))
-        try:
-            f0 = float(F(x))
-            fp, fm = float(F(x + t * v)), float(F(x - t * v))
-            fp1, fm1 = float(F(x + 0.1 * t * v)), float(F(x - 0.1 * t * v))
-            if all(map(np.isfinite, (f0, fp, fm, fp1, fm1))):
-                d2 = fp + fm - 2.0 * f0
-                d21 = fp1 + fm1 - 2.0 * f0
-                floor = 64 * np.finfo(np.float64).eps * (1.0 + abs(f0) + abs(fp) + abs(fm))
-                floor1 = 64 * np.finfo(np.float64).eps * (1.0 + abs(f0) + abs(fp1) + abs(fm1))
-                if d2 < -floor or d21 < -floor1:
-                    return "saddle", (f"the gradient vanishes but this is not a {which}: the "
-                                      "objective falls along the Hessian's softest direction "
-                                      "-- try seeds 0..9 or an explicit start (start x: v0 on the strategy line)")
-                if d2 > floor and d21 > floor1 and d2 < 1e3 * d21:
-                    # second differences scale like t^2: true curvature, not a
-                    # straight step out of a curved valley (which scales ~t^4)
-                    if lmin > tol:
-                        return "strict", (
-                            f"a strict local {which}: the Hessian at the solution is positive "
-                            "definite; global optimality is still not checked")
-                    return "strict", (
-                        f"a local {which}: the Hessian is badly conditioned "
-                        f"(lambda_min/lambda_max ~ {ratio:.1g}), but the objective rises "
-                        "along its softest direction; global optimality is still not checked")
-                return "flat", (f"the Hessian at the solution is singular or nearly so along "
-                                f"its softest direction, so the {which[:5]}izer is likely "
-                                "not unique (a flat or curved valley of solutions) -- or the "
-                                "curvature test is inconclusive")
-        except Exception:
-            pass
-    return "flat", (f"the Hessian is badly conditioned (lambda_min/lambda_max ~ {ratio:.1g}); "
-                    f"the {which[:5]}izer may not be unique")
 
 
 def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
@@ -1351,7 +1325,7 @@ def solve_differentiable(ev, sel: Selection):
         # it here would silently describe a different solution than the witness
         # every plain evaluation sees (SEL-21)
         return sel.witness.value
-    plan = strategy_plan(ev, label, None)
+    plan = strategy_plan(ev, label, None, origin=sel.origin)
     modes = {}
     if plan.samples:        # samples/quad on the via line hold here too, not
         modes["samples"] = plan.samples     # only on the non-traced path

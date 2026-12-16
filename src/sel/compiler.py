@@ -1217,15 +1217,6 @@ class Compiler:
             self.emit(f"    return {py}_solve()[1]['objective']")
         self.selections.append(name)
 
-    @staticmethod
-    def bounds_literal(bb) -> str:
-        lo, hi = bb
-        inf = float("inf")
-        fmt = lambda arr: "[" + ", ".join(
-            "-np.inf" if x == -inf else "np.inf" if x == inf else repr(float(x))
-            for x in arr) + "]"
-        return f"({fmt(lo)}, {fmt(hi)})"
-
     def via_stages(self, name: str, plan) -> list:
         """[(method, args_code)] per chained stage (via a >> b), or a single
         entry mirroring plan.method/plan.args."""
@@ -1290,7 +1281,7 @@ class Compiler:
         return sel, plan, pb
 
     def compile_selection(self, name, d):
-        from .solvers import box_bounds, is_quadratic, nonsmooth_parts
+        from .solvers import bound_rows, box_bounds, is_quadratic, nonsmooth_parts
         from .values import ChebNFn
         nd = push_where(d.body, d.where)
         if isinstance(nd.body, N.Binder) and nd.body.kind in ("min", "max") and \
@@ -1302,20 +1293,34 @@ class Compiler:
         if pb.nested_constrained:
             raise CompileError(f"'{name}': an inner selection with inequality constraints "
                                "cannot be differentiated, so it is not compiled")
+        # Simple bounds are emitted as expressions over the data, never as the
+        # example data's values: `st x <= cap` compiled with cap = 1 must still
+        # clamp at 2.5 when the compiled program is run with cap = 2.5. The
+        # structural pass (which constraints count as bounds, which positions
+        # they pin) is shared with the interpreter via bound_rows; only the
+        # right-hand sides differ, evaluated there, emitted here.
         bounds, eq_list, ineq_list = None, [], []
         if pb.cons:
-            bb = box_bounds(self.prog.ev, pb)
-            if bb is not None:
-                bounds = bb
-            else:
+            sized = bound_rows(pb)
+            if sized is not None and box_bounds(self.prog.ev, pb) is not None:
+                try:
+                    size, rows = sized
+                    bounds = (size, [(pos, op, self.expr(right, Scope()))
+                                     for pos, op, right in rows])
+                except CompileError:
+                    bounds = None       # a right side the emitter cannot express
+            if bounds is None:
                 for c in pb.cons:
                     (eq_list if self.is_equality(c) else ineq_list).append(c)
         sc = Scope()
         var_lines, init_items, module_groups = [], [], []
         starts = dict(plan.start)
+        starts_ast = dict(plan.start_ast)
         sole = [g.name for g in pb.groups if g.kind in ("var", "fun")]
         if "" in starts and len(sole) == 1:
             starts[sole[0]] = starts.pop("")
+        if "" in starts_ast and len(sole) == 1:
+            starts_ast[sole[0]] = starts_ast.pop("")
         for g in pb.groups:
             if g.kind == "var":
                 s = g.slots[0]
@@ -1323,8 +1328,13 @@ class Compiler:
                 sc.syms[g.name] = Sym(pv, "tensor", len(s.shape))
                 var_lines.append(f"{pv} = params[{g.name!r}]")
                 if g.name in starts:
-                    lit = np.asarray(starts[g.name], dtype=np.float64).tolist()
-                    init_items.append(f"{g.name!r}: jnp.broadcast_to(jnp.asarray({lit!r}, "
+                    # emit the start as its expression: `start x: a` must read
+                    # the data the compiled program is RUN with, not the data
+                    # it was compiled against
+                    src_code = self.expr(starts_ast[g.name], Scope()) \
+                        if g.name in starts_ast else repr(
+                            np.asarray(starts[g.name], dtype=np.float64).tolist())
+                    init_items.append(f"{g.name!r}: jnp.broadcast_to(jnp.asarray({src_code}, "
                                       f"dtype=jnp.float64), {tuple(s.shape)!r})")
                 else:
                     init_items.append(f"{g.name!r}: jnp.zeros({tuple(s.shape)!r})")
@@ -1347,16 +1357,29 @@ class Compiler:
                 raise CompileError(f"'{name}': {g.kind} variables are not compiled yet")
         self.quad_opt = plan.quad
         sign = -1.0 if node.kind == "argmax" else 1.0
+        kinks = nonsmooth_parts(node, self.prog.ev, self.prog.globals)
         method = plan.method or (
             "lbfgs" if module_groups
             else "newton" if pb.x0.size <= 400
-            else "newton" if not pb.cons and not nonsmooth_parts(node, self.prog.ev, self.prog.globals)
+            else "newton" if not pb.cons and not kinks
             and is_quadratic(pb.F, pb.x0)
             else "lbfgs")
         if bounds is not None:
             method = "lbfgs"           # simple bounds go to L-BFGS-B
         self.emit("")
         self.emit(f"# ---- {name}: {node.kind}" + (f", solved with {plan.text}" if plan.text else ""))
+        if bounds is not None:
+            size, rows = bounds
+            self.emit(f"{py}_lo = np.full({size}, -np.inf)")
+            self.emit(f"{py}_hi = np.full({size}, np.inf)")
+            for pos, op, code in rows:
+                arr, fn = ("lo", "np.maximum") if op in (">=", ">") else ("hi", "np.minimum")
+                if len(pos) and np.array_equal(pos, np.arange(pos[0], pos[-1] + 1)):
+                    pos_lit = f"{int(pos[0])}:{int(pos[-1]) + 1}"
+                else:
+                    pos_lit = "[" + ", ".join(str(int(i)) for i in pos) + "]"
+                self.emit(f"{py}_{arr}[{pos_lit}] = {fn}({py}_{arr}[{pos_lit}], "
+                          f"float(np.asarray({code})))")
         smp = f", samples={plan.samples}" if plan.samples else ""      # strategy `samples S`
         self.emit(f"def {py}_objective(params, cx=CX{smp}):")
         outer = self.in_block(self.block.indent + 1)
@@ -1413,8 +1436,10 @@ class Compiler:
                 extra += f", decay={plan.decay!r}"
             if plan.measure:
                 extra += f", measure={int(plan.measure)}"
+            if kinks:
+                extra += ", curv=False"    # differencing on a kinked objective misleads
             if bounds is not None:
-                extra += f", bounds={self.bounds_literal(bounds)}"
+                extra += f", bounds=({py}_lo, {py}_hi)"
             if eq_list:
                 extra += f", eq={py}_constraints"
             if ineq_list:

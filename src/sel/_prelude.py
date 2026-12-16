@@ -706,6 +706,87 @@ def _dense_hessian(f):
     return H
 
 
+def curvature_verdict(F, x, kind: str, H=None):
+    """Second-order evidence at the returned point. Returns (verdict, note).
+
+    An ill-conditioned basis is not a flat objective, so eigenvalue ratios
+    alone cannot decide (a resolved spectral problem reaches lambda_min /
+    lambda_max ~ 1e-9 while strictly convex), and a near-null eigenvalue is
+    not trustworthy either way: assembly round-off lifts an exact symmetry's
+    zero above any fixed tolerance. Three stages: Jacobi-scale the Hessian
+    (D^-1/2 H D^-1/2 removes basis-induced spread, keeps true null directions
+    null); accept only clearly positive curvature outright; and in the grey
+    zone ask the objective itself along the softest direction at two step
+    sizes, t and t/10. True quadratic curvature scales the second difference
+    by ~100; a straight step leaving a curved valley (or a quartic bottom)
+    scales it by ~10,000, and only the quadratic case counts as a rise -- a
+    curved valley of minimisers would otherwise read as rising at any single
+    step size."""
+    x = jnp.asarray(x, dtype=jnp.float64)
+    if H is None:
+        H = _dense_hessian(lambda z: F(z))(x)
+    H = np.atleast_2d(np.asarray(H))
+    n = H.shape[0]
+    if not np.all(np.isfinite(H)):
+        return None, ""
+    which = "maximum" if kind in ("argmax", "max") else "minimum"
+    d = np.diag(H)
+    s = np.where(d > 0, 1.0 / np.sqrt(np.where(d > 0, d, 1.0)), 1.0)
+    Hs = (H * s[:, None]) * s[None, :]
+    lam, vec = np.linalg.eigh(0.5 * (Hs + Hs.T))
+    lmax = float(np.max(np.abs(lam))) + 1e-300
+    tol = 1e3 * np.finfo(np.float64).eps * max(n, 4) * lmax
+    lmin = float(lam[0])
+    if lmin < -1e-8 * lmax:
+        # confidently negative curvature; mildly negative values near zero can
+        # be an epsilon-converged point's noise and go to the directional test
+        return "saddle", (f"the gradient vanishes but this is a saddle point, not a {which}: "
+                          f"the Hessian has a negative curvature direction -- try seeds 0..9 "
+                          "or an explicit start (start x: v0 on the strategy line)")
+    if lmin > 1e-8 * lmax:
+        return "strict", (f"a strict local {which}: the Hessian at the solution is positive "
+                          "definite; global optimality is still not checked")
+    ratio = lmin / lmax
+    v = s * vec[:, 0]
+    nv = float(np.linalg.norm(v))
+    if nv > 0:
+        v = jnp.asarray(v / nv)
+        t = 1.0 + float(jnp.linalg.norm(x))
+        try:
+            f0 = float(F(x))
+            fp, fm = float(F(x + t * v)), float(F(x - t * v))
+            fp1, fm1 = float(F(x + 0.1 * t * v)), float(F(x - 0.1 * t * v))
+            if all(map(np.isfinite, (f0, fp, fm, fp1, fm1))):
+                d2 = fp + fm - 2.0 * f0
+                d21 = fp1 + fm1 - 2.0 * f0
+                floor = 64 * np.finfo(np.float64).eps * (1.0 + abs(f0) + abs(fp) + abs(fm))
+                floor1 = 64 * np.finfo(np.float64).eps * (1.0 + abs(f0) + abs(fp1) + abs(fm1))
+                if d2 < -floor or d21 < -floor1:
+                    return "saddle", (f"the gradient vanishes but this is not a {which}: the "
+                                      "objective falls along the Hessian's softest direction "
+                                      "-- try seeds 0..9 or an explicit start (start x: v0 on the strategy line)")
+                if d2 > floor and d21 > floor1 and d2 < 1e3 * d21:
+                    # second differences scale like t^2: true curvature, not a
+                    # straight step out of a curved valley (which scales ~t^4)
+                    if lmin > tol:
+                        return "strict", (
+                            f"a strict local {which}: the Hessian at the solution is positive "
+                            "definite; global optimality is still not checked")
+                    return "strict", (
+                        f"a local {which}: the Hessian is badly conditioned "
+                        f"(lambda_min/lambda_max ~ {ratio:.1g}), but the objective rises "
+                        "along its softest direction; global optimality is still not checked")
+                return "flat", (f"the Hessian at the solution is singular or nearly so along "
+                                f"its softest direction, so the {which[:5]}izer is likely "
+                                "not unique (a flat or curved valley of solutions) -- or the "
+                                "curvature test is inconclusive")
+        except Exception:
+            pass
+    return "flat", (f"the Hessian is badly conditioned (lambda_min/lambda_max ~ {ratio:.1g}); "
+                    f"the {which[:5]}izer may not be unique")
+
+
+
 def newton(f, x0, max_iter=100):
     """Damped Newton with backtracking; exact in one step on quadratics.
     Above 400 unknowns the step is matrix-free (CG on Hessian-vector products)."""
@@ -913,7 +994,7 @@ def unrolled(rule, f, x0, lr, steps, base):
 
 
 def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, cx=None,
-          warmup=0, decay=None, measure=None, bounds=None, eq=None, ineq=None):
+          warmup=0, decay=None, measure=None, bounds=None, eq=None, ineq=None, curv=True):
     """Minimise sign * objective(params, cx) with the named method; returns (params, info).
 
     `seed` drives the solver's own step keys; the context `cx` carries the
@@ -972,6 +1053,20 @@ def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, c
     x, info = {"newton": newton, "lsq": newton, "lbfgs": lbfgs, "bfgs": bfgs}[method](
         f, x0, *(int(a) for a in (args or ())))
     info["objective"] = float(objective(unravel(x), cx))
+    # second-order evidence at the solution, as the interpreter applies it: a
+    # vanished gradient at a saddle is not convergence (the interpreter and
+    # this code share one curvature_verdict, so the verdicts cannot drift)
+    if curv and info.get("converged") and 0 < x.size <= 400 \
+            and np.isfinite(info["objective"]):
+        try:
+            verdict, note = curvature_verdict(
+                f, x, "argmax" if sign < 0 else "argmin")
+        except Exception:
+            verdict, note = None, ""
+        if verdict == "saddle":
+            info["converged"] = False
+        if verdict is not None:
+            info["note"] = note
     return unravel(x), info
 
 

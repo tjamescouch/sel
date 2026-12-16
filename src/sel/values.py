@@ -192,9 +192,10 @@ class Store:
 class Thunk:
     """A lazily evaluated definition."""
 
-    def __init__(self, compute, name: str):
+    def __init__(self, compute, name: str, node=None):
         self.compute = compute
         self.name = name
+        self.node = node         # the Def (or tuple of Defs) this computes, for syntax scans
         self.running = False
         self.cached = None       # (store version, value) when the value read slots
 
@@ -246,9 +247,11 @@ class Builtin(Fn):
 
 
 class Closure(Fn):
-    def __init__(self, params: tuple, body, env: Env, name: str = "lambda", index=None):
+    def __init__(self, params: tuple, body, env: Env, name: str = "lambda", index=None,
+                 origin=None):
         self.params, self.body, self.env, self.name = params, body, env, name
         self.index = index        # for f(x)[i] = ...: the index names
+        self.origin = origin      # the Def this closure came from, for strategy identity
         self._slots_busy = False
 
     def call(self, ev, args):
@@ -257,12 +260,13 @@ class Closure(Fn):
         bound = dict(zip(self.params, args))
         if len(args) < len(self.params):
             rest = self.params[len(args):]
-            return Closure(rest, self.body, self.env.child(bound), self.name, self.index)
+            return Closure(rest, self.body, self.env.child(bound), self.name, self.index,
+                           self.origin)
         env = self.env.child(bound)
         if self.index is not None:
             return ev.pointwise(self.index, self.body, env, self.name)
         v = ev.eval(self.body, env)
-        return ev.label(v, self.name)
+        return ev.label(v, self.name, origin=self.origin)
 
     def slots(self, ev):
         if self._slots_busy:
@@ -753,6 +757,9 @@ class Selection:
 
     def __init__(self, node, env: Env, label: str | None = None):
         self.node, self.env, self.label = node, env, label
+        self.origin = None       # the Def this was the value of, if any: strategy
+                                 # lines attach to the top-level definition, not
+                                 # to every selection that shares its name
         self.witness = None
 
     def __repr__(self) -> str:

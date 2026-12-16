@@ -438,7 +438,15 @@ class Evaluator:
         structural = isinstance(v, (Fn, Selection, DataSet))
         plain = (not self.discovery and self.slot_reads == reads
                  and not isinstance(v, jax.core.Tracer) and not poison(v))
-        if structural or plain:
+        # Permanent replacement is only sound in the plain state: a value
+        # computed under a solve's modes (samples, quad scale, noise) is that
+        # mode's value, not the definition's. Without this guard, `fit via
+        # newton samples 4` left its 4-sample average bound to a global `m`
+        # forever, and the under-resolution probe could not see through a
+        # definition (the scaled rerun read the cached number and reported
+        # converged). Mode-dependent values fall through to the mode-keyed
+        # caches below.
+        if structural or (plain and self.plain_state()):
             env.vars[name] = v
         elif (self.slot_reads != reads and self.plain_state() and not poison(v)
               and not isinstance(v, jax.core.Tracer)):
@@ -499,9 +507,10 @@ class Evaluator:
             raise SelError(f"the objective of '{label}' has shape {a.shape}; a selection needs a scalar")
         return a
 
-    def label(self, v, name: str):
+    def label(self, v, name: str, origin=None):
         if isinstance(v, Selection) and v.label is None:
             v.label = name
+            v.origin = origin
         return v
 
     # ---------------------------------------------------------------- definitions
@@ -528,7 +537,8 @@ class Evaluator:
                 scc = coupled[name]
                 sub = {m: groups[m] for m in scc}
                 env.vars[name] = Thunk(
-                    lambda n=name, s=scc, sub=sub: self.mutual_recurrence(s, sub, env)[n], name)
+                    lambda n=name, s=scc, sub=sub: self.mutual_recurrence(s, sub, env)[n],
+                    name, node=group)
                 continue
             if not isinstance(group, tuple) and group.params is None and group.index is None:
                 loose = [t for t in sorted(def_free_names(group) & set(rec_index))
@@ -544,7 +554,8 @@ class Evaluator:
                             f"a function of what it reads")
                     env.vars[name] = Thunk(alias_error, name)
                     continue
-            env.vars[name] = Thunk(lambda g=group: self.def_value(g, env), name)
+            env.vars[name] = Thunk(lambda g=group: self.def_value(g, env), name,
+                                   node=group)
 
     def def_value(self, d, env: Env):
         if isinstance(d, tuple):                      # several equations for one name
@@ -554,11 +565,11 @@ class Evaluator:
             if not all(isinstance(i, (N.Name, N.BindIn)) for i in d.index):
                 raise SelError(f"'{d.name}': recurrences with base cases (s[0] = ...) are not supported yet")
             if d.params is not None:
-                return Closure(d.params, body, env, d.name, index=d.index)
+                return Closure(d.params, body, env, d.name, index=d.index, origin=d)
             return self.pointwise(d.index, body, env, d.name)
         if d.params is not None:
-            return Closure(d.params, body, env, d.name)
-        return self.label(self.eval(body, env), d.name)
+            return Closure(d.params, body, env, d.name, origin=d)
+        return self.label(self.eval(body, env), d.name, origin=d)
 
     def def_index(self, items: tuple, env: Env, name: str):
         """A definition's index names, plus [lo, hi) for explicit ranges (y[i: 0..n])."""
@@ -642,7 +653,8 @@ class Evaluator:
         carry0 = jnp.stack([jnp.asarray(base_vals[k], dtype=jnp.float64) for k in range(K)])
 
         if any(isinstance(n, N.Binder) and n.kind in N.SELECTION_KINDS for n in walk(body)):
-            return self.selection_recurrence(name, t, body, env, carry0, K, explicit)
+            return self.selection_recurrence(name, t, body, env, carry0, K, explicit,
+                                             origin=defs)
 
         probe = Probe(t)
         rep = self.value(self.eval(body, env.child({t: probe, name: RecView(name, carry0, K)})))
@@ -758,7 +770,8 @@ class Evaluator:
         _, rest = jax.lax.scan(step, carry0, jnp.arange(Kk, T))
         return {m: jnp.concatenate([carry0[m], rest[m]]) for m in names}
 
-    def selection_recurrence(self, name, t, body, env, carry0, K, explicit=None):
+    def selection_recurrence(self, name, t, body, env, carry0, K, explicit=None,
+                             origin=None):
         """th[k] = @ J(?W, th[k-1]): an iterated selection, e.g. a policy-improvement loop.
 
         Each step's selection is solved by its strategy (a fixed number of Adam
@@ -808,6 +821,7 @@ class Evaluator:
                 v = self.eval(body, env.child({t: ti, name: RecView(name, carry, K)}))
                 if isinstance(v, Selection) and v.label is None:
                     v.label = name
+                    v.origin = origin
                 v = jnp.asarray(self.value(v), dtype=jnp.float64)
             return jnp.concatenate([carry[1:], v[None]]), v
 

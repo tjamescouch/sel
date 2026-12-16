@@ -13,7 +13,7 @@ from . import nodes as N
 from .builtins import make_builtins
 from .evaluator import Evaluator
 from .parser import parse, parse_expr
-from .values import (Builtin, DataSet, Fn, ModuleCtor, SelError, Selection, Witness)
+from .values import (Builtin, DataSet, Fn, ModuleCtor, SelError, Selection, Thunk, Witness)
 
 
 def to_value(v):
@@ -95,6 +95,17 @@ class Program:
         for name, v in (data or {}).items():
             self.globals.vars[name] = to_value(v)
         self.ev.bind_defs(self.globals, [s for s in self.stmts if isinstance(s, N.Def)])
+        # which Def each top-level name denotes: a strategy line (`fit via ...`)
+        # binds to this definition, not to every selection labelled 'fit' (a
+        # local where-def that shadows the name must not pick up the via line)
+        self.def_origin = {n: v.node for n, v in self.globals.vars.items()
+                           if isinstance(v, Thunk) and v.node is not None}
+        # run() publishes solved unknowns here, an overlay the program's own
+        # definitions never see: a definition means the same thing before and
+        # after a solve (an implicit reduction index must not become a solved
+        # scalar). Ad-hoc evaluation (p.eval, p["name"], strategy lines) reads
+        # through the overlay and sees globals plus the published solutions.
+        self.scope = self.globals.child()
         for s in self.stmts:
             if isinstance(s, N.Def):
                 continue
@@ -108,7 +119,7 @@ class Program:
                 self.exprs.append(s.expr)
 
     def __getitem__(self, name: str):
-        return self.ev.lookup(self.globals, name)
+        return self.ev.lookup(self.scope, name)
 
     def selections(self) -> list[str]:
         """Names of top-level definitions that are selections."""
@@ -157,7 +168,7 @@ class Program:
                 continue
             if k in self._published or not self.globals.has(k):
                 self._published.add(k)
-                self.globals.vars[k] = val.fn if hasattr(val, "fn") else jnp.asarray(val)
+                self.scope.vars[k] = val.fn if hasattr(val, "fn") else jnp.asarray(val)
         return w
 
     def fn(self, name: str, grid: bool = False):
@@ -184,7 +195,7 @@ class Program:
     def eval(self, expr):
         """Evaluate an expression (source text or syntax node) in the program's scope."""
         node = parse_expr(expr) if isinstance(expr, str) else expr
-        return to_python(self.ev.value(self.ev.eval(node, self.globals)))
+        return to_python(self.ev.value(self.ev.eval(node, self.scope)))
 
     # ------------------------------------------------- sweep / refine / edit
 
