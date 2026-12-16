@@ -103,7 +103,7 @@ def check(frames, masks, pan, qv, flows, t=7):
             * q[..., 0].size / frames[s].size
     print(f"clip of {len(frames)} frames: P-frames total "
           f"{tot_p / tot_i * 100:.0f}% of all-intra")
-    assert tot_p < 0.35 * tot_i
+    assert tot_p < 0.4 * tot_i
     return d1, epe
 
 

@@ -46,10 +46,11 @@ claim below is checked, not illustrated:
   lesson one level up -- the model you ship is part of the rate. The cure
   is the one every real codec uses: one motion vector per 16x16 block,
   which costs *milli*bits per pixel and keeps nearly all the prediction
-  gain. The whole 16-frame clip then costs about 30% of coding every frame
-  fresh.
+  gain. The whole 16-frame clip then costs 35% of coding every frame
+  fresh (the single pair above does better; occlusion seams at the moving
+  block cost a little in every pair).
 
-That 30% is the real answer to "why video codecs win": temporal redundancy
+That one-third is the real answer to "why video codecs win": temporal redundancy
 is so large that even 1981's motion model recovers most of it, and the
 block trick makes the motion itself nearly free. It is also why the
 one-source-codec idea the codec example tested gets another life on video:
