@@ -43,10 +43,12 @@ class Ctx:
         """Witness measurement on n fixed sampled rows (None: the full data)."""
         return Ctx(self.seed, self.noise, None, None, n) if n else self
 
-    def draw_key(self, site=0):
+    def draw_key(self, site=0, dk=()):
         key = jax.random.fold_in(jax.random.PRNGKey(self.seed), 7919)
         key = jax.random.fold_in(key, int(site))
         for k in self.noise:
+            key = jax.random.fold_in(key, k)
+        for k in dk:
             key = jax.random.fold_in(key, k)
         return key
 
@@ -299,6 +301,13 @@ class Windows(Data):
     def __init__(self, tokens, n):
         self.tokens, self.width = jnp.asarray(tokens, dtype=jnp.int32), int(n)
         self.n = int(self.tokens.shape[0] - n)
+        self._arrays = None
+
+    @property
+    def arrays(self):
+        if self._arrays is None:
+            self._arrays = self.take(jnp.arange(self.n))
+        return self._arrays
 
     def take(self, idx):
         n = self.width
@@ -341,6 +350,41 @@ class Cat:
         self.probs, self.support = probs, support
 
 
+def widen(v):
+    """Small integers widen to int64: SEL arithmetic is real arithmetic, and
+    uint8 wraparound (SEL-14) or int32 overflow when squared (SEL-24) is
+    never what a program means; the interpreter's to_value exactly."""
+    a = np.asarray(v)
+    if a.dtype.kind in "iu" and a.dtype.itemsize < 8:
+        a = a.astype(np.int64)
+    return jnp.asarray(a)
+
+
+def ck(x, idx, where=""):
+    """Checked indexing: a concrete index into a known (static) shape raises
+    at trace time where the interpreter raises, instead of letting the JAX
+    gather clamp silently (SEL-22). Traced indices pass through."""
+    shp = getattr(x, "shape", None)
+    if shp is not None:
+        for axis, i in enumerate(idx):
+            if axis >= len(shp):
+                break
+            n = shp[axis]
+            if isinstance(i, (jnp.ndarray, np.ndarray)) and not isinstance(i, jax.core.Tracer) \
+                    and jnp.ndim(i) == 0 and jnp.issubdtype(jnp.asarray(i).dtype, jnp.integer):
+                i = int(i)
+            if isinstance(i, (int, np.integer)):
+                if i >= n or i < -n:
+                    raise IndexError(f"{where}: index {i} is out of bounds for axis {axis}, "
+                                     f"which has {n} entries")
+            elif isinstance(i, slice):
+                for v in (i.start, i.stop):
+                    if isinstance(v, (int, np.integer)) and (v > n or v < -n):
+                        raise IndexError(f"{where}: the slice runs to {v} on axis {axis}, "
+                                         f"which has {n} entries")
+    return x[idx if len(idx) != 1 else idx[0]]
+
+
 def probs_of(P):
     return P.probs if isinstance(P, Cat) else P
 
@@ -359,11 +403,12 @@ def expect_cat(P, fn):
     return jnp.tensordot(p, vals, axes=(0, 0))
 
 
-def draw(P, G, cx, site=0):
+def draw(P, G, cx, site=0, dk=()):
     """G samples from a discrete distribution, fixed for this context.
 
-    site numbers the call in the program, so separate draws are independent."""
-    idx = jax.random.categorical(cx.draw_key(site), jnp.log(probs_of(P)), shape=(int(G),))
+    site numbers the call in the program, and dk carries the enclosing call
+    sites and row indices, so separate draws are independent (SEL-17)."""
+    idx = jax.random.categorical(cx.draw_key(site, dk), jnp.log(probs_of(P)), shape=(int(G),))
     return idx if not isinstance(P, Cat) or P.support is None else P.support[idx]
 
 
@@ -491,7 +536,26 @@ def solve_kkt(f, ceq, x0):
         return jnp.concatenate([gL, jnp.ravel(ceq(x))])
 
     z0 = jnp.concatenate([x0, jnp.zeros(m)])
-    z = jax.lax.custom_root(kkt, z0, lambda gf, w: _newton_root(gf, w),
+
+    def kkt_solve(gf, w0):
+        # descend first on an augmented Lagrangian ladder, then polish on the
+        # KKT system, kept only in the same basin: Newton alone lands on any
+        # stationary point, a maximum as happily as the minimum (SEL-19); the
+        # interpreter's nested constrained solve exactly
+        xx, lam = w0[:n], jnp.zeros(m)
+        for rho in (10.0, 100.0, 1000.0):
+            def phi(v, lam=lam, rho=rho):
+                r = jnp.ravel(ceq(v))
+                return f(v) + lam @ r + 0.5 * rho * jnp.sum(r * r)
+            xx = _descent_root(phi, jax.grad(phi), xx)
+            lam = lam + rho * jnp.ravel(ceq(xx))
+        za = jnp.concatenate([xx, lam])
+        zp = _newton_root(gf, za)
+        ok = (jnp.linalg.norm(gf(zp)) <= 1e-8 * (1.0 + jnp.linalg.norm(zp))) \
+            & (f(zp[:n]) <= f(xx) + 1e-9 * (1.0 + jnp.abs(f(xx))))
+        return jnp.where(ok, zp, za)
+
+    z = jax.lax.custom_root(kkt, z0, kkt_solve,
                             lambda gf, y: _min_norm(jax.jacobian(gf)(y), y))
     return z[:n]
 
@@ -936,7 +1000,11 @@ def split(d, frac, part, seed=0):
     cut = int(round(float(frac) * n))
     if isinstance(d, Windows):
         # contiguous, with the straddling windows dropped, so no test target
-        # ever appears in a training window (SEL-7); the interpreter exactly
+        # ever appears in a training window (SEL-7); each part is again a
+        # window set, so splitting it again stays contiguous (SEL-18)
+        toks = d.tokens[:cut] if part == "train" else d.tokens[cut:]
+        if toks.shape[0] > d.width:
+            return Windows(toks, d.width)
         idx = np.arange(0, max(cut - d.width, 0)) if part == "train" else np.arange(cut, n)
         return Data(*d.take(jnp.asarray(idx)))
     order = np.random.default_rng(seed).permutation(n)

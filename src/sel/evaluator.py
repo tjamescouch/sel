@@ -276,6 +276,7 @@ class Evaluator:
         self.nested_constrained = False
         self.slot_reads = 0
         self.noise_ctx: tuple = ()  # indices of enclosing data rows, for per-row randomness
+        self.draw_ctx: tuple = ()   # call-site tags and index values enclosing a draw (SEL-17)
         self.noise_slots: dict = {}
         self.samples = 64           # Monte Carlo samples per expectation
         self.samples0 = None        # the program-level default, for cache safety
@@ -385,7 +386,8 @@ class Evaluator:
         what a later plain evaluation would see: safe to cache by store version."""
         return (not self.discovery and not self.tracing and self.step_key is None
                 and not self.overrides and self.touched is None and self.measure is None
-                and self.noise_ctx == () and self.quad_scale == 1 and not self.grid_axes
+                and self.noise_ctx == () and self.draw_ctx == ()
+                and self.quad_scale == 1 and not self.grid_axes
                 and (self.samples0 is None or self.samples == self.samples0))
 
     def force_thunk(self, env: Env, name: str, t: Thunk):
@@ -780,30 +782,80 @@ class Evaluator:
         key = jax.random.fold_in(key, int(site))
         for k in self.noise_ctx:
             key = jax.random.fold_in(key, k)
+        for k in self.draw_ctx:
+            key = jax.random.fold_in(key, k)
         return key
+
+    def _draw_maps(self):
+        """One syntax walk: draw sites, call-site tags, and which definition
+        names can reach a draw through calls (SEL-17)."""
+        if getattr(self, "_draw_tags", None) is not None:
+            return
+        from dataclasses import fields, is_dataclass
+        sites, calls, defs = [], [], {}        # defs: name -> (bodies, called names)
+
+        def walk(n, ctx=None):
+            if isinstance(n, (tuple, list)):
+                for x in n:
+                    walk(x, ctx)
+                return
+            if not is_dataclass(n):
+                return
+            if isinstance(n, N.Call):
+                calls.append(n)
+                if isinstance(n.fn, N.Name):
+                    if n.fn.id == "draw":
+                        sites.append(n)
+                    if ctx is not None:
+                        ctx.add(n.fn.id)
+            if isinstance(n, N.Def):
+                inner = defs.setdefault(n.name, set())
+                for f in fields(n):
+                    walk(getattr(n, f.name), inner)
+                return
+            if isinstance(n, Let):
+                for d in n.defs:
+                    inner = defs.setdefault(d.name, set())
+                    walk(d, inner)
+                walk(n.body, ctx)
+                return
+            for f in fields(n):
+                walk(getattr(n, f.name), ctx)
+
+        walk(getattr(self.prog, "stmts", ()))
+        reach = {n for n, called in defs.items() if "draw" in called}
+        while True:
+            grew = {n for n, called in defs.items() if called & reach} - reach
+            if not grew:
+                break
+            reach |= grew
+        self._draw_nodes = sites + calls              # keep the ids alive
+        self._draw_tags = {id(n): i for i, n in enumerate(sites)}
+        self._call_tags = {id(n): i for i, n in enumerate(calls)}
+        self._draw_names = reach
+        self._draw_mention: dict = {}
 
     def draw_site_tag(self, node) -> int:
         """The syntax-order number of a draw(...) call site in the program."""
-        if getattr(self, "_draw_tags", None) is None:
-            from dataclasses import fields, is_dataclass
-            sites = []
-
-            def walk(n):
-                if isinstance(n, (tuple, list)):
-                    for x in n:
-                        walk(x)
-                    return
-                if not is_dataclass(n):
-                    return
-                if isinstance(n, N.Call) and isinstance(n.fn, N.Name) and n.fn.id == "draw":
-                    sites.append(n)
-                for f in fields(n):
-                    walk(getattr(n, f.name))
-
-            walk(getattr(self.prog, "stmts", ()))
-            self._draw_nodes = sites                      # keep the ids alive
-            self._draw_tags = {id(n): i for i, n in enumerate(sites)}
+        self._draw_maps()
         return self._draw_tags.get(id(node), 0)
+
+    def call_site_tag(self, node) -> int:
+        """The syntax-order number of any call site in the program."""
+        self._draw_maps()
+        return self._call_tags.get(id(node), 0)
+
+    def mentions_draw(self, body) -> bool:
+        """Whether evaluating body can reach a draw(...), directly or through
+        a named definition. Memoized by node identity."""
+        self._draw_maps()
+        hit = self._draw_mention.get(id(body))
+        if hit is None:
+            hit = any(isinstance(n, N.Call) and isinstance(n.fn, N.Name)
+                      and (n.fn.id == "draw" or n.fn.id in self._draw_names)
+                      for n in walk(body))
+            self._draw_mention[id(body)] = hit
+        return hit
 
     def einstein(self, body, bound: set, env: Env):
         """Sum each additive term over its free indices (Einstein convention)."""
@@ -1090,6 +1142,11 @@ class Evaluator:
             raise SelError(f"{src(node.fn)} is not a function")
         if isinstance(f, DrawFn):
             self.draw_site = self.draw_site_tag(node)      # SEL-5: per-site randomness
+        if isinstance(f, Closure) and self.mentions_draw(f.body):
+            # a draw inside a helper: fold this call site into the key, so two
+            # calls of the helper are independent samples, not copies (SEL-17)
+            with self.mode(draw_ctx=self.draw_ctx + (self.call_site_tag(node),)):
+                return f.call(self, args)
         return f.call(self, args)
 
     def par_fn(self, node, env):
@@ -1259,8 +1316,14 @@ class Evaluator:
         if self.discovery or poison(rep):
             return rep, sizes, None
 
+        rows_draw = self.mentions_draw(body)
+
         def f(*idx):
-            v = self.value(self.eval(body, env.child(dict(zip(names, idx)))))
+            # a draw in an indexed definition: fold the index values into the
+            # key, so each row gets its own samples (SEL-17)
+            ctx = self.draw_ctx + tuple(idx) if rows_draw else self.draw_ctx
+            with self.mode(draw_ctx=ctx):
+                v = self.value(self.eval(body, env.child(dict(zip(names, idx)))))
             if isinstance(v, (Fn, tuple)) or poison(v):
                 raise SelError(f"{src(body)} must be a tensor for every index")
             return jnp.asarray(v)
@@ -1523,6 +1586,22 @@ class Evaluator:
         ok = self.grid_ok.get(key)
         if ok is False:
             return None
+        try:
+            G = self._grid_eval(node, env, names, ts)
+            if G is None:
+                return None
+        except Exception:
+            self.grid_ok[key] = False
+            return None
+        if ok is None:
+            if isinstance(G, jax.core.Tracer):
+                return None             # cannot verify inside a trace: stay on the safe path
+            ok = self._grid_agrees(node, env, names, ts)
+            self.grid_ok[key] = ok
+        return G if ok else None
+
+    def _grid_eval(self, node, env, names: list, ts: list):
+        """The integrand on broadcast grid axes, or None when it poisons."""
         d = len(names)
         bound, ids = {}, set()
         for k, (nm, t) in enumerate(zip(names, ts)):
@@ -1530,26 +1609,56 @@ class Evaluator:
                 [len(t) if j == k else 1 for j in range(d)])
             bound[nm] = arr
             ids.add(id(arr))
-        try:
-            with self.mode(grid_axes=self.grid_axes | ids):
-                v = self.value(self.eval(node.body, env.child(bound)))
-            if poison(v):
-                return None
-            G = jnp.broadcast_to(jnp.asarray(v, dtype=jnp.float64),
-                                 tuple(len(t) for t in ts))
-        except Exception:
-            self.grid_ok[key] = False
+        with self.mode(grid_axes=self.grid_axes | ids):
+            v = self.value(self.eval(node.body, env.child(bound)))
+        if poison(v):
             return None
-        if ok is None:
-            if isinstance(G, jax.core.Tracer):
-                return None             # cannot verify inside a trace: stay on the safe path
-            ok = self._grid_agrees(node, env, names, ts, G)
-            self.grid_ok[key] = ok
-        return G if ok else None
+        return jnp.broadcast_to(jnp.asarray(v, dtype=jnp.float64),
+                                tuple(len(t) for t in ts))
 
-    def _grid_agrees(self, node, env, names: list, ts: list, G) -> bool:
-        """Does the grid evaluation match point evaluation at sampled nodes?"""
+    def _randomized_env(self, body, env, skip, rng, _seen=None):
+        """env overlaid with generic non-zero values for every float binding
+        the integrand's free names reach, closures rebuilt recursively: the
+        separability verdict is keyed by structure, so it must be judged at
+        generic values -- a coefficient of zero hides a term that is not
+        separable (SEL-20). Integers stay as they are: they are sizes and
+        indices, not coefficients."""
+        seen = _seen if _seen is not None else set()
+        repl = {}
+        for nm in sorted({n.id for n in walk(body) if isinstance(n, N.Name)}):
+            if nm in set(skip):
+                continue
+            e = env
+            while e is not None and nm not in e.vars:
+                e = e.parent
+            if e is None:
+                continue
+            v = e.vars[nm]
+            if isinstance(v, Thunk):
+                v = self.force_thunk(e, nm, v)
+            if isinstance(v, (float, np.floating)):
+                repl[nm] = float(rng.uniform(0.5, 1.5))
+            elif isinstance(v, (np.ndarray, jnp.ndarray)) and jnp.issubdtype(jnp.asarray(v).dtype, jnp.floating):
+                repl[nm] = jnp.asarray(rng.uniform(0.5, 1.5, jnp.shape(v)),
+                                       dtype=jnp.asarray(v).dtype)
+            elif isinstance(v, Closure) and id(v.body) not in seen:
+                env2 = self._randomized_env(v.body, v.env, v.params, rng, seen | {id(v.body)})
+                if env2 is not v.env:
+                    repl[nm] = Closure(v.params, v.body, env2, v.name, v.index)
+        return env.child(repl) if repl else env
+
+    def _grid_agrees(self, node, env, names: list, ts: list) -> bool:
+        """Does the grid evaluation match point evaluation at sampled nodes?
+        Judged at generic values of every float the integrand reaches, so the
+        verdict holds for the structure, not one lucky binding (SEL-20)."""
         rng = np.random.default_rng(0)
+        renv = self._randomized_env(node.body, env, names, rng)
+        try:
+            G = self._grid_eval(node, renv, names, ts)
+        except Exception:
+            return False
+        if G is None or isinstance(G, jax.core.Tracer):
+            return False
         g = [len(t) for t in ts]
         picks = [tuple(int(rng.integers(0, gk)) for gk in g) for _ in range(4)]
         picks += [tuple(0 for _ in g), tuple(gk - 1 for gk in g)]
@@ -1557,7 +1666,7 @@ class Evaluator:
             bound = {nm: jnp.asarray(ts[k][ix[k]], dtype=jnp.float64)
                      for k, nm in enumerate(names)}
             try:
-                pv = self.value(self.eval(node.body, env.child(bound)))
+                pv = self.value(self.eval(node.body, renv.child(bound)))
             except SelError:
                 return False
             if poison(pv) or jnp.ndim(pv) != 0:

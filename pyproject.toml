@@ -24,4 +24,7 @@ packages = ["sel"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["network: needs to download a corpus (deselect with -m 'not network')"]
+markers = [
+    "network: needs to download a corpus (deselect with -m 'not network')",
+    "slow: takes minutes even on a fast machine (deselect with -m 'not slow')",
+]

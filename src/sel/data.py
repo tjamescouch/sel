@@ -41,7 +41,15 @@ class WindowSet(DataSet):
         if self.tokens.shape[0] <= n:
             raise SelError(f"the corpus has {self.tokens.shape[0]} tokens; windows of {n} need more")
         self.n = int(self.tokens.shape[0] - n)
-        self.arrays = None
+        self._arrays = None
+
+    @property
+    def arrays(self):
+        # materialised only if someone actually reads the rows wholesale
+        # (train/test splits stay lazy window sets -- SEL-18)
+        if self._arrays is None:
+            self._arrays = self.take(jnp.arange(self.n))
+        return self._arrays
 
     def take(self, idx):
         n = self.width
@@ -259,7 +267,12 @@ def _split(d, frac, part: str, seed: int = 0):
         # overlapping windows leak under a shuffled split: nearly every target
         # of a test window also sits inside some training window (SEL-7).
         # Split the token stream contiguously instead, and drop the training
-        # windows that would straddle the cut
+        # windows that would straddle the cut. The part is again a window set
+        # over its slice of the stream, so splitting it again stays contiguous
+        # instead of shuffling overlapping rows (SEL-18)
+        toks = d.tokens[:cut] if part == "train" else d.tokens[cut:]
+        if toks.shape[0] > d.width:
+            return WindowSet(toks, d.width)
         idx = np.arange(0, max(cut - d.width, 0)) if part == "train" else np.arange(cut, n)
         return DataSet(*d.take(jnp.asarray(idx)))
     order = np.random.default_rng(seed).permutation(n)

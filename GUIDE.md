@@ -381,7 +381,10 @@ with `Program(..., samples=S)` or the `samples S` option); stochastic solvers
 draw fresh noise every step. The exception is `draw(P, G)`: its samples are
 fixed within one solver run and vary only by context (data row, outer
 iteration), so the inner steps of an iterated selection all see the same
-draws — what an on-policy method such as GRPO wants.
+draws — what an on-policy method such as GRPO wants. Separate call sites are
+independent, and so are two calls of one helper and the rows of an indexed
+definition (`S[r] = draw(P, G) ...`): each folds its call site and row index
+into the key. To share one sample set, bind it to a name and reuse the name.
 
 | Distribution helper | Meaning |
 | --- | --- |

@@ -180,14 +180,17 @@ def collect_params(node) -> list:
 KINKED = {"relu", "abs", "min", "max", "clip", "sign"}
 
 
-def call_bodies(ev, body, env, depth: int = 3) -> list:
+def call_bodies(ev, body, env) -> list:
     """(tree, env) pairs: the body itself, then the bodies of the program-
-    defined functions it calls, followed transitively up to `depth` levels.
-    The solver's syntax scans -- integrals, domains, kinks -- iterate over
-    these, so moving an expression into a helper changes nothing (SEL-11)."""
+    defined functions it calls, followed transitively (the seen set bounds the
+    walk, so there is no depth limit to fall off -- SEL-23). The solver's
+    syntax scans -- integrals, domains, kinks -- iterate over these, so moving
+    an expression into a helper changes nothing (SEL-11). A call's evaluable
+    arguments are bound to the helper's parameters, so a bound passed as an
+    argument (J(u, 10)) can still be read (SEL-23)."""
     out, seen = [(body, env)], set()
     frontier = out
-    for _ in range(depth):
+    while frontier:
         nxt = []
         for tree, e in frontier:
             if e is None:
@@ -204,11 +207,20 @@ def call_bodies(ev, body, env, depth: int = 3) -> list:
                 except Exception:
                     v = None
                 if isinstance(v, Closure):
-                    nxt.append((v.body, v.env))
+                    henv = v.env
+                    bound = {}
+                    for p, a in zip(v.params, getattr(n, "args", ())):
+                        try:
+                            av = ev.value(ev.eval(a, e))
+                            if not poison(av) and not isinstance(av, jax.core.Tracer):
+                                bound[p] = av
+                        except Exception:
+                            continue
+                    if bound:
+                        henv = henv.child(bound)
+                    nxt.append((v.body, henv))
         out += nxt
         frontier = nxt
-        if not frontier:
-            break
     return out
 
 
@@ -226,16 +238,24 @@ def nonsmooth_parts(node, ev=None, env=None) -> list:
 
 
 def find_domain(ev, node, env):
+    saw = None
     for tree, e in call_bodies(ev, node.body, env):
         for n in walk(tree):
             if isinstance(n, N.Binder) and n.kind == "int" and n.binds \
                     and isinstance(n.binds[0], N.BindIn):
+                saw = n
                 try:
                     r = ev.eval(n.binds[0].domain, e if e is not None else env)
                 except SelError:
                     continue
                 if isinstance(r, Range):
                     return float(np.asarray(r.lo)), float(np.asarray(r.hi))
+    if saw is not None:
+        # an integral exists but its range cannot be read here: refusing beats
+        # silently fitting the unknown on [-1, 1] and never converging (SEL-23)
+        raise SelError(f"cannot read the integration range in {src(saw)} to give the function "
+                       f"unknown its domain: write the range where it can be evaluated, "
+                       f"e.g. int[t: 0..10]")
     # no integral anywhere (helpers included): the unknown is evaluated only at
     # sampled points, so it lives on the Chebyshev native interval
     return -1.0, 1.0
@@ -244,16 +264,22 @@ def find_domain(ev, node, env):
 def find_domain_n(ev, node, env, d: int):
     """Domains for a d-variable unknown, from the first d-dimensional integral
     in the body or in the helpers it calls."""
+    saw = None
     for tree, e in call_bodies(ev, node.body, env):
         for n in walk(tree):
             if isinstance(n, N.Binder) and n.kind == "int" and len(n.binds) >= d \
                     and all(isinstance(b, N.BindIn) for b in n.binds):
+                saw = n
                 try:
                     rs = [ev.eval(b.domain, e if e is not None else env) for b in n.binds[:d]]
                 except SelError:
                     continue
                 if all(isinstance(r, Range) for r in rs):
                     return [(float(np.asarray(r.lo)), float(np.asarray(r.hi))) for r in rs]
+    if saw is not None:
+        raise SelError(f"cannot read the integration ranges in {src(saw)} to give the function "
+                       f"unknown its domains: write the ranges where they can be evaluated, "
+                       f"e.g. int[x: 0..1, y: 0..1]")
     return [(-1.0, 1.0)] * d
 
 
@@ -1277,6 +1303,12 @@ def solve_differentiable(ev, sel: Selection):
     strongly convex at its solution.
     """
     label = sel.label or sel.node.kind
+    if sel.witness is not None and _independent_of_trace(ev, sel):
+        # the inner selection depends on nothing the outer solve is tracing:
+        # its stored witness is a constant of the outer problem, and re-solving
+        # it here would silently describe a different solution than the witness
+        # every plain evaluation sees (SEL-21)
+        return sel.witness.value
     plan = strategy_plan(ev, label, None)
     modes = {}
     if plan.samples:        # samples/quad on the via line hold here too, not
@@ -1285,6 +1317,39 @@ def solve_differentiable(ev, sel: Selection):
         modes["quad"] = plan.quad
     with ev.mode(**modes):
         return _solve_differentiable(ev, sel, plan, label)
+
+
+def _independent_of_trace(ev, sel: Selection) -> bool:
+    """Whether a solved inner selection can be treated as a constant: no slot
+    it reaches is overridden by the outer trace, and every free name resolves
+    to a plain concrete value (anything opaque -- a helper, a recurrence view,
+    an unforced thunk -- disqualifies, conservatively)."""
+    import jax.core
+    from .evaluator import walk
+    from .values import DataSet, Thunk
+    try:
+        if any(s.id in ev.overrides for s in ev.slots_in_env(sel.node, sel.env, exclude=set())):
+            return False
+        names = {n.id for n in walk(sel.node) if isinstance(n, N.Name)}
+        for nm in sorted(names):
+            e = sel.env
+            while e is not None and nm not in e.vars:
+                e = e.parent
+            if e is None:
+                continue
+            v = e.vars[nm]
+            if isinstance(v, Thunk):
+                if v.cached is None:
+                    return False
+                v = v.cached[1]
+            if isinstance(v, jax.core.Tracer):
+                return False
+            if not (isinstance(v, (int, float, complex, np.ndarray, jnp.ndarray, DataSet))
+                    or jnp.isscalar(v)):
+                return False
+    except Exception:
+        return False
+    return True
 
 
 def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
@@ -1329,7 +1394,7 @@ def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
 
         return jax.lax.while_loop(keep_going, step, (x, 0))[0]
 
-    def descent_solve(g, x):
+    def descent_solve(g, x, fun=None):
         # damped Newton on f itself, not just a root of its gradient: plain
         # Newton converges to any stationary point, so an outer selection
         # could differentiate through an inner MAXIMUM (SEL-2). Keep the
@@ -1339,6 +1404,7 @@ def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
         # while_loop stops at stationarity -- custom_root never differentiates
         # the forward solve, and well-behaved inner problems finish in a few
         # steps, not the full budget.
+        fun = f if fun is None else fun
         ts = 2.0 ** -jnp.arange(14.0)
 
         def step(carry):
@@ -1348,16 +1414,16 @@ def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
             slope = jnp.vdot(gz, d)
             d = jnp.where(slope > 0, d, gz)
             slope = jnp.where(slope > 0, slope, jnp.vdot(gz, gz))
-            fz = f(z)
+            fz = fun(z)
             cand = z - ts[:, None] * d
-            fv = jax.vmap(f)(cand)
+            fv = jax.vmap(fun)(cand)
             ok = fv <= fz - 1e-4 * ts * slope
             k = jnp.argmax(ok)                      # the first passing step size
             return jnp.where(jnp.any(ok), cand[k], z), carry[1] + 1
 
         def keep_going(carry):
             z, k = carry
-            return (k < 40) & (jnp.linalg.norm(g(z)) > 1e-11 * (1.0 + jnp.abs(f(z))))
+            return (k < 40) & (jnp.linalg.norm(g(z)) > 1e-11 * (1.0 + jnp.abs(fun(z))))
 
         return jax.lax.while_loop(keep_going, step, (x, 0))[0]
 
@@ -1391,8 +1457,26 @@ def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
             return jnp.concatenate([gL, ceq(x)])
 
         z0 = jnp.concatenate([pb.x0, jnp.zeros(m)])
-        # the KKT system is a root problem, not a minimisation: always Newton
-        x = jax.lax.custom_root(kkt, z0, newton_solve, tangent_solve)[:n]
+
+        def kkt_solve(gf, w0):
+            # Newton on the KKT system alone lands on any stationary point,
+            # a maximum as happily as the minimum (SEL-19): descend first on
+            # an augmented Lagrangian ladder, then polish on the KKT system,
+            # keeping the polish only when it stays in the same basin
+            xx, lam = w0[:n], jnp.zeros(m)
+            for rho in (10.0, 100.0, 1000.0):
+                def phi(v, lam=lam, rho=rho):
+                    r = ceq(v)
+                    return f(v) + lam @ r + 0.5 * rho * jnp.sum(r * r)
+                xx = descent_solve(jax.grad(phi), xx, fun=phi)
+                lam = lam + rho * ceq(xx)
+            za = jnp.concatenate([xx, lam])
+            zp = newton_solve(gf, za)
+            ok = (jnp.linalg.norm(gf(zp)) <= 1e-8 * (1.0 + jnp.linalg.norm(zp))) \
+                & (f(zp[:n]) <= f(xx) + 1e-9 * (1.0 + jnp.abs(f(xx))))
+            return jnp.where(ok, zp, za)
+
+        x = jax.lax.custom_root(kkt, z0, kkt_solve, tangent_solve)[:n]
     else:
         x = jax.lax.custom_root(grad, pb.x0, forward, tangent_solve)
     if pb.node.kind in ("min", "max"):
@@ -1524,22 +1608,26 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
     # scale: one priced in dollars (a cost gradient of ~50 against constraint
     # rows of ~1) would otherwise drown the penalty in the inner solver's
     # relative tolerances, stall the violation around 1e-3, and get a feasible
-    # program called infeasible. Judged at x0 by value and gradient, whichever
-    # is larger; an exact power of two, and only past a clear threshold, so a
-    # well-scaled program's arithmetic is untouched (float32 verdicts are
-    # marginal enough that a needless 1/6 flips them across platforms). The
-    # multipliers live in scaled units; the reported objective and violation
-    # are not scaled.
-    scale = 1.0
-    if not keyed:
+    # program called infeasible. The scale follows the iterate (recomputed
+    # each outer round, multipliers carried along), and the verdict and the
+    # reported gradient are judged in the problem's own units -- never on the
+    # scaled subproblem, which almost any point would pass from a far start.
+    gradF = maybe_jit(jax.grad(F)) if not keyed else None
+
+    def unit_scale(z):
+        """An exact power of two past a clear threshold, else 1.0, so a
+        well-scaled program's arithmetic is untouched (float32 verdicts are
+        marginal enough that a needless 1/6 flips them across platforms)."""
         try:
-            f00 = float(F(x0))
-            g00 = float(jnp.max(jnp.abs(maybe_jit(jax.grad(F))(jnp.asarray(x0)))))
-            m = max(abs(f00), g00)
+            m = max(abs(float(F(z))), float(jnp.max(jnp.abs(gradF(jnp.asarray(z))))))
             if np.isfinite(m) and m > 32.0:
-                scale = float(2.0 ** -np.ceil(np.log2(m)))
+                return float(2.0 ** -np.ceil(np.log2(m)))
         except Exception:
-            scale = 1.0
+            pass
+        return 1.0
+
+    scale = unit_scale(x0) if not keyed else 1.0
+    rescaled = scale != 1.0        # whether the per-unit scaling ever engaged
 
     if keyed:
         def L(z, k, lam, mu, rho):
@@ -1547,14 +1635,16 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
             return penalty(F(z, key=k), eq, ineq, lam, mu, rho)
         compiled = inner.prepare(L, keyed=True)
     else:
-        def L(z, lam, mu, rho):
+        def L(z, lam, mu, rho, sc):
             eq, ineq = RES(z)
-            return penalty(scale * F(z), eq, ineq, lam, mu, rho)
+            return penalty(sc * F(z), eq, ineq, lam, mu, rho)
         compiled = inner.prepare(L)
     lam, mu, rho = jnp.zeros(eq0.size), jnp.zeros(in0.size), 10.0
     x, total, prev, info = x0, 0, np.inf, {}
     for _ in range(25):
-        x, info = inner(L, x, *args, params=(lam, mu, jnp.asarray(rho)), compiled=compiled, **extra)
+        params = (lam, mu, jnp.asarray(rho)) if keyed else \
+            (lam, mu, jnp.asarray(rho), jnp.asarray(scale))
+        x, info = inner(L, x, *args, params=params, compiled=compiled, **extra)
         total += info["iterations"]
         eq, ineq = Rval(x)
         viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
@@ -1565,6 +1655,14 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
         if viol > 0.25 * prev:
             rho *= 10.0
         prev = viol
+        if not keyed:
+            # a start far from the solution leaves the first scale far too
+            # small once the iterate has moved (SEL-16): recompute it where
+            # the solve now stands, carrying the multipliers to the new units
+            s2 = unit_scale(x)
+            if s2 != scale:
+                lam, mu, scale = lam * (s2 / scale), mu * (s2 / scale), s2
+                rescaled = True
     info["iterations"] = total
     info["violation"] = max(viol, 0.0)
     if not keyed:
@@ -1575,15 +1673,72 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
         # its gradient is projected at any bounds by the inner method itself).
         # The multipliers now carry the constraints, so the penalty's stiffness
         # has done its work: polish at the initial rho, whose mild conditioning
-        # lets the line search actually reach stationarity
-        x, polish = inner(L, x, *args, params=(lam, mu, jnp.asarray(10.0)),
-                          compiled=compiled, **extra)
+        # lets the line search actually reach stationarity. From a far start
+        # the objective's size falls by orders of magnitude as the iterate
+        # descends, so the polish repeats under a freshly judged scale until
+        # the scale is self-consistent (SEL-16); a well-scaled solve passes
+        # through here exactly once, arithmetic untouched.
+        for _ in range(8):
+            s2 = unit_scale(x)
+            if s2 != scale:
+                lam, mu, scale = lam * (s2 / scale), mu * (s2 / scale), s2
+                rescaled = True
+            x, polish = inner(L, x, *args,
+                              params=(lam, mu, jnp.asarray(10.0), jnp.asarray(scale)),
+                              compiled=compiled, **extra)
+            eq, ineq = Rval(x)
+            settled = unit_scale(x) == scale
+            if settled and (polish["converged"]
+                            or grad_converged(polish["grad_norm"] / scale, float(F(x)))
+                            or scale == 1.0):
+                # a well-scaled solve passes through exactly once, untouched
+                break
+            # not there yet: carry the multipliers forward at the mild rho
+            # and go round again under a freshly judged scale
+            lam = lam + 10.0 * eq
+            mu = jnp.maximum(0.0, mu + 10.0 * ineq)
+            total += polish["iterations"]
         eq, ineq = Rval(x)
-        if not polish["converged"]:
+        viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
+        if rescaled and viol > PRECISION.viol_tol:
+            # the polish rounds chased stationarity across a long descent and
+            # let feasibility drift: restore it with escalating-rho multiplier
+            # rounds at the settled scale, then take one last mild polish for
+            # the verdict's gradient
+            rho2, prev2 = 10.0, viol
+            for _ in range(12):
+                x, polish = inner(L, x, *args,
+                                  params=(lam, mu, jnp.asarray(rho2), jnp.asarray(scale)),
+                                  compiled=compiled, **extra)
+                total += polish["iterations"]
+                eq, ineq = Rval(x)
+                viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
+                lam = lam + rho2 * eq
+                mu = jnp.maximum(0.0, mu + rho2 * ineq)
+                if viol < PRECISION.al_stop:
+                    break
+                if viol > 0.25 * prev2:
+                    rho2 *= 10.0
+                prev2 = viol
+            x, polish = inner(L, x, *args,
+                              params=(lam, mu, jnp.asarray(10.0), jnp.asarray(scale)),
+                              compiled=compiled, **extra)
+            eq, ineq = Rval(x)
+        if rescaled:
+            # the inner solves ran per-unit, but the verdict and the reported
+            # gradient are in the problem's own units: the unscaled Lagrangian
+            # gradient is the scaled one divided by the scale (SEL-16: judging
+            # the scaled problem lets almost any point pass from a far start)
+            gn = polish["grad_norm"] / scale
+            viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
+            polish["grad_norm"] = gn
+            polish["converged"] = grad_converged(gn, float(F(x))) and viol <= PRECISION.viol_tol
+            if polish["converged"]:
+                polish.pop("stop", None)
+        elif not polish["converged"]:
             # the inner method may hold itself to a stricter bar (newton's
-            # deep tolerance); the witness's verdict is the standard one,
-            # judged in the subproblem's own (per-unit) scale
-            polish["converged"] = grad_converged(polish["grad_norm"], float(scale * F(x)))
+            # deep tolerance); the witness's verdict is the standard one
+            polish["converged"] = grad_converged(polish["grad_norm"], float(F(x)))
             if polish["converged"]:
                 polish.pop("stop", None)
         info = polish
@@ -1702,6 +1857,12 @@ def newton(fun, x0, max_iter: int = 100, params=(), compiled=None):
             gn = float(jnp.linalg.norm(g(x)))
             converged = grad_converged(gn, float(fx))
             break
+    if not converged and np.isfinite(gn):
+        # the iteration budget ran out chasing the deep tolerance: the witness's
+        # verdict is the standard one, like the line-search exits above, judged
+        # at the point actually returned (gn was measured before the last step)
+        gn = float(jnp.linalg.norm(g(x)))
+        converged = grad_converged(gn, float(fx))
     info = {"iterations": it, "converged": converged, "grad_norm": gn}
     if Hconst is not None:
         info["hessian"] = np.asarray(Hconst)   # constant, so exact at the solution too

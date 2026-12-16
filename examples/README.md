@@ -41,6 +41,11 @@ python examples/make_images.py        # regenerate every picture and verify each
   </p><p align="center">
   <a href="blowup/"><img src="blowup/blowup.png" width="860" alt="Three discrete self-similar blow-up modes and eigenvalues, the finite-time collapse, and the space-time singularity cone"></a><br>
   <b><a href="blowup/">blowup</a></b> — finite-time blow-up of u_t = u_xx + u³: profile and quantized eigenvalue solved jointly, constraints<br>picking each mode off the discrete ladder, every mode checked against RK45 shooting (the bell to 7e-13)
+</p>
+
+<p align="center">
+  <a href="nls3d/"><img src="nls3d/nls3d.png" width="860" alt="Three branches of the 3D NLS self-similar collapse profile with their nonlinear eigenvalues, and the physical-space wave collapse"></a><br>
+  <b><a href="nls3d/">nls3d</a></b> — 3D supercritical NLS collapse: complex profile Q(y) and both nonlinear eigenvalues (A, b) in one<br>selection, three branches from three starts, each confirmed by independent RK45 shooting (to 2.8e-8)
 </td>
 </tr>
 <tr>

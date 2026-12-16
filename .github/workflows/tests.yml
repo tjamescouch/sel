@@ -40,4 +40,4 @@ jobs:
               t="tests"
               for f in $runtime $pde $nd $training $ift; do t="$t --ignore=$f"; done ;;
           esac
-          pytest -m "not network" -q $t
+          pytest -m "not network and not slow" -q $t

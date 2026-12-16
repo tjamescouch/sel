@@ -671,6 +671,95 @@ entangled path -- 15x the time and 10x the memory on report3's Dirichlet
 energy (a 26 GB allocation that OOM'd CI). Closures now fingerprint
 structurally: by syntax node, and recursively by what they capture.
 
+### v0.9: examples/nls3d -- two nonlinear eigenvalues at once
+
+The 3D supercritical cubic NLS collapses in finite time, and the profile it
+collapses onto is complex: Q(y) = u + i w with a phase that winds at the
+unknown rate b. Neither the peak amplitude A = Q(0) nor b has a closed
+form -- both are nonlinear eigenvalues fixed by the outgoing radiation
+condition L Q'(L) + (1 + i/b) Q(L) = 0. One selection carries four unknowns
+(`@[f: R -> R, g: R -> R, A: R, b: R]`), with the origin behaviour built
+into the parameterisation (u = A + (y/L)^2 f, w = (y/L)^2 g gives Q'(0) = 0
+and Im Q(0) = 0 for free) and the radiation condition as a penalty. Three
+branches fall out of three starting points, each confirmed by independent
+RK45 shooting + root-finding on the radiation residuals: refined from the
+SEL answer the root moves by 3.7e-3 (ground, the L = 10 window truncating
+its slow tail), 4.2e-5, and 2.8e-8. The example also surfaced a verdict
+gap: Newton could exhaust its iteration budget chasing the deep tolerance
+with a gradient of 2.6e-9 -- three orders below the standard bar -- and
+report NOT converged; the max-iteration exit now applies the same standard
+judgement as the line-search exits, measured at the point actually
+returned.
+
+### v0.9: the third bug report -- fixes held to variants
+
+Nine issues (SEL-16..24): one regression this report's own fixes introduced,
+and eight variants of the first two reports' bugs that those fixes did not
+reach -- called through a helper, called twice, with a zero coefficient, from
+a poor starting point, or compiled. All nine confirmed and fixed the same
+day; `tests/test_bugreport3.py` holds the regressions, each checking the
+compiled verdict against the interpreted one where both exist.
+
+* **The per-unit AL from a far start** (SEL-16, the regression): the scale
+  was judged once at x0 and the verdict on the scaled subproblem, so a start
+  far from the solution made the scale tiny and almost any point passed.
+  The scale now follows the iterate (recomputed each outer round, multipliers
+  carried to the new units), the polish repeats under freshly judged scales
+  until self-consistent -- restoring feasibility with escalating-rho rounds
+  if the long descent let it drift -- and the verdict and reported gradient
+  are judged in the problem's own units (the unscaled Lagrangian gradient is
+  the scaled one divided by the scale). A well-scaled solve passes through
+  the polish exactly once, arithmetic untouched, so marginal float32
+  verdicts stay put.
+* **Draws through calls and rows** (SEL-17, after SEL-5): the site tag
+  numbered syntax nodes, so one helper called twice -- or every row of an
+  indexed definition -- repeated its samples. Calls to draw-reaching
+  functions now fold their call site into the key, and indexed definitions
+  fold the row index values, in the interpreter and the generated code
+  alike, with identical streams (the key derivation is shared). Caching is
+  untouched elsewhere: the context only engages where a draw is reachable.
+* **The second split of windowed data** (SEL-18, after SEL-7): `train` on
+  windows split contiguously but returned a plain data set, so the usual
+  validation split (`train(train(D, .9), .9)`) shuffled overlapping rows and
+  leaked every target. The parts are window sets over the matching slice of
+  the token stream now -- same windows, still lazy -- so any later split is
+  contiguous too.
+* **Nested equality constraints** (SEL-19, after SEL-2): the inner solve was
+  still undamped Newton on the KKT system, in both implementations. Both now
+  descend an augmented-Lagrangian ladder first and keep the KKT polish only
+  in the same basin; interpreted and compiled agree on value and verdict.
+* **The grid verdict at a lucky binding** (SEL-20, after SEL-1): the
+  fingerprint keys tensors by shape, so J(0) approved the fast path for
+  J(1) when the zero hid a non-separable norm. The separability check is now
+  judged at generic values -- every float the integrand reaches is
+  randomized, closures rebuilt recursively -- so the verdict holds for the
+  structure, not one binding. The structural key (and the 15x fix) stays.
+* **A dependent selection** (SEL-21, after SEL-4): `g = @[q] (q - fit)^2`
+  re-solved `fit` during its trace, describing a different solution than the
+  witness `h = 1 + fit` sits next to. A solved inner selection that reaches
+  nothing the outer solve is tracing (no overridden slot, every free name a
+  plain concrete value) is now the constant its witness says it is.
+* **Compiled bounds checks** (SEL-22, after SEL-12): only literal indices
+  into data names were refused. Every emitted index now goes through a
+  checked helper that raises at trace time -- shapes are static in JAX, so a
+  concrete index into a computed tensor, a computed constant, and slice ends
+  are all checked at zero runtime cost.
+* **Helper scans' blind spots** (SEL-23, after SEL-11): `call_bodies` now
+  binds a call's evaluable arguments to the helper's parameters (so
+  `J(u, 10)` gives the domain [0, 10]) and follows calls without a depth
+  cap (the seen set already bounds the walk). An integral whose range still
+  cannot be read is an error naming the fix, not a silent [-1, 1]; a
+  selection with no integral at all keeps the native interval (sampled-point
+  policies).
+* **Widening that stopped halfway** (SEL-24, after SEL-14): uint16 widened
+  to int32, which overflows when squared -- 16-bit audio does exactly that.
+  Small integers now widen to int64, in `to_value` and in the compiled
+  data ingestion alike (tokens still load as int32 where memory matters).
+
+The report's performance note is honored too: the implicit-differentiation
+test is marked `slow` and deselected in CI (it is a retracing cost, recorded
+below); after SEL-19's ladder it runs in ~90 s locally, down from ~230 s.
+
 ### The nested KKT path retraces: deferred to future work
 
 Differentiating an outer selection through an equality-constrained inner one

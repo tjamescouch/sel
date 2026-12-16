@@ -317,6 +317,47 @@ class Compiler:
                 if random_nodes(body) or calls & self.needs_cx:
                     self.needs_cx.add(name)
                     changed = True
+        # functions that can reach a draw(...): their calls fold the call site
+        # into the draw key, so two calls are independent samples (SEL-17)
+        self.reaches_draw: set = set()
+        changed = True
+        while changed:
+            changed = False
+            for name, body in bodies.items():
+                if name in self.reaches_draw:
+                    continue
+                names = {n.id for n in walk(body) if isinstance(n, N.Name)}
+                if "draw" in names or names & self.reaches_draw:
+                    self.reaches_draw.add(name)
+                    changed = True
+        # site tags in syntax order, matching the interpreter's numbering, so
+        # interpreted and compiled programs draw the same streams
+        from dataclasses import fields, is_dataclass
+        draws, calls = [], []
+
+        def tagwalk(n):
+            if isinstance(n, (tuple, list)):
+                for x in n:
+                    tagwalk(x)
+                return
+            if not is_dataclass(n):
+                return
+            if isinstance(n, N.Call):
+                calls.append(n)
+                if isinstance(n.fn, N.Name) and n.fn.id == "draw":
+                    draws.append(n)
+            for f in fields(n):
+                tagwalk(getattr(n, f.name))
+
+        tagwalk(self.stmts)
+        self._site_nodes = draws + calls                 # keep the ids alive
+        self._draw_site_tags = {id(n): i for i, n in enumerate(draws)}
+        self._call_site_tags = {id(n): i for i, n in enumerate(calls)}
+        self._dk = "()"
+
+    def body_draws(self, body) -> bool:
+        return any(isinstance(n, N.Name) and (n.id == "draw" or n.id in self.reaches_draw)
+                   for n in walk(body))
 
     # ------------------------------------------------------------------ expressions
 
@@ -470,7 +511,11 @@ class Compiler:
             if name == "log" and len(e.args) == 1 and self.kind(e.args[0], sc) in ("dist", "normal"):
                 return f"(lambda v: logdensity({args[0]}, v))"
             if name in self.defs and name in self.needs_cx:
-                return f"{self.py(name)}({', '.join(args + ['cx=cx'])})"
+                extra = ["cx=cx"]
+                if name in self.reaches_draw:
+                    tag = self._call_site_tags.get(id(e), 0)
+                    extra.append(f"_dk={self._dk} + ({tag},)")
+                return f"{self.py(name)}({', '.join(args + extra)})"
         fk = self.kind(e.fn, sc)
         f = self.expr(e.fn, sc)
         if fk in ("dist", "normal") and len(args) == 1:
@@ -504,8 +549,8 @@ class Compiler:
         if name == "draw":
             # number the call sites in emission (syntax) order, matching the
             # interpreter's draw_site_tag, so each draw is independent (SEL-5)
-            self._draw_sites = getattr(self, "_draw_sites", -1) + 1
-            return f"draw({args[0]}, {args[1]}, cx, {self._draw_sites})"
+            site = self._draw_site_tags.get(id(e), 0)
+            return f"draw({args[0]}, {args[1]}, cx, {site}, {self._dk})"
         if name == "corpus":
             return f"read_corpus({', '.join(args)})"
         loaders = {"text": "read_text", "csv": "read_csv", "npz": "read_npz", "images": "read_images"}
@@ -540,13 +585,20 @@ class Compiler:
                 if vi is not None and (vi >= shp[axis] or vi < -shp[axis]):
                     raise CompileError(f"{src(e)}: index {vi} is out of bounds for axis "
                                        f"{axis}, which has {shp[axis]} entries")
-        parts = []
+        parts, items = [], []
         for a in e.args:
             if isinstance(a, N.BinOp) and a.op == "..":
-                parts.append(f"{self.expr(a.left, sc)}:{self.expr(a.right, sc)} + 1")
+                lo, hi = self.expr(a.left, sc), self.expr(a.right, sc)
+                parts.append(f"{lo}:{hi} + 1")
+                items.append(f"slice({lo}, {hi} + 1)")
             else:
                 parts.append(self.expr(a, sc))
-        return f"{self.paren(e.base, base)}[{', '.join(parts)}]"
+                items.append(parts[-1])
+        if self.kind(e.base, sc) in ("corpus", "data", "windows"):
+            return f"{self.paren(e.base, base)}[{', '.join(parts)}]"
+        # checked at trace time, where shapes are static and a concrete index
+        # can be refused exactly as the interpreter refuses it (SEL-22)
+        return f"ck({self.paren(e.base, base)}, ({', '.join(items)},), {src(e)!r})"
 
     def x_Deriv(self, e, sc):
         return f"deriv({self.expr(e.expr, sc)})"
@@ -895,7 +947,13 @@ class Compiler:
         if any(lo != 0 for lo, _ in rs):
             raise CompileError("a pointwise definition must start at index 0")
         inner = sc.child({n: Sym(self.py(n), "index", 0) for n in names})
+        dk0 = self._dk
+        if self.body_draws(body):
+            # a draw in an indexed definition: fold the index values into the
+            # key, so each row gets its own samples (SEL-17)
+            self._dk = f"{dk0} + ({', '.join(self.py(n) for n in names)},)"
         f = self.function(tuple(self.py(n) for n in names), body, inner, "at")
+        self._dk = dk0
         return f"grid({f}, {self.range_list(rs)})"
 
     def einstein(self, body, bound: set, sc: Scope):
@@ -1490,7 +1548,10 @@ class Compiler:
             raise CompileError(f"load '{k}' in SEL with text(...) instead of passing a corpus")
         if isinstance(v, (int, float, str)):
             return self.py(k)
-        return f"jnp.asarray({self.py(k)})"
+        # widen small integers: SEL arithmetic is real arithmetic, and uint8
+        # wraparound (SEL-14) or int32 overflow when squared (SEL-24) is never
+        # what a program means; the interpreter's to_value exactly
+        return f"widen({self.py(k)})"
 
     def compile_module(self, m):
         py = self.py(m.name)
@@ -1526,7 +1587,12 @@ class Compiler:
         if d.params is not None:
             sc = Scope(None, {p: Sym(self.py(p), "unknown") for p in d.params})
             extra = ("cx=CX",) if name in self.needs_cx else ()
+            dk0 = self._dk
+            if name in self.reaches_draw:
+                extra = extra + ("_dk=()",)
+                self._dk = "_dk"
             self.emit_def(py, tuple(self.py(p) for p in d.params), body, sc, index=d.index, extra_params=extra)
+            self._dk = dk0
             return
         # a module (or pipeline) is built once; a tensor that reads parameters is recomputed
         uses_params = self.def_kind(name) != "fn" and (

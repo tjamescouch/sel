@@ -25,10 +25,12 @@ def to_value(v):
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         return v
     a = np.asarray(v)
-    if a.dtype.kind in "iu" and a.dtype.itemsize < 4:
-        # widen int8/16 and uint8/16: SEL arithmetic is real arithmetic, and
-        # uint8 wraparound (X - 5, X + X) is never what a program means (SEL-14)
-        a = a.astype(np.int32)
+    if a.dtype.kind in "iu" and a.dtype.itemsize < 8:
+        # widen int8/16/32 and uint8/16/32: SEL arithmetic is real arithmetic;
+        # uint8 wraparound (X - 5, X + X) is never what a program means
+        # (SEL-14), and int32 still overflows when squared -- 16-bit audio
+        # samples do exactly that (SEL-24)
+        a = a.astype(np.int64)
     return jnp.asarray(a)
 
 
