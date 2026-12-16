@@ -33,3 +33,6 @@ field = @+[u: [n, n]] mean(u - u[gi, gj])       -- the same field as one argmax
   constraint must hold against the whole field's reward.
 * A discrete argmax over paths would be combinatorial; the dual field is what
   makes it one smooth selection with linear constraints.
+* Speed, honestly: A* takes 1.5 ms, scipy's HiGHS 20 ms, the SEL argmax about
+  4 s. The algorithms are specialised solvers for exactly this LP -- that they
+  reach the same field is the point, not a race the argmax could win.
