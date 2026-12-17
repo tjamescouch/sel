@@ -65,11 +65,17 @@ def test_sidecar_dtype_points_at_the_env_switch():
 def test_quadratic_detection_stays_active_in_f32():
     # Reviewed 2026-12-16: the constant-Hessian probe compares two HVPs
     # against a 1e-9 relative bar, which looks too tight for float32 -- but
-    # a true quadratic's HVP tangent computation never touches the primal
-    # point, so the two probes agree bitwise in any precision and the bar is
-    # precision-independent. This pins that property (a probe rewritten via
-    # finite differences would break it here first) and that a plain
-    # quadratic still auto-routes to newton under SEL_F32=1.
+    # for quadratics written without cancellation (sums of squares and
+    # products, like the least-squares forms SEL emits) the HVP tangent
+    # computation never touches the primal point, so the two probes agree
+    # bitwise in any precision and the bar is precision-independent. The
+    # claim is about the form, not the mathematics: (w+1)**3 - w**3 is
+    # mathematically quadratic yet its HVP goes through the cancelling
+    # cubics, and is_quadratic rightly reports False for it in float32 --
+    # the cost there is a missed newton route, never a wrong answer. This
+    # pins the no-cancellation property (a probe rewritten via finite
+    # differences would break it here first) and that a plain quadratic
+    # still auto-routes to newton under SEL_F32=1.
     out = run_f32(
         "import numpy as np, jax.numpy as jnp\n"
         "from sel.solvers import is_quadratic\n"
