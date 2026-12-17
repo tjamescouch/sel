@@ -190,6 +190,104 @@ def solve_saddle(ev, sel: Selection, plan: Plan, label: str) -> Witness:
 
 
 
+
+
+def _equation_evidence(ev, node, env):
+    """Equation evidence (follow-up findings report, 17 Dec 2026): a
+    least-squares equation can converge to its best COMPROMISE with the
+    equation unsatisfied, and the objective number alone cannot say. For
+    each objective term that is an integral of squared residuals, measure
+    the residual as an RMS over the domain and judge it against the RMS
+    size of the residual's own terms (u'', sin(u), ...), so the verdict
+    is unit-free. Energies and mixed integrands are left alone: only a
+    body that is entirely a sum of squares is an equation residual.
+    Returns (entries, note_fragment); entries are (rms, scale, satisfied,
+    domain) tuples for the witness's machine-readable field."""
+    from ..parser import _additive_terms
+
+    def dig_int(e):
+        # unwrap numeric weights: 10 * int[...] (...), int[...] (...) / T
+        if isinstance(e, N.Binder) and e.kind == "int":
+            return e
+        if isinstance(e, N.BinOp) and e.op in ("*", "/"):
+            got = dig_int(e.left)
+            if got is None and e.op == "*":
+                got = dig_int(e.right)
+            return got
+        return None
+
+    def square_base(e):
+        if isinstance(e, N.BinOp) and e.op in ("^", "**") \
+                and isinstance(e.right, N.Num) and e.right.text == "2":
+            return e.left
+        return None
+
+    body = node.body
+    while isinstance(body, Let):
+        body = body.body
+    terms: list = []
+    _additive_terms(body, terms)
+    entries, frags = [], []
+    plan_terms = []
+    for term in terms:
+        it = dig_int(term)
+        bases = None
+        if it is not None and it.binds \
+                and all(isinstance(b, N.BindIn) for b in it.binds):
+            parts: list = []
+            _additive_terms(it.body, parts)
+            maybe = [square_base(p) for p in parts]
+            if maybe and all(b is not None for b in maybe):
+                bases = maybe
+        plan_terms.append((it, bases))
+    # a verdict needs the whole objective to be the equation: when a data
+    # term shares the objective, the fit BENDS the solution away from the
+    # equation on purpose, and no residual threshold separates "pulled by
+    # noise" from "no solution" -- there the number is shown, judged by
+    # the reader (the report's own safe version)
+    pure = bool(plan_terms) and all(b is not None for _, b in plan_terms)
+    for it, bases in plan_terms:
+        if bases is None:
+            continue                       # an energy or a mixed integrand
+        try:
+            measure, spans = 1.0, []
+            for b in it.binds:
+                dom = b.domain
+                if not (isinstance(dom, N.BinOp) and dom.op == ".."):
+                    raise ValueError("domain is not a range")
+                lo = float(np.asarray(ev.value(ev.eval(dom.left, env))))
+                hi = float(np.asarray(ev.value(ev.eval(dom.right, env))))
+                measure *= hi - lo
+                spans.append(f"{b.name}: {lo:g}..{hi:g}")
+            if not measure > 0:
+                continue
+            val = float(np.asarray(ev.value(ev.eval(it, env))))
+            rms = float(np.sqrt(max(val, 0.0) / measure))
+            scale = 0.0
+            for base in bases:
+                for p_k in (lambda l: (_additive_terms(base, l), l)[1])([]):
+                    sq = N.Binder("int", it.binds,
+                                  N.BinOp("^", p_k, N.Num("2")))
+                    pv = float(np.asarray(ev.value(ev.eval(sq, env))))
+                    scale = max(scale, float(np.sqrt(max(pv, 0.0) / measure)))
+            if not np.isfinite(rms) or not np.isfinite(scale):
+                continue
+            dom_s = ", ".join(spans)
+            if scale <= 0:
+                continue
+            ok = (rms <= 1e-3 * scale) if pure else None
+            entries.append((rms, scale, ok, dom_s))
+            frags.append(
+                f"equation residual over {dom_s}: RMS {rms:.2g} against "
+                f"terms of size {scale:.2g}"
+                + ("" if ok is None else
+                   " -- satisfied" if ok else
+                   " -- NOT satisfied (best fit only)"))
+        except Exception:
+            continue
+    return entries, ("; " + "; ".join(frags) if frags else "")
+
+
 def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     if is_saddle(ev, sel.node, sel.env):
         return solve_saddle(ev, sel, plan, label)
@@ -515,12 +613,17 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     if isinstance(node.body, Let):
         env3 = pb.env.child()
         ev.bind_defs(env3, node.body.defs)
+    try:
+        residuals, res_note = _equation_evidence(ev, node, env3)
+    except Exception:
+        residuals, res_note = [], ""
+    note += res_note
     return Witness(label=label, kind=node.kind, values=values, value=value, objective=objective,
                    violation=info["violation"], method=describe(method, plan),
                    iterations=info["iterations"], converged=info["converged"],
                    grad_norm=info.get("grad_norm"), starts=starts if len(starts) > 1 else [],
                    note=note, inner=inner, distinct=distinct, scope=(ev, env3),
-                   reason=reason, curvature=curvature)
+                   reason=reason, curvature=curvature, residuals=residuals)
 
 
 def solve_differentiable(ev, sel: Selection):

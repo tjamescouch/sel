@@ -796,6 +796,9 @@ class Witness:
     dtype: str = "float64"                         # the working precision this was solved at; under
                                                    # SEL_F32=1 the witness says so and its evidence
                                                    # is judged by float32 tolerances
+    residuals: list = field(default_factory=list)  # equation evidence: one (rms, scale, satisfied,
+                                                   # domain) per integral-of-squared-residuals term
+                                                   # in the objective; [] when none qualify
 
     def __getitem__(self, name):
         return self.values[name]

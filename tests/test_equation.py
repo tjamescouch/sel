@@ -1,0 +1,80 @@
+"""Equation evidence (follow-up findings report, 17 Dec 2026): an
+objective that integrates squared residuals can converge to its best
+COMPROMISE with the equation unsatisfied -- "converged" is true of the
+minimisation and misleading for the equation. The witness now measures
+each such term as an RMS over its domain, judged against the RMS size
+of the residual's own terms (unit-free), and says so.
+"""
+import pytest
+
+import sel
+
+pytest.importorskip("jax")
+
+PI = "3.14159265358979"
+
+
+def test_a_solved_equation_is_reported_satisfied():
+    # the report's pendulum: residual RMS ~1.5e-5 against terms ~0.86
+    w = sel.Program("""
+swing = @[u: R -> R] int[t: 0..10] (u''(t) + sin(u(t)))^2 st u(0) = 2, u'(0) = 0
+swing via newton disc u: cheb(40)
+""").run("swing")
+    assert w.converged
+    (rms, scale, ok, dom) = w.residuals[0]
+    assert ok and rms < 1e-3 and scale > 0.1
+    assert dom == "t: 0..10"
+    assert "satisfied" in w.note and "NOT satisfied" not in w.note
+
+
+def test_an_unsatisfiable_equation_is_reported_best_fit_only():
+    # u'' + u = 0 with u(0) = 0, u(pi) = 1 has NO solution: the solver
+    # finds the best compromise and used to call it just "converged"
+    w = sel.Program(f"""
+bad = @[u: R -> R] int[t: 0..{PI}] (u''(t) + u(t))^2
+      st u(0) = 0, u({PI}) = 1
+bad via newton disc u: cheb(20)
+""").run("bad")
+    assert w.converged                       # true of the minimisation
+    (rms, scale, ok, dom) = w.residuals[0]
+    assert not ok and rms > 0.1
+    assert "NOT satisfied (best fit only)" in w.note
+
+
+def test_energies_get_no_equation_message():
+    # a Dirichlet-style energy has no reason to reach zero: an integral,
+    # but not a sum of squares, so no verdict is attached
+    w = sel.Program("""
+energy = @[v: R -> R] int[x: 0..1] (('[x] q(x))^2 / 2 - q(x))
+  where q(x) = x * (1 - x) * v(x)
+energy via newton disc v: cheb(8)
+""").run("energy")
+    assert w.converged
+    assert w.residuals == []
+    assert "equation" not in w.note
+
+
+def test_mixed_objectives_report_the_equation_term_alone():
+    # equation + data misfit in one objective: the equation integral is
+    # judged on its own, not through the combined objective number
+    import numpy as np
+
+    rng = np.random.default_rng(0)
+    ts = np.linspace(0.2, 5.8, 25)
+    w0 = sel.Program("""
+swing = @[u: R -> R] int[t: 0..6] (u''(t) + 1.7 sin(u(t)))^2 st u(0) = 2, u'(0) = 0
+swing via newton disc u: cheb(30)
+""").run("swing")
+    ys = np.array([float(w0.fn("u")(t)) for t in ts]) + 0.02 * rng.normal(size=25)
+    w = sel.Program("""
+find = @[u: R -> R, g: R] (int[t: 0..6] (u''(t) + g * sin(u(t)))^2)
+                          + 10 * (+[i] ((u(ts[i]) - ys[i])^2))
+find via newton disc u: cheb(30) start g: 1.0
+""", data={"ts": ts, "ys": ys}).run("find")
+    assert abs(float(w.values["g"]) - 1.7) < 0.1
+    assert len(w.residuals) == 1             # the +[i] data term is not an equation
+    (rms, scale, ok, dom) = w.residuals[0]
+    # a data term bends the solution away from the equation on purpose:
+    # the number is reported, but no verdict is attached
+    assert ok is None and dom == "t: 0..6" and rms < 0.1
+    assert "equation residual" in w.note and "satisfied" not in w.note
