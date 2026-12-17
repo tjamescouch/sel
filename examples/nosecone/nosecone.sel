@@ -1,0 +1,24 @@
+-- Newton's minimal-resistance nose cone (1685). Contributed from a live
+-- run (2026-12-17); the reformulation is ours. The contribution solved
+-- for the whole profile y(r) as one function and fought the solution's
+-- own shape: the optimum has a flat disk that meets the flank in a
+-- sharp 45-degree shoulder, and a single global polynomial across that
+-- kink needed regularizers and a monotonicity penalty, and still would
+-- not certify. Here the shoulder radius r0 is a scalar unknown and the
+-- flank y(s) lives on s in [0, 1] mapped to r in [r0, 1]: the kink is a
+-- domain edge, not a feature the polynomial must bend around. The flat
+-- disk's drag is r0^2 exactly; the flank integral is the rest.
+--
+--   D[y] = r0^2 + int 2 r / (1 + (dy/dr)^2) dr,   y(r0) = H, y(1) = 0
+--
+-- Nothing imposes Newton's famous conditions. The solve finds the flat
+-- nose radius and the 45-degree shoulder slope on its own.
+
+cone = @[q: R -> R, c: R]
+  r0^2 + int[s: 0.0..1.0]
+    2.0 * (r0 + (1.0 - r0) * s) * (1.0 - r0) / (1.0 + (yp(s) / (1.0 - r0))^2)
+  where r0    = 0.5 * (1.0 + tanh(c))
+        y(s)  = H * (1.0 - s) + s * (1.0 - s) * q(s)
+        yp(s) = '[s] y(s)
+
+cone via lbfgs(800) >> newton disc q: cheb(64) quad 200

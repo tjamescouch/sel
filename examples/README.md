@@ -327,6 +327,22 @@ time via newton disc v: cheb(12) quad 64
 ```
 
 <p align="center">
+  <a href="nosecone/"><img src="nosecone/nosecone.png" width="840" alt="Newton's minimal-resistance nose cone: the solved body of revolution with its flat nose disk, cross-sections against the exact 1685 curve, and drag bars where the solve ties the exact answer"></a><br>
+  <b><a href="nosecone/">nosecone</a></b> — the oldest problem in the calculus of variations, with the famous flat-nose shoulder solved as a scalar unknown so the kink is a domain edge, not a feature a polynomial must bend around.<br>Check: drag 0.239558 matches scipy quadrature on Newton's exact parametric curve to 1e-4, the flat-nose radius lands on r0 = 0.2037, the profile hugs the exact curve within 2.4e-6, and the 45° shoulder slope emerges rather than being imposed.
+</p>
+
+```sel
+cone = @[q: R -> R, c: R]
+  r0^2 + int[s: 0.0..1.0]
+    2.0 * (r0 + (1.0 - r0) * s) * (1.0 - r0) / (1.0 + (yp(s) / (1.0 - r0))^2)
+  where r0    = 0.5 * (1.0 + tanh(c))
+        y(s)  = H * (1.0 - s) + s * (1.0 - s) * q(s)
+        yp(s) = '[s] y(s)
+
+cone via lbfgs(800) >> newton disc q: cheb(64) quad 200
+```
+
+<p align="center">
   <a href="swarm/"><img src="swarm/swarm.png" width="760" alt="The swarm crossing: a vortex of 24 collision-constrained trajectories"></a><br>
   <b><a href="swarm/">swarm</a></b> — 24 agents crossing a ring under 15,732 pairwise separation constraints; the crossing becomes a vortex.<br>Check: the closest pair rides exactly on dmin, and scipy's SLSQP agrees to nine digits on a small instance.
 </p>
