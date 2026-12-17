@@ -22,3 +22,6 @@ th via adam(0.05, 4) iterations 40
 -- how well each iterate does: expected reward over prompts, computed exactly
 score(W)  = E[c ~ prompts] E[a ~ pi(W, c)] r[c, a]
 curve[k]  = score(th[k])
+
+-- the picture: expected reward along the ladder (0..iterations)
+picture[k: 0..40] = curve[k]

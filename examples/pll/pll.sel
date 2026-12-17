@@ -16,3 +16,6 @@ e(kp, ki) = err
 
 tune = @[k: [2] >= 0] (+[t] e(k[0], k[1])[t]^2) / T
 tune via lbfgs start k: k0
+
+-- the picture: the phase error through lock-in, at the tuned gains
+picture = e(k[0], k[1])

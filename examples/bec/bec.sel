@@ -22,4 +22,8 @@ bec = @[u: (R, R) -> R, v: (R, R) -> R]
   )
   st int[x: -6..6, y: -6..6] (u(x, y)^2 + v(x, y)^2) = 1
 
-bec via lbfgs disc u: cheb(34, 34), v: cheb(34, 34) quad 50
+bec via lbfgs >> lbfgs >> lbfgs disc u: cheb(34, 34), v: cheb(34, 34) quad 50
+
+-- the picture: the condensate density, vortex cores and all
+picture[i: 0..120, j: 0..120] = u(xi, yj)^2 + v(xi, yj)^2
+  where xi = -6 + 12 i / 120, yj = -6 + 12 j / 120

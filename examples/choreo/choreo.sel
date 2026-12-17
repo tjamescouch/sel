@@ -31,3 +31,8 @@ action(A, B) = (n / 2) * mean(dX^2 + dY^2)
 orbit = @[A: [K], B: [K]] action(A, B)
 
 orbit via lbfgs
+
+-- the picture: the orbit itself, the Fourier series sampled around once
+picture[m: 0..M-1, c: 0..1] =
+  select(c, +[k: 0..K-1] B[k] sin((k + 1) 2 pi m / M),
+            +[k: 0..K-1] A[k] cos((k + 1) 2 pi m / M))

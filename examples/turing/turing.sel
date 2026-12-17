@@ -26,3 +26,6 @@ fit = @[th: [2] >= 0] +[i] +[j] ((Uf[W, i, j] - U[T0 + W, i, j])^2
         Uf[0] = U[T0]
         Vf[0] = V[T0]
 fit via lbfgs start th: th0
+
+-- the picture: the pattern the scan ends on
+picture = V[T]

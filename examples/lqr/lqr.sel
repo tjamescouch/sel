@@ -22,3 +22,7 @@ lqr = @[u: [H, 1]]
 -- The objective is a strictly convex quadratic in u, so newton's first
 -- step solves it: two iterations, the second to see the gradient vanish.
 lqr via newton
+
+-- the picture: the closed-loop trajectory the solved controls produce
+picture[t: 0..H] = A picture[t-1] + B u[t-1]
+picture[0] = x0
