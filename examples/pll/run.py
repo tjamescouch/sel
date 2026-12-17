@@ -8,9 +8,6 @@ import importlib.util
 import pathlib
 import sys
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 
 import sel
@@ -31,7 +28,10 @@ def tune(noise):
                  data={"nz": nz, "k0": np.array([0.2, 0.01])})
     w = p.run("tune")
     assert w.converged
-    return np.asarray(p.eval("k"), dtype=float), float(w.objective)
+    k = np.asarray(p.eval("k"), dtype=float)
+    # the independent check: plain numpy re-runs the tuned loop (F56)
+    assert abs(ref.pll_objective(k, nz) - float(w.objective)) < 1e-9
+    return k, float(w.objective)
 
 
 # ------------------------------------------------- experiment 2: search
@@ -42,8 +42,10 @@ def search(noise):
     assert wa.converged and wb.converged
     a = np.asarray(p.eval("a"), dtype=float)
     b = np.asarray(p.eval("b"), dtype=float)
-    # the independent check: the numpy loop re-measures sel's objective
+    # the independent check: the numpy loop re-measures sel's objectives,
+    # the found detector's AND the sin baseline's (F56)
     assert abs(ref.simulate(b[:4], b[4], theta, y) - float(wb.objective)) < 1e-9
+    assert abs(ref.simulate([a[0]], a[1], theta, y) - float(wa.objective)) < 1e-9
     held = [ref.signals(noise, seed) for seed in range(100, 130)]
     e_sin = float(np.mean([ref.simulate([a[0]], a[1], *d) for d in held]))
     e_new = float(np.mean([ref.simulate(b[:4], b[4], *d) for d in held]))
@@ -81,11 +83,18 @@ def check(r):
         seen = np.abs(x) <= np.quantile(np.abs(wrapped), 0.995)
         fu, su = ref.unit(found, p)[seen], ref.unit(score, p)[seen]
         c = float(np.corrcoef(fu, su)[0, 1])
-        assert c > 0.98, (n, c)
+        # sin itself scores 0.989 at noise 0.6 by the same formula, so a
+        # bare level cannot separate the found detector from the textbook
+        # one: require it to correlate BETTER than sin as well (F56)
+        c_sin = float(np.corrcoef(ref.unit(np.sin(x), p)[seen], su)[0, 1])
+        assert c > 0.98 and c > c_sin, (n, c, c_sin)
     print("all checks pass")
 
 
 def draw(r):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
     fig, axes = plt.subplots(1, 3, figsize=(12, 3.9), sharey=True)
     for noise, ax in zip((0.2, 0.6, 1.0), axes):
         a, b, e_sin, e_new, theta, y = r["search"][noise]

@@ -1,13 +1,14 @@
-"""The PLL example end to end: both experiments, every check."""
+"""The PLL example end to end: both experiments, every check (F55: lives
+in tests/ so CI collects it; matplotlib only gates the figure)."""
 import importlib.util
 import pathlib
 import sys
 
-import matplotlib
+import pytest
 
-matplotlib.use("Agg")
+pytest.importorskip("jax")
 
-here = pathlib.Path(__file__).resolve().parent.parent
+here = pathlib.Path(__file__).resolve().parent.parent / "examples" / "pll"
 _spec = importlib.util.spec_from_file_location("pll_run", here / "run.py")
 run = importlib.util.module_from_spec(_spec)
 sys.modules["pll_run"] = run

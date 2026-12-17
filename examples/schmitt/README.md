@@ -26,7 +26,9 @@ The contributed run had both solves NOT CONVERGED, with the trigger
 overshooting the rail, and read it as a global-Chebyshev boundary. It
 was two separate, smaller things. The plain gate just needed resolution:
 its `tau = 0.014` edges fall mid-domain where Chebyshev points are
-sparsest, and `cheb(256)` converges where `cheb(128)` stalls. The
+sparsest; `cheb(128)` converges too, but its waveform sits 0.064 V from
+scipy, outside the example's 0.05 V check, with about 70x the residual
+-- accuracy is what `cheb(256)` buys. The
 trigger's failure was *not* resolution — at every discretization it sat
 in the same wrong-switch-time local minimum, because a bistable
 residual landscape has one basin per switching history. The cure is

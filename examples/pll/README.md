@@ -26,12 +26,16 @@ python run.py
 - The tuned gains fall as the noise rises, in both `kp` and `ki`, and
   the noise-0.2 solve lands at the pinned transcript (kp 0.2296,
   ki 0.0152, objective 0.01120).
-- Every objective sel reports is re-measured by an independent numpy
-  re-simulation of the loop (`reference.py`), to 1e-9.
-- Held out on 30 fresh batches, the found detector never loses to
-  `sin`, and wins by >1% at noise 0.6 and >4% at noise 1.0.
+- Every objective sel reports -- the three tuned loops, the three sin
+  baselines and the three found detectors -- is re-measured by an
+  independent numpy re-simulation of the loop (`reference.py`), to 1e-9.
+- Held out on 30 fresh batches, the found detector's MEAN cost never
+  loses to `sin`'s (individual batches can differ by a hair at low
+  noise), and wins by >1% at noise 0.6 and >4% at noise 1.0.
 - Where the data constrains it, the found detector correlates with the
-  theory curve `-p'/p` at r > 0.98 -- the caption's claim, measured.
+  theory curve `-p'/p` at r > 0.98 AND more closely than `sin` does by
+  the same formula -- sin alone scores 0.989 at noise 0.6, so the
+  comparative is what separates them.
 
 A rediscovery, not a discovery: the found detector recovers known
 theory. At low noise the harmonics are unconstrained outside the

@@ -44,3 +44,16 @@ def unit(f, p):
     """Scale a detector to unit energy under the error density p, so
     detectors that differ only by loop gain plot on top of each other."""
     return f / np.sqrt((p / p.sum() * f ** 2).sum())
+
+
+def pll_objective(k, nz, T=400):
+    """pll.sel's tuning loop re-run in plain numpy: the independent
+    check on the tune objectives (review F56)."""
+    th = 0.8 + 0.05 * np.arange(T + 1)
+    ph = np.zeros(T + 1)
+    om = np.zeros(T + 1)
+    for t in range(1, T + 1):
+        d = np.sin(th[t - 1] + nz[t - 1] - ph[t - 1])
+        ph[t] = ph[t - 1] + om[t - 1] + k[0] * d
+        om[t] = om[t - 1] + k[1] * d
+    return float(((th - ph) ** 2).sum() / T)

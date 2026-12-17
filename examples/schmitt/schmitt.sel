@@ -31,6 +31,8 @@ plain   = @[h: R -> R] gate_res(h, 0.0)
 schmitt = @[h: R -> R] gate_res(h, beta_s)
 
 -- cheb(256): the gate's tau = 0.014 edges sit mid-domain, where the
--- Chebyshev points are sparsest; 128 leaves the plain solve unconverged
+-- Chebyshev points are sparsest; 128 converges too (review F53) but its
+-- waveform is 0.064 V from scipy, outside the 0.05 V check, with ~70x
+-- the residual -- accuracy, not convergence, is the reason for 256
 plain   via lbfgs(1500) >> newton disc h: cheb(256) quad 640
 schmitt via lbfgs(1500) >> newton disc h: cheb(256) quad 640
