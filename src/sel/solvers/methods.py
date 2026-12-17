@@ -227,21 +227,25 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
         # the violation stayed bounded away from zero while the penalty ran up
         info["infeasible"] = True
         info["converged"] = False
-    if (not keyed and estimated and not _saddle_retry and info.get("converged")
+    if (not keyed and not _saddle_retry and info.get("converged")
             and int(jnp.asarray(x).size) > 256):
         # the saddle check below is skipped on large problems: be honest
         # about what that leaves unchecked (review F50)
         info["saddle_unchecked"] = True
-    if (not keyed and estimated and not _saddle_retry and info.get("converged")
+    if (not keyed and not _saddle_retry and info.get("converged")
             and int(jnp.asarray(x).size) <= 256):
-        # F50: the multiplier estimate makes a start that is a saddle of
-        # the constrained problem stationary for the first subproblem, so
-        # the solve can certify it after zero iterations. Check the
-        # Lagrangian's curvature on the constraint tangent space; a
-        # negative direction means this is a saddle, not a minimum --
-        # nudge along it and solve once more. Inequalities do not block
-        # the check (review F50): an inactive one constrains nothing
-        # here, and an active one is treated as an equality.
+        # F50, widened by the exploration report (17 Dec 2026, elastica):
+        # a constrained STATIONARY point that is a saddle of the
+        # constrained problem can be certified from ANY start, not just a
+        # seeded one -- the straight rod theta = 0 satisfies the Euler
+        # elastica's length constraint and its first-order conditions at
+        # every load, and above lambda_c = pi^2 it is unstable, yet the
+        # zero start parked there and said converged. Check the
+        # Lagrangian's curvature on the constraint tangent space for
+        # every converged constrained solve; a negative direction means
+        # saddle -- nudge along it and solve once more. Inequalities do
+        # not block the check (review F50): an inactive one constrains
+        # nothing here, and an active one is treated as an equality.
         try:
             xs = jnp.asarray(x, dtype=jnp.float64)
             lam_u = lam / scale

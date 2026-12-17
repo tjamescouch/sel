@@ -569,7 +569,7 @@ def test_a_true_saddle_is_still_a_saddle():
 bad = @[x: [2]] x[0]^2 - x[1]^2
 bad via newton
 """
-    w = sel.Program(src).run("bad")
+    w = Program(src).run("bad")
     assert not w.converged
 
 
@@ -596,7 +596,7 @@ m1 via lbfgs disc v1: cheb(28) quad 40
             lambda s: np.sqrt(2) * np.sin(k * np.pi * (s + 1) / 2)
             / np.maximum((s + 1) / 2 * (1 - (s + 1) / 2), 1e-9), 27)
 
-    w = sel.Program(src).run("m1", start={"v1": seed(2)})
+    w = Program(src).run("m1", start={"v1": seed(2)})
     assert w.converged is True
     assert abs(np.sqrt(2 * float(w.objective)) - np.pi) < 1e-6
 
@@ -608,6 +608,33 @@ def test_f59_a_quartic_cupped_saddle_is_not_converged():
     import sel
     src = ("b = @[x: [2]] 1000.0*(1e6*(x[0]+x[1])^2 - (x[0]-x[1])^2 "
            "+ 100*(x[0]-x[1])^4)\nb via newton")
-    w = sel.Program(src).run("b")
+    w = Program(src).run("b")
     assert w.converged is False
     assert "saddle" in w.note or "falls" in w.note
+
+
+def test_a_constrained_saddle_is_escaped_from_a_cold_start():
+    # Exploration report (17 Dec 2026): the Euler elastica's straight rod
+    # satisfies the length constraint and the first-order conditions at
+    # every load, and above lambda_c = pi^2 it is a constrained saddle --
+    # yet a cold zero start parked there and certified it, because the
+    # tangent-space curvature check only ran when the multiplier estimate
+    # had run (which needs a seeded start). The check now runs on every
+    # converged constrained solve; the cold start must land strictly
+    # below the straight rod's energy E = lam.
+    src = """
+lam = 10.5
+elastica = @[th: R -> R]
+  int[s: 0.0..1.0] (0.5 * thp(s)^2 + lam * cos(th(s)))
+  st int[s: 0.0..1.0] sin(th(s)) = 0.0
+  where thp(s) = '[s] th(s)
+elastica via newton disc th: cheb(20) quad 48
+"""
+    w = Program(src).run("elastica")
+    assert w.converged
+    assert float(w.objective) < 10.5 - 1e-2   # buckled branch, 10.4616
+    # below the critical load the straight rod IS the minimum: the check
+    # must not evict it
+    w4 = Program(src).edit(lam="lam = 4.0").run("elastica")
+    assert w4.converged
+    assert abs(float(w4.objective) - 4.0) < 1e-6
