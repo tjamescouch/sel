@@ -969,6 +969,25 @@ class Evaluator:
                     f"a contraction", SelWarning, stacklevel=99)
             free = sorted({n for n in self.index_names(t) if n not in bound and not env.has(n)})
             if free:
+                # the sum wraps the whole term; when the term is a call whose
+                # argument holds the repeated index, that is a sum OF calls
+                # (sum of relus), not a call of the sum -- say so once, like
+                # the parser does for explicit reductions
+                if isinstance(t, N.Call):
+                    seen = getattr(self, "_einstein_warned", set())
+                    key = ("wrap", src(t))
+                    if key not in seen:
+                        seen.add(key)
+                        self._einstein_warned = seen
+                        import warnings
+
+                        from .parser import SelWarning
+                        idx = ", ".join(free)
+                        warnings.warn(
+                            f"the repeated index '{idx}' in {src(t)} is summed around the "
+                            f"whole call, giving a sum of {getattr(t.fn, 'id', 'f')}'s values; "
+                            f"write (+[{idx}] ...) inside the argument if you meant to "
+                            f"contract there", SelWarning, stacklevel=99)
                 changed = True
                 t = N.Binder("sum", tuple(N.BindVar(n) for n in free), t)
             if out is None:

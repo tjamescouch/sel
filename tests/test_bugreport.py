@@ -393,3 +393,53 @@ def test_no_warning_for_clear_derivatives(src):
         warnings.simplefilter("always")
         parse(src)
         assert not any(issubclass(x.category, SelWarning) for x in w)
+
+
+def test_implicit_sum_wrapping_a_call_warns():
+    """Live-fire (KAN/MLP report): H[r, j] = relu(X[r, i] W[j, i] + c[j])
+    sums i around the WHOLE relu call -- a sum of relus. Legal, but it
+    reads like a contraction inside the argument, so it warns with the
+    rewrite, like the parser does for explicit reductions."""
+    import warnings
+
+    import sel
+    from sel.parser import SelWarning
+
+    src = (
+        "X[r: 0..3, i: 0..1] = 0.1 * (r + 1) * (i + 1)\n"
+        "W[j: 0..2, i: 0..1] = 1.0\n"
+        "c[j: 0..2] = 1.0\n"
+        "f(q) = sum(H) + 0 q\n"
+        "  where H[r, j] = relu(X[r, i] W[j, i] + c[j])\n"
+        "ans = f(0.0)\n"
+    )
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter("always")
+        p = sel.Program(src)
+        v = float(p.ev.value(p.eval("ans")))
+    assert abs(v - 33.0) < 1e-9           # sum of relus: the documented reading
+    msgs = [str(w.message) for w in rec if isinstance(w.message, SelWarning)]
+    assert any("summed around the whole call" in m for m in msgs)
+
+
+def test_parenthesized_contraction_inside_a_call_does_not_warn():
+    import warnings
+
+    import sel
+    from sel.parser import SelWarning
+
+    src = (
+        "X[r: 0..3, i: 0..1] = 0.1 * (r + 1) * (i + 1)\n"
+        "W[j: 0..2, i: 0..1] = 1.0\n"
+        "c[j: 0..2] = 1.0\n"
+        "f(q) = sum(H) + 0 q\n"
+        "  where H[r, j] = relu((+[i: 0..1] X[r, i] * W[j, i]) + c[j])\n"
+        "ans = f(0.0)\n"
+    )
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter("always")
+        p = sel.Program(src)
+        v = float(p.ev.value(p.eval("ans")))
+    assert abs(v - 21.0) < 1e-9           # relu of the contraction
+    msgs = [str(w.message) for w in rec if isinstance(w.message, SelWarning)]
+    assert not any("summed around the whole call" in m for m in msgs)
