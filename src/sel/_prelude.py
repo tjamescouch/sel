@@ -766,7 +766,22 @@ def curvature_verdict(F, x, kind: str, H=None):
                 d21 = fp1 + fm1 - 2.0 * f0
                 floor = 64 * np.finfo(np.float64).eps * (1.0 + abs(f0) + abs(fp) + abs(fm))
                 floor1 = 64 * np.finfo(np.float64).eps * (1.0 + abs(f0) + abs(fp1) + abs(fm1))
-                if d2 < -floor or d21 < -floor1:
+                # the two fixed steps miss a saddle whose escape valley
+                # turns up again within them (a small negative quadratic
+                # under a large quartic, review F59): probe smaller
+                # scales too, and any significant fall is an escape
+                fell_small = False
+                for sc in (1e-2, 1e-3):
+                    fps = float(F(x + sc * t * v))
+                    fms = float(F(x - sc * t * v))
+                    if np.isfinite(fps) and np.isfinite(fms):
+                        d2s = fps + fms - 2.0 * f0
+                        floors = 64 * np.finfo(np.float64).eps * (
+                            1.0 + abs(f0) + abs(fps) + abs(fms))
+                        if d2s < -floors:
+                            fell_small = True
+                            break
+                if d2 < -floor or d21 < -floor1 or fell_small:
                     return "saddle", (f"the gradient vanishes but this is not a {which}: the "
                                       "objective falls along the Hessian's softest direction "
                                       "-- try seeds 0..9 or an explicit start (start x: v0 on the strategy line)")

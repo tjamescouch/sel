@@ -222,8 +222,69 @@ def _equation_evidence(ev, node, env):
             return e.left
         return None
 
+    import dataclasses
+
+    def rebuild(e, f):
+        if not dataclasses.is_dataclass(e):
+            return e
+        kw = {}
+        for fld in dataclasses.fields(e):
+            v = getattr(e, fld.name)
+            if dataclasses.is_dataclass(v):
+                kw[fld.name] = f(v)
+            elif isinstance(v, tuple):
+                kw[fld.name] = tuple(f(x) if dataclasses.is_dataclass(x)
+                                     else x for x in v)
+            else:
+                kw[fld.name] = v
+        return type(e)(**kw)
+
+    def subst(e, sub):
+        if isinstance(e, N.Name) and e.id in sub:
+            return sub[e.id]
+        return rebuild(e, lambda c: subst(c, sub))
+
+    def inline(e, wdefs, depth=0):
+        # a residual hidden behind a where-definition, r(x) = u'(x)+u(x),
+        # must be opened before the terms are counted, or the residual is
+        # compared with itself and the ratio is always 1 (review F57)
+        if depth > 8:
+            return e
+        if isinstance(e, N.Call) and isinstance(e.fn, N.Name) \
+                and e.fn.id in wdefs:
+            d = wdefs[e.fn.id]
+            if d.params and len(d.params) == len(e.args):
+                sub = {p: a for p, a in zip(d.params, e.args)}
+                return inline(subst(d.body, sub), wdefs, depth + 1)
+        return rebuild(e, lambda c: inline(c, wdefs, depth))
+
+    def signed_parts(e, sign, out):
+        # additive terms with their signs, distributing numeric factors:
+        # (2*(A+B)) -> +2A, +2B; (A - B) -> +A, -B
+        if isinstance(e, N.BinOp) and e.op in ("+", "-"):
+            signed_parts(e.left, sign, out)
+            signed_parts(e.right, sign if e.op == "+" else -sign, out)
+        elif isinstance(e, N.Neg):
+            signed_parts(e.expr, -sign, out)
+        elif isinstance(e, N.BinOp) and e.op == "*" \
+                and isinstance(e.left, N.Num):
+            sub: list = []
+            signed_parts(e.right, sign, sub)
+            out.extend((sg, N.BinOp("*", e.left, p)) for sg, p in sub)
+        elif isinstance(e, N.BinOp) and e.op in ("*", "/") \
+                and isinstance(e.right, N.Num):
+            sub2: list = []
+            signed_parts(e.left, sign, sub2)
+            out.extend((sg, N.BinOp(e.op, p, e.right)) for sg, p in sub2)
+        else:
+            out.append((sign, e))
+
     body = node.body
+    wdefs: dict = {}
     while isinstance(body, Let):
+        for d in body.defs:
+            if getattr(d, "params", None) and not getattr(d, "index", None):
+                wdefs[d.name] = d
         body = body.body
     terms: list = []
     _additive_terms(body, terms)
@@ -234,19 +295,41 @@ def _equation_evidence(ev, node, env):
         bases = None
         if it is not None and it.binds \
                 and all(isinstance(b, N.BindIn) for b in it.binds):
-            parts: list = []
-            _additive_terms(it.body, parts)
-            maybe = [square_base(p) for p in parts]
-            if maybe and all(b is not None for b in maybe):
-                bases = maybe
+            sgn: list = []
+            signed_parts(inline(it.body, wdefs), +1, sgn)
+            maybe = [(sg, square_base(p)) for sg, p in sgn]
+            if maybe and all(b is not None for _, b in maybe):
+                if any(sg < 0 for sg, _ in maybe):
+                    bases = None    # subtracts a square: not a residual
+                else:
+                    bases = [b for _, b in maybe]
         plan_terms.append((it, bases))
+    # a single-term residual, (u'(x))^2 or (r(x))^2 with r opaque, has no
+    # independent terms to judge against: the ratio would be 1 by
+    # construction, so no verdict and no message (review F57) -- this is
+    # also what keeps plain energies silent
+    base_parts = []
+    for i, (it, bases) in enumerate(plan_terms):
+        if bases is None:
+            base_parts.append(None)
+            continue
+        pp = []
+        for base in bases:
+            got: list = []
+            signed_parts(base, +1, got)
+            pp.append([p for _, p in got])
+        if max(len(p) for p in pp) < 2:
+            plan_terms[i] = (it, None)
+            base_parts.append(None)
+        else:
+            base_parts.append(pp)
     # a verdict needs the whole objective to be the equation: when a data
     # term shares the objective, the fit BENDS the solution away from the
     # equation on purpose, and no residual threshold separates "pulled by
     # noise" from "no solution" -- there the number is shown, judged by
     # the reader (the report's own safe version)
     pure = bool(plan_terms) and all(b is not None for _, b in plan_terms)
-    for it, bases in plan_terms:
+    for ti, (it, bases) in enumerate(plan_terms):
         if bases is None:
             continue                       # an energy or a mixed integrand
         try:
@@ -264,8 +347,8 @@ def _equation_evidence(ev, node, env):
             val = float(np.asarray(ev.value(ev.eval(it, env))))
             rms = float(np.sqrt(max(val, 0.0) / measure))
             scale = 0.0
-            for base in bases:
-                for p_k in (lambda l: (_additive_terms(base, l), l)[1])([]):
+            for plist in base_parts[ti]:
+                for p_k in plist:
                     sq = N.Binder("int", it.binds,
                                   N.BinOp("^", p_k, N.Num("2")))
                     pv = float(np.asarray(ev.value(ev.eval(sq, env))))
@@ -514,6 +597,9 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     if distinct is not None and distinct > 1:
         note += (f"; the {len(starts)} starts reached {distinct} distinct solutions, "
                  "so the solution is not unique -- the reported one is the best found")
+    if info.get("saddle_unchecked"):
+        note += ("; the saddle check along the constraints was skipped "
+                 "(over 256 unknowns), so the point may be a saddle")
     if pb.nested and not pb.nested_constrained:
         note += "; gradients pass through inner selections by implicit differentiation"
     if method in STOCHASTIC:

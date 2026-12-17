@@ -78,3 +78,40 @@ find via newton disc u: cheb(30) start g: 1.0
     # the number is reported, but no verdict is attached
     assert ok is None and dom == "t: 0..6" and rms < 0.1
     assert "equation residual" in w.note and "satisfied" not in w.note
+
+
+def test_a_where_definition_is_opened_before_judging():
+    # review F57: a residual hidden behind r(x) = u'(x) + u(x) must not be
+    # compared with itself (ratio 1, verdict always NOT satisfied)
+    w = sel.Program("""
+e = @[u: R -> R] int[x: 0..1] (r(x))^2 st u(0) = 1 where r(x) = u'(x) + u(x)
+e via newton disc u: cheb(12)
+""").run("e")
+    (rms, scale, ok, dom) = w.residuals[0]
+    assert ok is True and rms < 1e-6 and scale > 0.1
+
+
+def test_a_constant_factor_does_not_hide_the_terms():
+    w = sel.Program("""
+e = @[u: R -> R] int[x: 0..1] (2*(u'(x) + u(x)))^2 st u(0) = 1
+e via newton disc u: cheb(12)
+""").run("e")
+    assert w.residuals[0][2] is True
+
+
+def test_a_single_square_energy_is_silent():
+    # (u'(x))^2 is a square but has one term: no independent scale exists,
+    # so no verdict and no message
+    w = sel.Program("""
+e = @[u: R -> R] int[x: 0..1] (u'(x))^2 st u(0) = 0, u(1) = 1
+e via newton disc u: cheb(12)
+""").run("e")
+    assert w.residuals == [] and "satisfied" not in (w.note or "")
+
+
+def test_subtracting_a_square_is_not_a_residual():
+    w = sel.Program("""
+e = @[u: R -> R] (int[x: 0..1] ((u'(x))^2 - (u(x))^2)) st u(0) = 0, u(1) = 1
+e via newton disc u: cheb(12)
+""").run("e")
+    assert w.residuals == [] and "satisfied" not in (w.note or "")

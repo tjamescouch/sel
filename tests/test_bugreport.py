@@ -571,3 +571,43 @@ bad via newton
 """
     w = sel.Program(src).run("bad")
     assert not w.converged
+
+
+def test_f50_an_inactive_inequality_does_not_disable_the_saddle_check():
+    # review F50 (remainder): adding a never-active inequality skipped the
+    # curvature check along the constraints, so the seeded saddle was
+    # certified after zero iterations again
+    import numpy as np
+    from numpy.polynomial import chebyshev as Ch
+    import sel
+
+    src = """
+rho(x) = 1.0
+bubble(v) = \\x. x * (1.0 - x) * v(x)
+du(f) = \\x. '[x] f(x)
+m1 = @[v1: R -> R] int[x: 0..1] 0.5 * du(bubble(v1))(x)^2
+  st int[x: 0..1] rho(x) * bubble(v1)(x)^2 = 1,
+     v1(0.5) <= 100.0
+m1 via lbfgs disc v1: cheb(28) quad 40
+"""
+
+    def seed(k):
+        return Ch.chebinterpolate(
+            lambda s: np.sqrt(2) * np.sin(k * np.pi * (s + 1) / 2)
+            / np.maximum((s + 1) / 2 * (1 - (s + 1) / 2), 1e-9), 27)
+
+    w = sel.Program(src).run("m1", start={"v1": seed(2)})
+    assert w.converged is True
+    assert abs(np.sqrt(2 * float(w.objective)) - np.pi) < 1e-6
+
+
+def test_f59_a_quartic_cupped_saddle_is_not_converged():
+    # review F59: negative curvature in the directional-probe band whose
+    # escape valley turns UP again within the probe's two fixed steps read
+    # as converged; smaller probe scales catch the fall
+    import sel
+    src = ("b = @[x: [2]] 1000.0*(1e6*(x[0]+x[1])^2 - (x[0]-x[1])^2 "
+           "+ 100*(x[0]-x[1])^4)\nb via newton")
+    w = sel.Program(src).run("b")
+    assert w.converged is False
+    assert "saddle" in w.note or "falls" in w.note

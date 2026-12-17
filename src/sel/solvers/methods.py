@@ -228,18 +228,43 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
         info["infeasible"] = True
         info["converged"] = False
     if (not keyed and estimated and not _saddle_retry and info.get("converged")
-            and in0.size == 0 and int(jnp.asarray(x).size) <= 256):
+            and int(jnp.asarray(x).size) > 256):
+        # the saddle check below is skipped on large problems: be honest
+        # about what that leaves unchecked (review F50)
+        info["saddle_unchecked"] = True
+    if (not keyed and estimated and not _saddle_retry and info.get("converged")
+            and int(jnp.asarray(x).size) <= 256):
         # F50: the multiplier estimate makes a start that is a saddle of
         # the constrained problem stationary for the first subproblem, so
         # the solve can certify it after zero iterations. Check the
         # Lagrangian's curvature on the constraint tangent space; a
         # negative direction means this is a saddle, not a minimum --
-        # nudge along it and solve once more.
+        # nudge along it and solve once more. Inequalities do not block
+        # the check (review F50): an inactive one constrains nothing
+        # here, and an active one is treated as an equality.
         try:
             xs = jnp.asarray(x, dtype=jnp.float64)
             lam_u = lam / scale
-            H = jax.hessian(lambda z: F(z) + lam_u @ RES(z)[0])(xs)
-            J = jax.jacobian(lambda z: RES(z)[0])(xs)
+            eqv, inv = Rval(xs)
+            act = inv > -1e-6 * (1.0 + jnp.abs(inv)) if inv.size else inv
+            mu_u = (jnp.where(act, mu, 0.0) / scale) if inv.size else mu
+
+            def lagr(z):
+                eqz, inz = RES(z)
+                val = F(z) + (lam_u @ eqz if eqz.size else 0.0)
+                if inz.size:
+                    val = val + mu_u @ inz
+                return val
+
+            def act_res(z):
+                eqz, inz = RES(z)
+                parts = [eqz] if eqz.size else []
+                if inz.size and bool(jnp.any(act)):
+                    parts.append(inz[act])
+                return jnp.concatenate(parts) if parts else jnp.zeros(0)
+
+            H = jax.hessian(lagr)(xs)
+            J = jax.jacobian(act_res)(xs)
             S = jnp.linalg.svd(J, compute_uv=False)
             rank = int(jnp.sum(S > (float(S[0]) if S.size else 0.0) * 1e-10))
             _, _, Vt = jnp.linalg.svd(J, full_matrices=True)

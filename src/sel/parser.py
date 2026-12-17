@@ -107,6 +107,7 @@ class Parser:
         self.toks = tokenize(src)
         self.i = 0
         self.norm = 0            # how many norms are open at this nesting level
+        self._greedy_bodies: set = set()  # ids of bodies a greedy binder swallowed (F58)
         self.in_where = False    # inside a where block, a new line "name = ..." starts a new definition
         self.in_exponent = False  # parsing the right side of ^: a prefix minus binds tight,
                                   # so 10^-3 x means (10^-3) x, as 10^3 x means (10^3) x
@@ -608,6 +609,22 @@ class Parser:
             cons = tuple(items)
         return N.Binder(kind, binds, body, temp, cons, bare)
 
+    def _ends_in_greedy_additive(self, e) -> bool:
+        """True when e is (or ends, through Neg or a product, in) a greedy
+        binder whose body swallowed an unparenthesized '+' or '-'."""
+        seen = 0
+        while seen < 16:
+            seen += 1
+            if isinstance(e, N.Binder) and id(e.body) in self._greedy_bodies:
+                return True
+            if isinstance(e, N.Neg):
+                e = e.expr
+            elif isinstance(e, N.BinOp) and e.op in ("*", "/"):
+                e = e.left if isinstance(e.right, N.Num) else e.right
+            else:
+                return False
+        return False
+
     def span_wrapped(self, start: int, end: int) -> bool:
         """Were the tokens [start, end) one parenthesized group? Parens are not
         kept in the tree, so look at the source tokens."""
@@ -628,14 +645,38 @@ class Parser:
         """An index reduction's body extends over `+` and `-`; warn when a
         trailing additive term never mentions the index -- the writer probably
         meant (+[i] f(i)) - g, not +[i] (f(i) - g)."""
-        if kind not in ("sum", "prod", "int", "min", "max", "soft", "lse", "grad"):
+        if kind not in ("sum", "prod", "int", "min", "max", "soft", "lse",
+                        "grad", "E"):
+            return
+        terms: list = []
+        _additive_terms(body, terms)
+        greedy = ("min", "max", "soft", "lse", "E")
+        if kind in greedy:
+            # The shift property makes a greedy additive body harmless on
+            # its own, but a sum, product or integral wrapped AROUND it
+            # multiplies the swallowed trailing term once per index --
+            # the same trap one level down (review F58). Remember which
+            # bodies a greedy binder swallowed, so the enclosing
+            # reduction can refuse.
+            if len(terms) >= 2:
+                self._greedy_bodies.add(id(body))
+            elif terms and self._ends_in_greedy_additive(terms[0]):
+                self._greedy_bodies.add(id(body))
             return
         if not binds or not all(isinstance(b, (N.BindVar, N.BindIn)) for b in binds):
             return
         names = frozenset(b.name for b in binds)
-        terms: list = []
-        _additive_terms(body, terms)
         if len(terms) < 2:
+            if kind in ("sum", "prod", "int") and terms \
+                    and self._ends_in_greedy_additive(terms[0]):
+                sym = {"sum": "+", "prod": "*", "int": "int"}[kind]
+                idx = ", ".join(sorted(names))
+                raise self.error(
+                    f"the body of {sym}[{idx}] ends in a reduction that "
+                    f"reaches across '+' or '-', so the trailing term is "
+                    f"summed once per index: parenthesize the inner body, "
+                    f"or write ({sym}[{idx}] ...) + ... to keep the "
+                    f"trailing term outside", opener)
             return
         if kind in ("sum", "prod", "int"):
             # The binder decision (letter, 17 Dec 2026): a binder must
@@ -646,7 +687,9 @@ class Parser:
             # so the ambiguous form is an error, not a guess. E, min,
             # max, softmin and lse keep their greedy bodies: a trailing
             # constant commutes out of them exactly (the shift
-            # property), so no quiet change of meaning is possible.
+            # property) -- UNLESS a sum, product or integral is wrapped
+            # around them, which multiplies the swallowed term once per
+            # index; that nested case is refused above (review F58).
             # This is the migration release; 1.1.0 flips sum/prod/int
             # to stop at a top-level additive, and today's mandatory
             # parentheses mean the same thing under both rules.
