@@ -1,0 +1,21 @@
+-- The soap film between two parallel unit rings a distance H apart: the
+-- surface of revolution of least area. r(t) is the radius profile over
+-- t in [-1, 1] (so z = t H/2), written as exp(-softplus(v) (1 - t^2)):
+-- strictly positive everywhere, and exactly 1 on both rings, whatever v
+-- does -- the boundary conditions cost nothing.
+--
+-- Below the existence limit H_c ~ 1.3255 this converges to the catenoid,
+-- r = c cosh(z / c), and the area matches the closed form. Past H_c no
+-- smooth film exists: the true optimum is the Goldschmidt two-disk
+-- solution, the optimizer squeezes boundary layers between the
+-- quadrature nodes, and the witness says so -- not converged, with the
+-- under-resolved-integral note naming the quadrature.
+
+H = 1.0
+
+catenoid = @[v: R -> R]
+  int[t: -1.0..1.0] (2.0 * pi * r(t) * sqrt((H / 2.0)^2 + rp(t)^2))
+  where r(t)  = exp(-log(1.0 + exp(v(t))) * (1.0 - t^2))
+        rp(t) = '[t] r(t)
+
+catenoid via lbfgs(600) >> newton disc v: cheb(28) quad 64

@@ -1,0 +1,38 @@
+-- Four ways around three hills. A path y(x) from (0,0) to (1,0) pays its
+-- length, weighted by a terrain of three Gaussian hills. The functional
+-- is the same in all four selections; what differs is the base path the
+-- unknown bends: over all three hills, under all three, or weaving
+-- between them. Each base path is a homotopy class's representative and
+-- the cold start flows from it. Three classes are stable and give three
+-- distinct local minima; the fourth (north-south-north) is not -- smooth
+-- descent slides out of it, and run.py measures that instead of hiding it.
+
+wl = 0.35
+
+V(x, y) = 2.6 * exp(-((x - 0.28)^2 + (y - 0.08)^2) / 0.018)
+        + 2.8 * exp(-((x - 0.56)^2 + (y + 0.10)^2) / 0.020)
+        + 2.3 * exp(-((x - 0.80)^2 + (y - 0.04)^2) / 0.016)
+
+north = @[h: R -> R]
+  int[x: 0.0..1.0] ((wl + V(x, y(x))) * sqrt(1.0 + yp(x)^2))
+  where y(x)  = (2.2 + h(x)) * x * (1.0 - x)
+        yp(x) = '[x] y(x)
+north via lbfgs(400) >> newton disc h: cheb(28) quad 240
+
+south = @[h: R -> R]
+  int[x: 0.0..1.0] ((wl + V(x, y(x))) * sqrt(1.0 + yp(x)^2))
+  where y(x)  = (0.0 - 2.0 + h(x)) * x * (1.0 - x)
+        yp(x) = '[x] y(x)
+south via lbfgs(400) >> newton disc h: cheb(28) quad 240
+
+weave_nsn = @[h: R -> R]
+  int[x: 0.0..1.0] ((wl + V(x, y(x))) * sqrt(1.0 + yp(x)^2))
+  where y(x)  = (2.6 * sin(3.0 * pi * x) + h(x)) * x * (1.0 - x)
+        yp(x) = '[x] y(x)
+weave_nsn via lbfgs(400) >> newton disc h: cheb(28) quad 240
+
+weave_sns = @[h: R -> R]
+  int[x: 0.0..1.0] ((wl + V(x, y(x))) * sqrt(1.0 + yp(x)^2))
+  where y(x)  = (0.0 - 2.4 * sin(3.0 * pi * x) + h(x)) * x * (1.0 - x)
+        yp(x) = '[x] y(x)
+weave_sns via lbfgs(400) >> newton disc h: cheb(28) quad 240

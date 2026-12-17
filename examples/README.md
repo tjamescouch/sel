@@ -280,6 +280,60 @@ plan = @+[f: [n], g: [m]] f . a + g . b
 ```
 
 <p align="center">
+  <a href="elastica/"><img src="elastica/elastica.png" width="860" alt="The elastica pitchfork, buckled rod shapes, and the energy split at pi squared"></a><br>
+  <b><a href="elastica/">elastica</a></b> — Euler buckling as a constrained selection: above &lambda;<sub>c</sub> = &pi;&sup2; the straight rod is a constrained saddle, and a cold start walks down to the buckled branch.<br>Check: the exact elliptic pitchfork &radic;&lambda; = 2K(sin &theta;<sub>m</sub>/2), and the closed-form Jacobi profile to 2e-9.
+</p>
+
+```sel
+elastica = @[th: R -> R]
+  int[s: 0.0..1.0] (0.5 * thp(s)^2 + lam * cos(th(s)))
+  st int[s: 0.0..1.0] sin(th(s)) = 0.0
+  where thp(s) = '[s] th(s)
+elastica via newton disc th: cheb(20) quad 48
+```
+
+<p align="center">
+  <a href="catenoid/"><img src="catenoid/catenoid.png" width="860" alt="Catenoid area against the Goldschmidt landmarks, and the necking cross-sections"></a><br>
+  <b><a href="catenoid/">catenoid</a></b> — the soap film between two rings, swept across the Goldschmidt exchange to the existence limit; past it the witness refuses the aliased number and names the quadrature.<br>Check: the closed-form area and profile to 1e-4, H<sub>c</sub> = 1.3255, H<sub>g</sub> = 1.0554.
+</p>
+
+```sel
+catenoid = @[v: R -> R]
+  int[t: -1.0..1.0] (2.0 * pi * r(t) * sqrt((H / 2.0)^2 + rp(t)^2))
+  where r(t)  = exp(-log(1.0 + exp(v(t))) * (1.0 - t^2))
+        rp(t) = '[t] r(t)
+catenoid via lbfgs(600) >> newton disc v: cheb(28) quad 64
+```
+
+<p align="center">
+  <a href="allencahn/"><img src="allencahn/allencahn.png" width="860" alt="The frustrated Allen-Cahn bridge, its conjugate twin, and the wall against the 1D tanh profile"></a><br>
+  <b><a href="allencahn/">allencahn</a></b> — two phases forced to meet: the bridge is certified positive-definite, and the bare double well's u = 0 saddle is refused by name.<br>Check: the conjugate program agrees to 1e-12, and the wall matches the 1D tanh profile within 10%.
+</p>
+
+```sel
+ac = @[v: (R, R) -> R]
+  int[x: -1..1, y: -1..1] (
+    0.5 * eps^2 * (dx(u)(x, y)^2 + dy(u)(x, y)^2)
+    + 0.25 * (u(x, y)^2 - 1.0)^2
+  )
+  where u(x, y) = (x^2 - y^2) + (1.0 - x^2) * (1.0 - y^2) * v(x, y)
+ac via lbfgs(500) >> newton disc v: cheb(18, 18) quad 28
+```
+
+<p align="center">
+  <a href="routes/"><img src="routes/routes.png" width="860" alt="Three stable routes around three hills, and the seed that slid out of its class"></a><br>
+  <b><a href="routes/">routes</a></b> — homotopy classes as starts: one functional, four seeded selections, three stable routes.<br>Check: an independent descent gains less than 6e-3 on each survivor, and the unstable class's escape is pinned, not narrated.
+</p>
+
+```sel
+north = @[h: R -> R]
+  int[x: 0.0..1.0] ((wl + V(x, y(x))) * sqrt(1.0 + yp(x)^2))
+  where y(x)  = (2.2 + h(x)) * x * (1.0 - x)
+        yp(x) = '[x] y(x)
+north via lbfgs(400) >> newton disc h: cheb(28) quad 240
+```
+
+<p align="center">
   <a href="geodesic/"><img src="geodesic/geodesic.png" width="860" alt="Geodesics lensed around a hill, and hyperbolic geodesics on their exact circles"></a><br>
   <b><a href="geodesic/">geodesic</a></b> — the metric tensor is the program: a fan of 24 geodesics as one selection; swap one line and the same fan does hyperbolic geometry.<br>Check: scipy's geodesic-ODE solve to 3e-5, and the half-plane's exact circles.
 </p>
