@@ -638,3 +638,28 @@ elastica via newton disc th: cheb(20) quad 48
     w4 = Program(src).edit(lam="lam = 4.0").run("elastica")
     assert w4.converged
     assert abs(float(w4.objective) - 4.0) < 1e-6
+
+
+def test_an_aliased_integral_on_a_failed_solve_names_the_quadrature():
+    # field report (17 Dec 2026), Goldschmidt catenoid: past the existence
+    # limit the optimizer squeezes razor-thin boundary layers between the
+    # quadrature nodes and the reported area collapses BELOW the two-disk
+    # lower bound 2*pi. The verdict was already honest (not converged),
+    # but the re-quadrature check only ran on converged solves, so the
+    # bogus number went unexplained. It now runs on failed solves too,
+    # and a nan at the doubled rule counts as the same evidence.
+    src = """
+H = 1.5
+catenoid = @[v: R -> R]
+  int[t: -1.0..1.0] (2.0 * pi * r(t) * sqrt((H / 2.0)^2 + rp(t)^2))
+  where r(t)  = exp(-log(1.0 + exp(v(t))) * (1.0 - t^2))
+        rp(t) = '[t] r(t)
+catenoid via lbfgs(600) >> newton disc v: cheb(28) quad 64
+"""
+    w = Program(src).run("catenoid")
+    assert not w.converged
+    assert "under-resolved" in (w.note or "")
+    # a healthy separation still converges with no quadrature complaint
+    w2 = Program(src.replace("H = 1.5", "H = 1.0")).run("catenoid")
+    assert w2.converged
+    assert "under-resolved" not in (w2.note or "")

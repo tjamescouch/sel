@@ -546,16 +546,24 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
 
     # re-quadrature check: a solution can game a fixed Gauss rule by hiding all
     # the area between the last node and the wall; one extra evaluation at
-    # double resolution catches that (the catenoid past critical separation)
+    # double resolution catches that (the catenoid past critical separation).
+    # It runs on failed solves too (field report, 17 Dec 2026): past the
+    # existence limit the optimizer squeezes razor-thin boundary layers
+    # between the nodes and the objective collapses BELOW the true lower
+    # bound -- the verdict was already honest there, but the number needs
+    # its explanation.
     if (any(isinstance(n_, N.Binder) and n_.kind == "int"
             for tree_, _ in call_bodies(ev, node, pb.env) for n_ in walk(tree_))
-            and method not in STOCHASTIC and info.get("converged") and np.isfinite(fx)):
+            and method not in STOCHASTIC and np.isfinite(fx)):
         try:
             with ev.mode(quad_scale=2):
                 fx2 = float(F(jnp.asarray(x)))
         except Exception:
             fx2 = fx
-        if abs(fx2 - fx) > PRECISION.grad_tol * (1.0 + abs(fx)):
+        # nan at the finer rule is the same evidence, stronger: the iterate
+        # has structure the current nodes never sample (a comparison with
+        # nan is never True, so it must be tested on its own)
+        if not np.isfinite(fx2) or abs(fx2 - fx) > PRECISION.grad_tol * (1.0 + abs(fx)):
             info["converged"] = False
             info["requad"] = (sign * fx, sign * fx2)
 
@@ -617,9 +625,15 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
                  "try seeds 0..9 or an explicit start (start x: v0 on the strategy line)")
     if info.get("requad"):
         a, b = info["requad"]
-        note += (f"; the integral is under-resolved: the objective is {a:.6g} with the current "
-                 f"quadrature but {b:.6g} with twice the points -- raise it with quad N "
-                 "in the strategy")
+        if np.isfinite(b):
+            note += (f"; the integral is under-resolved: the objective is {a:.6g} with the "
+                     f"current quadrature but {b:.6g} with twice the points -- raise it with "
+                     "quad N in the strategy")
+        else:
+            note += (f"; the integral is under-resolved: the objective is {a:.6g} with the "
+                     "current quadrature but not even finite with twice the points -- the "
+                     "iterate has structure between the quadrature nodes; raise quad N in "
+                     "the strategy")
     if info.get("inner_mismatch"):
         a, b = info["inner_mismatch"]
         note += (f"; the differentiable inner solve reaches {a:.6g} here but solving the inner "
