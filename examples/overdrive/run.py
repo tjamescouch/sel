@@ -27,16 +27,23 @@ _spec.loader.exec_module(ref)
 BASE = dict(Vin=0.25, Rin=1.0, Rf=10.0, Cf=0.04, A=500.0, Vrail=4.5,
             Is=1e-6, nVt=0.048)
 LEVELS = (0.04, 0.25, 0.50)
+
+def _pin_base():
+    p = sel.Program((here / "overdrive.sel").read_text())
+    for k, v in BASE.items():       # the program's constants are the
+        assert float(p.eval(k)) == v, k    # reference's too -- one source
+
 TS = np.linspace(0.0, 1.0, 400, endpoint=False)
 
 
 def solve():
+    _pin_base()
     out = {}
     src = (here / "overdrive.sel").read_text()
     for vin in LEVELS:
         P = dict(BASE, Vin=vin)
         t0 = time.time()
-        w = sel.Program(src, data=P).run("overdrive")
+        w = sel.Program(src).edit(Vin=f"Vin = {vin}").run("overdrive")
         assert w.converged and w.violation < 1e-8, f"Vin={vin}: {w.note}"
         u = np.asarray(w.fn("u")(TS))
         print(f"Vin={vin:.2f} V: residual {float(w.objective):.2e}, "

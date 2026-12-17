@@ -5,9 +5,11 @@
 -- method, yet the Chebyshev solution matches an RK45 integration to ~1e-5
 -- even when launched near the inverted saddle (run.py checks, and draws the
 -- phase portrait: trajectories spiralling through the vector field).
--- The initial angle th0 comes from data, so run.py solves a family of them.
+-- th0 below is a working default, so the program runs as pasted;
+-- run.py replaces it (p.edit) to solve the whole family of starts.
 
-c = 0.25
+c   = 0.25
+th0 = 2.4
 
 swing = @[th: R -> R] int[t: 0..20] (th''(t) + c th'(t) + sin(th(t)))^2
           st  th(0) = th0,  th'(0) = 0

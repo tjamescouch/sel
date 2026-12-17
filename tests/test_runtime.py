@@ -537,3 +537,19 @@ def test_solver_argument_mistakes_fail_with_guidance():
     with pytest.raises(SelError, match="lbfgs takes at most"):
         Program("fit = @ ||y - X ?w||^2\nfit via lbfgs(0.01, 500)",
                 data=dict(X=np.eye(3), y=np.ones(3))).run("fit")
+
+
+def test_data_shadowed_by_a_definition_warns():
+    # examples now carry working defaults in the program; a driver that
+    # still passes data for a defined name would silently change nothing,
+    # which is how a conversion mistake hides -- say so loudly
+    import warnings as w
+
+    import sel
+    from sel.parser import SelWarning
+
+    with w.catch_warnings(record=True) as rec:
+        w.simplefilter("always")
+        sel.Program("a = 3.0\nf = @[x: R] (x - a)^2", data={"a": 7.0})
+    msgs = [str(r.message) for r in rec if isinstance(r.message, SelWarning)]
+    assert any("shadowed" in m and "edit(" in m for m in msgs)

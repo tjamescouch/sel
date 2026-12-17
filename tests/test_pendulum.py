@@ -16,7 +16,7 @@ EX = pathlib.Path(__file__).parent.parent / "examples" / "pendulum"
 
 def test_pendulum_matches_rk45_from_near_the_saddle():
     src = (EX / "pendulum.sel").read_text()
-    w = sel.Program(src, data=dict(th0=3.0)).run("swing")
+    w = sel.Program(src).edit(th0="th0 = 3.0").run("swing")
     assert w.objective < 1e-4 and w.violation < 1e-8
     u = w["th"]
     ref = solve_ivp(lambda t, y: [y[1], -0.25 * y[1] - np.sin(y[0])],

@@ -95,6 +95,20 @@ class Program:
         for name, v in (data or {}).items():
             self.globals.vars[name] = to_value(v)
         self.ev.bind_defs(self.globals, [s for s in self.stmts if isinstance(s, N.Def)])
+        # a data value for a name the program DEFINES is shadowed by the
+        # definition -- silently, which hides real mistakes (the caller
+        # thinks they changed the run; nothing changed). Say so loudly;
+        # edit() is the way to replace a definition.
+        defined = {st.name for st in self.stmts if isinstance(st, N.Def)}
+        for name in (data or {}):
+            if name in defined:
+                import warnings as _w
+                from .parser import SelWarning
+                _w.warn(
+                    f"data '{name}' is shadowed by the program's own "
+                    f"definition of '{name}' and has no effect -- use "
+                    f"edit({name}=...) to replace the definition",
+                    SelWarning, stacklevel=3)
         # which Def each top-level name denotes: a strategy line (`fit via ...`)
         # binds to this definition, not to every selection labelled 'fit' (a
         # local where-def that shadows the name must not pick up the via line)

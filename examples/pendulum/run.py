@@ -19,7 +19,7 @@ STARTS = [0.8, 1.6, 2.4, 3.0]
 ts = np.linspace(0, T, 600)
 solutions = []
 for th0 in STARTS:
-    p = sel.Program(SRC, data=dict(th0=th0))
+    p = sel.Program(SRC).edit(th0=f"th0 = {th0}")
     w = p.run("swing")
     u = w["th"]                                  # the solved motion, callable
     ref = solve_ivp(lambda t, y: [y[1], -C * y[1] - np.sin(y[0])],

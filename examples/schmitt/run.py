@@ -29,7 +29,9 @@ TS = np.linspace(0.0, 1.0, 2001)
 
 
 def solve():
-    p = sel.Program((here / "schmitt.sel").read_text(), data=PARAMS)
+    p = sel.Program((here / "schmitt.sel").read_text())
+    for k, v in PARAMS.items():     # the reference integration must see
+        assert float(p.eval(k)) == v    # the same circuit the program does
     out = {}
     t0 = time.time()
     w = p.run("plain")

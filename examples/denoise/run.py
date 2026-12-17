@@ -21,8 +21,18 @@ METHODS = ("tikhonov", "laplacian", "tv", "huber_tv", "l1_tv")
 
 def solve():
     t0 = time.time()
-    clean, noisy, imp_mask, data = reference.make_data()
-    prog = sel.Program((here / "denoise.sel").read_text(), data=data)
+    # the program prepares its own data now; the references read the SAME
+    # image and operators back out of it, so both sides see one phantom
+    prog = sel.Program((here / "denoise.sel").read_text())
+    clean = np.asarray(prog.eval("clean"))
+    noisy = np.asarray(prog.eval("y"))
+    imp_mask = np.asarray(prog.eval("imp")) > 0.5
+    data = dict(reference.PARAMS, N=48,
+                D=np.asarray(prog.eval("D")), DT=np.asarray(prog.eval("DT")),
+                L=np.asarray(prog.eval("L")), y=noisy)
+    for k, v in reference.PARAMS.items():   # one source of truth
+        if k != "N":
+            assert float(prog.eval(k)) == v, k
     sols, witnesses = {}, {}
     for name in METHODS:
         w = prog.run(name)

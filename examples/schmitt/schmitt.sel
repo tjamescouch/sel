@@ -16,6 +16,12 @@
 --
 -- v(t) = Vdd + t h(t) builds in the initial state v(0) = Vdd.
 
+Vdd    = 3.3
+Vref   = 1.65
+G      = 9.0
+tau    = 0.014
+beta_s = 0.22
+
 ramp(t)  = 0.25 + 2.8 * (1.0 - sqrt((2.0 * t - 1.0)^2 + 0.004))
 noise(t) = 0.14 * sin(2.0 * pi * 15.0 * t) + 0.09 * sin(2.0 * pi * 23.0 * t + 0.7)
 vin(t)   = ramp(t) + noise(t)
