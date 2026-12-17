@@ -3,9 +3,9 @@
 -- Minimise the Gross-Pitaevskii energy in the rotating frame over a complex
 -- order parameter psi = u + i v -- kinetic energy, harmonic trap, repulsive
 -- self-interaction, and the rotation term -omega psi* Lz psi -- subject to
--- unit L2 norm. Nothing in the objective names a vortex: above the critical
--- rotation the minimiser nucleates quantised zeros of |psi|^2 on its own,
--- and they arrange themselves into a lattice.
+-- unit L2 norm. Nothing in the objective names a vortex, but the count is
+-- the seed's: the start used by run.py imprints eight quantised windings,
+-- and the minimiser relaxes them into the lattice (F46).
 --
 -- The box must hold the whole cloud: at omega = 0.88 the Thomas-Fermi
 -- radius is ~4.6, so the domain is [-6, 6]^2 and run.py checks the

@@ -479,3 +479,35 @@ m2 via newton disc v2: cheb(28) quad 40
     assert w1.converged and w2.converged
     assert abs(np.sqrt(2 * float(w1.objective)) - np.pi) < 1e-6
     assert abs(np.sqrt(2 * float(w2.objective)) - 2 * np.pi) < 1e-6
+
+
+def test_f50_a_seeded_saddle_is_escaped_not_certified():
+    # F50: the SEL-29 multiplier estimate makes a saddle start stationary
+    # for the first subproblem, so the solve certified it after zero
+    # iterations. The verdict now checks curvature on the constraint
+    # tangent space and walks out: m1 seeded with the SECOND mode's shape
+    # must land on the first eigenvalue, pi^2/2, not stay at 2 pi^2.
+    import numpy as np
+    from numpy.polynomial import chebyshev as Ch
+    import sel
+
+    src = """
+rho(x) = 1.0
+bubble(v) = \\x. x * (1.0 - x) * v(x)
+du(f) = \\x. '[x] f(x)
+m1 = @[v1: R -> R] int[x: 0..1] 0.5 * du(bubble(v1))(x)^2
+  st int[x: 0..1] rho(x) * bubble(v1)(x)^2 = 1
+m1 via newton disc v1: cheb(28) quad 40
+"""
+
+    def seed(k):
+        return Ch.chebinterpolate(
+            lambda s: np.sqrt(2) * np.sin(k * np.pi * (s + 1) / 2)
+            / np.maximum((s + 1) / 2 * (1 - (s + 1) / 2), 1e-9), 27)
+
+    p = sel.Program(src)
+    for via in ("newton disc v1: cheb(28) quad 40",
+                "lbfgs disc v1: cheb(28) quad 40"):
+        w = p.run("m1", start={"v1": seed(2)}, via=via)
+        assert w.converged is True
+        assert abs(float(w.objective) - np.pi ** 2 / 2) < 1e-4, (via, float(w.objective))

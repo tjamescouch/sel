@@ -34,13 +34,14 @@ def maybe_jit(f):
 # ---------------------------------------------------------------- constrained optimisation
 
 def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: int = 0,
-                warmup=None, decay=None, inner=None, bounds=None):
+                warmup=None, decay=None, inner=None, bounds=None, _saddle_retry: bool = False):
     """Augmented Lagrangian around a smooth inner solver (`inner` overrides the
     named one: a step rule built by make_rule_solver). `bounds` (lo, hi arrays)
     are the problem's simple-bound constraints: the inner L-BFGS-B enforces
     them by projection, so their residual rows never activate and the final
     gradient check is the projected one."""
     inner = inner or {"newton": newton, "lbfgs": lbfgs, "adam": adam, "sgd": sgd}[method]
+    inner_fn = inner
     extra = {"keyed": True, "seed": seed, "warmup": warmup, "decay": decay} if keyed else {}
     if bounds is not None:
         extra["bounds"] = list(zip(bounds[0], bounds[1]))
@@ -100,8 +101,12 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
     # so no outer update can leave it. Estimating lam from stationarity at
     # x0 (grad F + J^T lam = 0, solved by least squares) makes a seeded
     # feasible start already stationary for the first subproblem. At the
-    # default zero start the Jacobian rows vanish and lam stays 0: every
-    # unseeded solve is untouched.
+    # default zero start the Jacobian rows vanish and lam stays 0, so zero
+    # starts are untouched; any seeded start gets the estimate, including
+    # later stages of a solver chain. A start that is itself a saddle of
+    # the constrained problem would be certified by the estimate, so the
+    # verdict re-checks the curvature along the constraints (F50).
+    estimated = False
     if eq0.size and 0 < eq0.size <= 256 and not keyed \
             and float(jnp.max(jnp.abs(jnp.asarray(x0)))) > 0:
         try:
@@ -110,6 +115,7 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
             lam0 = jnp.linalg.lstsq(J.T, -g0)[0]
             if bool(jnp.all(jnp.isfinite(lam0))):
                 lam = lam0
+                estimated = True
         except Exception:
             pass
     x, total, prev, info = x0, 0, np.inf, {}
@@ -221,6 +227,35 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
         # the violation stayed bounded away from zero while the penalty ran up
         info["infeasible"] = True
         info["converged"] = False
+    if (not keyed and estimated and not _saddle_retry and info.get("converged")
+            and in0.size == 0 and int(jnp.asarray(x).size) <= 256):
+        # F50: the multiplier estimate makes a start that is a saddle of
+        # the constrained problem stationary for the first subproblem, so
+        # the solve can certify it after zero iterations. Check the
+        # Lagrangian's curvature on the constraint tangent space; a
+        # negative direction means this is a saddle, not a minimum --
+        # nudge along it and solve once more.
+        try:
+            xs = jnp.asarray(x, dtype=jnp.float64)
+            lam_u = lam / scale
+            H = jax.hessian(lambda z: F(z) + lam_u @ RES(z)[0])(xs)
+            J = jax.jacobian(lambda z: RES(z)[0])(xs)
+            S = jnp.linalg.svd(J, compute_uv=False)
+            rank = int(jnp.sum(S > (float(S[0]) if S.size else 0.0) * 1e-10))
+            _, _, Vt = jnp.linalg.svd(J, full_matrices=True)
+            N = Vt[rank:]
+            if N.shape[0]:
+                evals, evecs = jnp.linalg.eigh(N @ H @ N.T)
+                low = float(evals[0])
+                if low < -1e-8 * max(1.0, float(jnp.max(jnp.abs(evals)))):
+                    v = N.T @ evecs[:, 0]
+                    step = 1e-2 * (1.0 + float(jnp.max(jnp.abs(xs))))
+                    return constrained(method, F, RES, Rval, xs + step * v, args,
+                                       keyed=keyed, seed=seed, warmup=warmup,
+                                       decay=decay, inner=inner_fn, bounds=bounds,
+                                       _saddle_retry=True)
+        except Exception:
+            pass
     return x, info
 
 
