@@ -18,7 +18,9 @@ here = pathlib.Path(__file__).parent
 
 def solve():
     coax = (here / "coax.sel").read_text()
-    prog_c = sel.Program(coax, data=dict(a=reference.A_IN, b=reference.B_OUT))
+    prog_c = sel.Program(coax)
+    assert float(prog_c.eval("a")) == reference.A_IN
+    assert float(prog_c.eval("b")) == reference.B_OUT
     w_c = prog_c.run("cw")
     w_l = prog_c.run("lw")
     w_line = sel.Program((here / "line.sel").read_text(),

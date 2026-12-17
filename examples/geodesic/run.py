@@ -44,8 +44,12 @@ def setup():
 # ---------------------------------------------------------------- solve
 
 def solve(PA, PB, HA, HB):
-    p = sel.load(here / "bump.sel",
-                 data=dict(Pa=PA, Pb=PB, T1=T + 1, T=T, K=K, amp=AMP, s=S))
+    p = sel.load(here / "bump.sel")
+    # the program carries the fan; the references must see the same one
+    assert (float(p.eval("K")), float(p.eval("T"))) == (K, T)
+    assert (float(p.eval("amp")), float(p.eval("s"))) == (AMP, S)
+    assert np.allclose(np.asarray(p.eval("Pa")), PA)
+    assert np.allclose(np.asarray(p.eval("Pb")), PB)
     t0 = time.time()
     w = p.run("geo", start={"p": straight(PA, PB)})
     print(w)
@@ -53,8 +57,9 @@ def solve(PA, PB, HA, HB):
           f"{time.time() - t0:.1f} s]")
     assert w.converged
 
-    ph = sel.load(here / "halfplane.sel",
-                  data=dict(Pa=HA, Pb=HB, T1=T + 1, T=T, K=Kh))
+    ph = sel.load(here / "halfplane.sel")
+    assert np.allclose(np.asarray(ph.eval("Pa")), HA)
+    assert np.allclose(np.asarray(ph.eval("Pb")), HB)
     wh = ph.run("geo", start={"p": straight(HA, HB)})
     assert wh.converged
     return np.asarray(w["p"]), np.asarray(wh["p"]), wh.objective

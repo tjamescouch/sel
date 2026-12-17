@@ -5,6 +5,10 @@
 --
 -- Data: bend (the index gradient), h0 and h1 (the endpoint heights).
 
+bend = 5.0
+h0   = 0.3
+h1   = 0.3   -- run.py pins the same values
+
 n(h) = exp(bend * h)
 
 ray = @[v: R -> R] int[x: 0..1] n(y(x)) * sqrt(1 + yp(x)^2)

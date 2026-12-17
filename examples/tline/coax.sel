@@ -5,6 +5,10 @@
 -- minimizes the stored electrostatic energy W = C V^2 / 2, so C = 2 W at
 -- unit voltage (eps = 1, per unit length, the 2 pi r from the area
 -- element):
+-- inner and outer conductor radii; reference.py pins the same values
+a = 1.0
+b = 3.0
+
 cw = @[f: R -> R] int[r: a..b] pi * r * (('[r] f(r))^2)
   st f(a) = 1, f(b) = 0
 cw via lbfgs >> newton disc f: cheb(16) quad 48

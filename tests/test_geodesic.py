@@ -33,8 +33,17 @@ def test_bump_fan_satisfies_geodesic_ode():
     PA = np.stack([-1.5 * np.ones(K), ys], 1)
     PB = np.stack([+1.5 * np.ones(K), ys], 1)
     ts, line = fan(PA, PB)
-    p = sel.load(EX / "bump.sel",
-                 data=dict(Pa=PA, Pb=PB, T1=T + 1, T=T, K=K, amp=AMP, s=S))
+    # the program carries a default fan; the test narrows it by editing
+    # the definitions (data for a defined name is shadowed, and warns)
+    p = sel.load(EX / "bump.sel").edit(
+        K="K = 4",
+        T="T = 64",
+        ys="ys[k: 0..K-1] = -0.8 + 1.6 * k / (K - 1)",
+        Pa="Pa[k: 0..K-1, a: 0..1] = select(a < 0.5, 0 - 1.5, ys[k])",
+        Pb="Pb[k: 0..K-1, a: 0..1] = select(a < 0.5, 1.5, ys[k])",
+    )
+    assert np.allclose(np.asarray(p.eval("Pa")), PA)
+    assert np.allclose(np.asarray(p.eval("Pb")), PB)
     w = p.run("geo", start={"p": line})
     assert w.converged
     path = np.asarray(w["p"])
@@ -49,8 +58,14 @@ def test_halfplane_fan_matches_closed_forms():
     PA = np.tile([[-1.5, 0.5]], (K, 1))
     PB = np.stack([np.linspace(0.0, 1.5, K), np.linspace(0.4, 1.2, K)], 1)
     ts, line = fan(PA, PB)
-    p = sel.load(EX / "halfplane.sel",
-                 data=dict(Pa=PA, Pb=PB, T1=T + 1, T=T, K=K))
+    p = sel.load(EX / "halfplane.sel").edit(
+        K="K = 3",
+        T="T = 64",
+        Pa="Pa[k: 0..K-1, a: 0..1] = select(a < 0.5, 0 - 1.5, 0.5)",
+        Pb="Pb[k: 0..K-1, a: 0..1] = select(a < 0.5, 1.5 * k / (K - 1), 0.4 + 0.8 * k / (K - 1))",
+    )
+    assert np.allclose(np.asarray(p.eval("Pa")), PA)
+    assert np.allclose(np.asarray(p.eval("Pb")), PB)
     w = p.run("geo", start={"p": line})
     assert w.converged
     path = np.asarray(w["p"])

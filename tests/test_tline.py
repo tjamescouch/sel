@@ -23,8 +23,7 @@ import sel  # noqa: E402
 
 
 def test_coax_constants_are_two_argmins():
-    prog = sel.Program((here / "coax.sel").read_text(),
-                       data=dict(a=reference.A_IN, b=reference.B_OUT))
+    prog = sel.Program((here / "coax.sel").read_text())
     w_c = prog.run("cw")
     w_l = prog.run("lw")
     assert w_c.converged and w_l.converged

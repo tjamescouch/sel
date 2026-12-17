@@ -26,8 +26,7 @@ def bubble(w, base):
 
 
 def test_chain_hangs_in_a_catenary():
-    w = sel.Program((here / "catenary.sel").read_text(),
-                    data=dict(slack=1.2)).run("energy")
+    w = sel.Program((here / "catenary.sel").read_text()).run("energy")
     assert w.converged and w.violation < 1e-6
     y = bubble(w, 0.0)
     assert np.abs(y - reference.catenary_y(1.2, XS)).max() < 1e-6
@@ -35,8 +34,7 @@ def test_chain_hangs_in_a_catenary():
 
 
 def test_ray_rides_the_road_and_obeys_snell():
-    w = sel.Program((here / "fermat.sel").read_text(),
-                    data=dict(bend=5.0, h0=0.3, h1=0.3)).run("ray")
+    w = sel.Program((here / "fermat.sel").read_text()).run("ray")
     assert w.converged
     y = bubble(w, 0.3)
     assert np.mean(np.abs(y) < 1e-3) > 0.15      # pinned on the road
@@ -45,8 +43,7 @@ def test_ray_rides_the_road_and_obeys_snell():
 
 
 def test_bead_rides_the_through_the_bottom_cycloid():
-    w = sel.Program((here / "brachistochrone.sel").read_text(),
-                    data=dict(depth=0.3)).run("time")
+    w = sel.Program((here / "brachistochrone.sel").read_text()).run("time")
     assert w.converged
     T, _, _ = reference.cycloid(0.02, 0.3)
     assert abs(w.objective - T) / T < 1e-3

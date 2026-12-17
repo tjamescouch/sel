@@ -4,6 +4,8 @@
 --
 -- Data: slack, the chain's length (> 1, the distance between the pins).
 
+slack = 1.2   -- run.py pins the same value
+
 energy = @[v: R -> R] int[x: 0..1] y(x) * sqrt(1 + yp(x)^2)
   st int[x: 0..1] sqrt(1 + yp(x)^2) = slack
   where y(x)  = x * (1 - x) * v(x)

@@ -7,6 +7,10 @@
 -- discrete ladder of self-similar modes (sign-changing, monotone bell, and
 -- hollow-core peak), each at its own quantized eigenvalue lam_k.
 
+-- the similarity scales live here; reference.py pins the same values
+L = 3.0
+A = 1.2
+
 res(v, lam) = int[y: 0.0..L] (Fpp(y) - 0.5 * y * Fp(y) - lam * F(y) + F(y)^3)^2
   where F(y)  = (1.0 - (y / L)^2) * (A + y^2 * v(y))
         Fp(y) = '[y] F(y)

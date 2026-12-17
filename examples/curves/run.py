@@ -30,12 +30,16 @@ def curve(w, base):
 
 def solve():
     t0 = time.time()
-    wc = sel.Program((here / "catenary.sel").read_text(),
-                     data=dict(slack=SLACK)).run("energy")
-    wf = sel.Program((here / "fermat.sel").read_text(),
-                     data=dict(bend=BEND, h0=H, h1=H)).run("ray")
-    wb = sel.Program((here / "brachistochrone.sel").read_text(),
-                     data=dict(depth=DEPTH)).run("time")
+    pc = sel.Program((here / "catenary.sel").read_text())
+    pf = sel.Program((here / "fermat.sel").read_text())
+    pb = sel.Program((here / "brachistochrone.sel").read_text())
+    # the programs carry the constants now; the references must see the same
+    assert float(pc.eval("slack")) == SLACK
+    assert (float(pf.eval("bend")), float(pf.eval("h0")), float(pf.eval("h1"))) == (BEND, H, H)
+    assert float(pb.eval("depth")) == DEPTH
+    wc = pc.run("energy")
+    wf = pf.run("ray")
+    wb = pb.run("time")
     for w in (wc, wf, wb):
         print(w)
     print(f"[{time.time() - t0:.1f} s for all three]")

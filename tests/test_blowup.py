@@ -17,8 +17,7 @@ import sel  # noqa: E402
 
 @pytest.fixture(scope="module")
 def solved():
-    prog = sel.Program((here / "blowup.sel").read_text(),
-                       data=dict(L=reference.L, A=reference.A))
+    prog = sel.Program((here / "blowup.sel").read_text())
     return {name: prog.run(name) for name, _, _ in reference.MODES}
 
 

@@ -19,8 +19,8 @@ here = pathlib.Path(__file__).parent
 
 def solve():
     t0 = time.time()
-    prog = sel.Program((here / "blowup.sel").read_text(),
-                       data=dict(L=reference.L, A=reference.A))
+    prog = sel.Program((here / "blowup.sel").read_text())
+    assert float(prog.eval("L")) == reference.L and float(prog.eval("A")) == reference.A
     witnesses = {}
     for name, _br, _label in reference.MODES:
         w = prog.run(name)

@@ -11,6 +11,18 @@
 -- scipy's solve_bvp on the geodesic ODE, with the closed-form Christoffel
 -- symbols of a graph metric.
 
+-- the fan's geometry lives in the program: a 24-geodesic fan across a
+-- Gaussian bump, endpoints on two vertical lines; run.py pins the same
+K   = 24
+T   = 128
+T1  = T + 1
+amp = 0.55
+s   = 0.45
+ys[k: 0..K-1] = -1.05 + 2.1 * k / (K - 1)
+Pa[k: 0..K-1, a: 0..1] = select(a < 0.5, 0 - 1.6, ys[k])
+Pb[k: 0..K-1, a: 0..1] = select(a < 0.5, 1.6, ys[k])
+p0[k: 0..K-1, t: 0..T, a: 0..1] = Pa[k, a] + (Pb[k, a] - Pa[k, a]) * t / T
+
 h(x, y) = amp exp(-(x^2 + y^2) / (2 s^2))
 hx = dx(h)
 hy = dy(h)
@@ -21,4 +33,4 @@ geo = @[p: [K, T1, 2]] +[k] +[t] +[a] +[b] g(mid[k, t])[a, b] v[k, t, a] v[k, t,
         v[k, t] = p[k, t+1] - p[k, t]
         g(u) = [[1 + hx(u[0], u[1])^2, hx(u[0], u[1]) hy(u[0], u[1])],
                 [hx(u[0], u[1]) hy(u[0], u[1]), 1 + hy(u[0], u[1])^2]]
-geo via lbfgs
+geo via lbfgs start p: p0
