@@ -6,17 +6,22 @@ import numpy as np
 from numpy.polynomial import chebyshev as Ch
 from scipy.ndimage import minimum_filter
 
-L = 3.5
+L = 6.0
 
 
 def cheb_coeffs(fn, deg):
-    """Project a function on [-L, L]^2 onto Chebyshev coefficients, for
-    starting iterates."""
-    pts = np.cos(np.pi * np.arange(deg + 1) / deg)
+    """Project a function on [-L, L]^2 onto Chebyshev coefficients (by
+    the discrete cosine transform on Gauss nodes), for starting
+    iterates."""
+    k = np.arange(deg + 1)
+    pts = np.cos(np.pi * (k + 0.5) / (deg + 1))
     X, Y = np.meshgrid(L * pts, L * pts, indexing="ij")
-    vals = fn(X, Y)
-    c1 = np.apply_along_axis(lambda col: Ch.chebfit(pts, col, deg), 0, vals)
-    return np.apply_along_axis(lambda row: Ch.chebfit(pts, row, deg), 1, c1)
+    F = fn(X, Y)
+    M = np.cos(np.pi * np.outer(k + 0.5, k) / (deg + 1)) * 2.0 / (deg + 1)
+    A = M.T @ F @ M
+    A[0, :] /= 2
+    A[:, 0] /= 2
+    return A
 
 
 def grid(n=241):
@@ -48,13 +53,23 @@ def gp_energy(U, V, xs, g, omega):
     return trapz2(e, xs)
 
 
-def find_cores(U, V, xs, rho_max=0.002, r_max=2.9):
-    """Vortex cores: deep local minima of |psi|^2 well inside the cloud."""
+def find_cores(U, V, xs, rel_max=0.03, r_max=4.2):
+    """Vortex cores: deep local minima of |psi|^2 well inside the cloud,
+    at a threshold relative to the peak density."""
     X, Y = np.meshgrid(xs, xs, indexing="ij")
     rho = U**2 + V**2
-    hit = (rho == minimum_filter(rho, size=9)) & (rho < rho_max) \
+    hit = (rho == minimum_filter(rho, size=9)) & (rho < rel_max * rho.max()) \
         & (X**2 + Y**2 < r_max**2)
     return [(xs[i], xs[j], rho[i, j]) for i, j in np.argwhere(hit)]
+
+
+def boundary_ratio(U, V):
+    """Highest density on the box walls over the peak density: ~0 when
+    the box holds the cloud. This is the check that catches a box that
+    truncates the condensate (and warps the lattice)."""
+    rho = U**2 + V**2
+    edge = max(rho[0].max(), rho[-1].max(), rho[:, 0].max(), rho[:, -1].max())
+    return float(edge / rho.max())
 
 
 def winding(ufn, vfn, cx, cy, r=0.25, m=256):

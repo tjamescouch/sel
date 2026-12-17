@@ -40,6 +40,17 @@ def test_vortices_are_a_lattice_of_unit_windings(solved):
     U = np.asarray(solved["u"](X, Y))
     V = np.asarray(solved["v"](X, Y))
     cores = reference.find_cores(U, V, xs)
-    assert len(cores) >= 6
+    assert len(cores) == 8                  # one central core, seven in a ring
+    r = sorted(np.hypot(cx, cy) for cx, cy, _ in cores)
+    assert r[0] < 0.8 and all(1.4 < q < 3.6 for q in r[1:])
     for cx, cy, _ in cores:
         assert abs(reference.winding(solved["u"], solved["v"], cx, cy) - 1.0) < 1e-3
+
+
+def test_the_box_holds_the_cloud(solved):
+    # the regression this example shipped once: a [-3.5, 3.5] box
+    # truncated the cloud and squeezed the lattice square
+    xs, X, Y = reference.grid()
+    U = np.asarray(solved["u"](X, Y))
+    V = np.asarray(solved["v"](X, Y))
+    assert reference.boundary_ratio(U, V) < 1e-3

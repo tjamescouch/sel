@@ -6,15 +6,20 @@
 -- unit L2 norm. Nothing in the objective names a vortex: above the critical
 -- rotation the minimiser nucleates quantised zeros of |psi|^2 on its own,
 -- and they arrange themselves into a lattice.
+--
+-- The box must hold the whole cloud: at omega = 0.88 the Thomas-Fermi
+-- radius is ~4.6, so the domain is [-6, 6]^2 and run.py checks the
+-- density at the walls is ~0 -- a smaller box squeezes the lattice into
+-- a square artifact (this example once shipped that way).
 
 bec = @[u: (R, R) -> R, v: (R, R) -> R]
-  int[x: -3.5..3.5, y: -3.5..3.5] (
+  int[x: -6..6, y: -6..6] (
     0.5 * (dx(u)(x, y)^2 + dy(u)(x, y)^2 + dx(v)(x, y)^2 + dy(v)(x, y)^2)
     + 0.5 * (x^2 + y^2) * (u(x, y)^2 + v(x, y)^2)
     + 0.5 * g * (u(x, y)^2 + v(x, y)^2)^2
     - omega * (u(x, y) * (x * dy(v)(x, y) - y * dx(v)(x, y))
                - v(x, y) * (x * dy(u)(x, y) - y * dx(u)(x, y)))
   )
-  st int[x: -3.5..3.5, y: -3.5..3.5] (u(x, y)^2 + v(x, y)^2) = 1
+  st int[x: -6..6, y: -6..6] (u(x, y)^2 + v(x, y)^2) = 1
 
-bec via lbfgs disc u: cheb(18, 18), v: cheb(18, 18) quad 28
+bec via lbfgs disc u: cheb(34, 34), v: cheb(34, 34) quad 50

@@ -17,18 +17,26 @@ import sel
 
 here = pathlib.Path(__file__).parent
 OMEGA, G = 0.88, 80.0
-DEG = 17                                   # cheb(18, 18)
+DEG = 33                                   # cheb(34, 34)
+RING = [(0.0, 0.0)] + [(2.3 * np.cos(2 * np.pi * k / 7),
+                        2.3 * np.sin(2 * np.pi * k / 7)) for k in range(7)]
 
 
 def setup():
-    # an asymmetric seed breaks the u = v = 0 saddle and the rotational
-    # symmetry, letting vortices nucleate; the minimiser does the rest
-    u0 = reference.cheb_coeffs(
-        lambda x, y: 0.4 * np.exp(-(x**2 + y**2) / 3.5)
-        * (1.0 + 0.15 * x - 0.10 * y**2), DEG)
-    v0 = reference.cheb_coeffs(
-        lambda x, y: 0.4 * np.exp(-(x**2 + y**2) / 3.5)
-        * (0.20 * y + 0.10 * (x**2 - y**2)), DEG)
+    # a vortex-imprinted seed: a broad cloud carrying one central core
+    # and a ring of seven, each with a 2 pi phase winding. The energy
+    # decides what survives; a structureless seed leaves lbfgs in a
+    # shallow basin it cannot leave
+    def psi(x, y):
+        amp = 0.32 * np.exp(-(x**2 + y**2) / 9.0)
+        ph = np.zeros_like(x)
+        for cx, cy in RING:
+            ph = ph + np.arctan2(y - cy, x - cx)
+            amp = amp * np.tanh(2.0 * np.sqrt((x - cx)**2 + (y - cy)**2))
+        return amp, ph
+
+    u0 = reference.cheb_coeffs(lambda x, y: psi(x, y)[0] * np.cos(psi(x, y)[1]), DEG)
+    v0 = reference.cheb_coeffs(lambda x, y: psi(x, y)[0] * np.sin(psi(x, y)[1]), DEG)
     return u0, v0
 
 
@@ -36,6 +44,17 @@ def solve(u0, v0):
     p = sel.load(here / "bec.sel", data={"omega": OMEGA, "g": G})
     t0 = time.time()
     w = p.run("bec", start={"u": u0, "v": v0})
+    # lbfgs stalls at line-search limits on this landscape; a restart
+    # from the stalled iterate clears the stale curvature memory, and
+    # the third restart reaches a true stationary point
+    for k in range(4):
+        if w.converged:
+            break
+        uc = np.asarray(w.values["u"].coefficients)
+        vc = np.asarray(w.values["v"].coefficients)
+        w = p.run("bec", start={"u": uc, "v": vc})
+        print(f"  restart {k}: objective {float(w.objective):.5f}, "
+              f"converged={w.converged} ({time.time() - t0:.0f} s)")
     print(f"objective {float(w.objective):.4f} in {time.time() - t0:.0f} s, "
           f"converged={w.converged}, constraint violation {w.violation:.1e}")
     assert w.converged, w.note
@@ -58,6 +77,10 @@ def check(w):
           f"{float(w.objective):.4f} (gap {gap:.1e})")
     assert gap < 2e-2          # finite differences vs spectral, fine grid
 
+    edge = reference.boundary_ratio(U, V)
+    print(f"density at the walls / peak:  {edge:.1e}")
+    assert edge < 1e-3                      # the box holds the whole cloud
+
     cores = reference.find_cores(U, V, xs)
     print(f"{len(cores)} vortex cores, windings:")
     for cx, cy, rho in cores:
@@ -65,7 +88,10 @@ def check(w):
         print(f"  ({cx:+.2f}, {cy:+.2f}): |psi|^2 = {rho:.1e}, "
               f"winding = {wind:+.4f}")
         assert abs(wind - 1.0) < 1e-3       # quantised, and all the same sign
-    assert len(cores) >= 6                  # the lattice, not a lone vortex
+    # the true omega = 0.88 state: one core at the centre, seven in a ring
+    assert len(cores) == 8
+    r = sorted(np.hypot(cx, cy) for cx, cy, _ in cores)
+    assert r[0] < 0.8 and all(1.4 < q < 3.6 for q in r[1:])
     return U, V, cores
 
 
