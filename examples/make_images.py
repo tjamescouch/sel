@@ -16,7 +16,7 @@ HERE = Path(__file__).parent
 EXAMPLES = ["hello", "transformer", "bilevel", "grpo", "soapfilm", "pendulum",
             "zoo", "stokes", "trefoil", "optimizers", "schrodinger", "orbitals",
             "transport", "turing", "swarm", "geodesic", "maxwell", "frontier", "curves", "wiener", "denoise", "vortex", "merton", "blowup", "nls3d", "ct", "modern",
-            "bec", "choreo", "codec", "schwarz", "dualcontour", "kan", "diffusion", "bell"]
+            "bec", "choreo", "codec", "schwarz", "dualcontour", "kan", "diffusion", "bell", "overdrive"]
 # examples/stories is left out on purpose: its run.py trains for about a
 # quarter-hour (python examples/stories/run.py regenerates stories.png)
 

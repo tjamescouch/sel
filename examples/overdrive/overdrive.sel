@@ -1,0 +1,40 @@
+-- A Tube Screamer-style op-amp overdrive stage, solved whole.
+-- Contributed from a live run (2026-12-17); the periodicity constraint
+-- u(0) = u(1) is ours -- without it the KCL residual is zero along a
+-- whole family of transient trajectories (one per starting voltage),
+-- and the solver returns whichever the start led to, not the steady
+-- state the circuit actually plays.
+--
+-- Topology: inverting op-amp with finite open-loop gain A and soft
+-- supply rails (+/- Vrail), input resistor Rin, and a parallel feedback
+-- network of resistor Rf, capacitor Cf, and antiparallel Shockley
+-- silicon diodes:
+--
+--   i_D(vd) = 2 * Is * sinh(vd / nVt)
+--
+-- Op-amp law (inverting, v+ = 0):  vout = -Vrail * tanh(A * vm / Vrail)
+-- KCL at the inverting node vm, time normalised to one cycle:
+--   (vin - vm)/Rin + (vout - vm)/Rf + i_D(vout - vm)
+--     + Cf * d/dt (vout - vm) = 0
+--
+-- The unknown u(t) = A * vm(t) keeps the problem O(1); the tanh inside
+-- i_diode is a smooth limiter so sinh cannot overflow under Newton.
+
+vin(t) = Vin * sin(2.0 * pi * t)
+i_diode(vd) = 2.0 * Is * sinh(0.95 * tanh(vd / 0.95) / nVt)
+
+overdrive = @[u: R -> R]
+  int[t: 0.0..1.0] (
+    (vin(t) - u(t) / A) / Rin
+    + (vout(t) - u(t) / A) / Rf
+    + i_diode(vout(t) - u(t) / A)
+    + Cf * dvdf(t)
+  )^2
+  st u(0) = u(1)
+  where vout(t) = -Vrail * tanh(u(t) / Vrail)
+        vd(t)   = vout(t) - u(t) / A
+        dvdf(t) = '[t] vd(t)
+
+-- cheb(128): the heavy-clip knee at Vin = 0.5 V needs the extra
+-- resolution to match the ODE steady state to ~2e-5 (same cost)
+overdrive via lbfgs(600) >> newton disc u: cheb(128) quad 320

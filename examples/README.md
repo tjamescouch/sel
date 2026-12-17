@@ -480,6 +480,27 @@ match = @[d: R, ls: R]
 ```
 
 <p align="center">
+  <a href="overdrive/"><img src="overdrive/overdrive.png" width="840" alt="Op-amp diode soft-clipper at three drive levels: output waveforms, virtual-ground error and diode conduction, hysteresis loops, and the odd-only harmonic spectrum"></a><br>
+  <b><a href="overdrive/">overdrive</a></b> — a Tube Screamer-style op-amp diode clipper, the whole cycle as one KCL least-squares selection with a periodicity constraint, rendered to a playable note (<a href="overdrive/overdrive.wav">overdrive.wav</a>).<br>Check: the waveform matches scipy's integration of the same ODE to its periodic steady state (~2e-5), the clean gain lands on the RC closed form to 1%, THD climbs 9.4% → 17.9% with drive, and every even harmonic sits at the −100 dB floor.
+</p>
+
+```sel
+overdrive = @[u: R -> R]
+  int[t: 0.0..1.0] (
+    (vin(t) - u(t) / A) / Rin
+    + (vout(t) - u(t) / A) / Rf
+    + i_diode(vout(t) - u(t) / A)
+    + Cf * dvdf(t)
+  )^2
+  st u(0) = u(1)
+  where vout(t) = -Vrail * tanh(u(t) / Vrail)
+        vd(t)   = vout(t) - u(t) / A
+        dvdf(t) = '[t] vd(t)
+
+overdrive via lbfgs(600) >> newton disc u: cheb(128) quad 320
+```
+
+<p align="center">
   <a href="lqr/"><img src="lqr/lqr.png" width="860" alt="The LQR trajectory settling to the origin, and the argmin's control sequence lying exactly on the Riccati dynamic-programming solution"></a><br>
   <b><a href="lqr/">lqr</a></b> — finite-horizon optimal control as one argmin: a double integrator driven to the origin, the trajectory defined by the recurrence so every candidate control sequence is dynamically feasible (single shooting), against the backward Riccati recursion run independently.<br>Check: controls, trajectory and objective match dynamic programming to 8.7e-14 / 1.1e-14 / 2.8e-14; the strictly convex quadratic solves in newton's first step, Hessian certified positive definite.
 </p>
