@@ -389,6 +389,11 @@ class Evaluator:
             return pub.vars[name]
         raise SelError(f"unknown name '{name}'")
 
+    def published(self, name: str) -> bool:
+        """Does lookup's publication fallback hold a value for this name?"""
+        pub = getattr(self.prog, "scope", None)
+        return pub is not None and name in pub.vars
+
     def plain_state(self) -> bool:
         """No mode is active that could make a definition's value differ from
         what a later plain evaluation would see: safe to cache by store version."""
@@ -1403,7 +1408,12 @@ class Evaluator:
 
     def free_names(self, expr, env: Env) -> tuple:
         """Every name in expr bound neither inside it nor in env -- in a
-        constraint, the 'for all' variables (continuous ones included)."""
+        constraint, the 'for all' variables (continuous ones included). A
+        published solution is a value, never a for-all variable: a constraint
+        chaining on an earlier solve (st int u1(x) u0(x) = 0) reads u0 through
+        lookup's fallback, exactly as an objective does. free_indices stays
+        blind to publications, so SEL-28's protection of implicit reduction
+        indices is untouched."""
         bound: set = set()
         for node in walk(expr):
             if isinstance(node, N.Binder):
@@ -1414,7 +1424,8 @@ class Evaluator:
             elif isinstance(node, Let):
                 bound |= {d.name for d in node.defs}
         return tuple(sorted({n.id for n in walk(expr) if isinstance(n, N.Name)
-                             and n.id not in bound and not env.has(n.id)}))
+                             and n.id not in bound and not env.has(n.id)
+                             and not self.published(n.id)}))
 
     def binder_ranges(self, node, env):
         """Index binder names, plus explicit [lo, hi) ranges for i: a..b binds."""
