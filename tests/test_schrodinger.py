@@ -68,3 +68,24 @@ def test_schrodinger_ground_and_first_excited():
     assert w0.converged and w1.converged
     assert abs(float(w0.objective) - 0.5) < 1e-8
     assert abs(float(w1.objective) - 1.5) < 1e-8
+
+
+def test_published_scalar_stays_a_for_all_variable():
+    # F12 regression: an earlier solve publishing a scalar x must not
+    # turn a later for-all constraint over x into a single-point one --
+    # both run orders agree, and the inequality holds across the domain
+    src = """
+f = @[x: R] (x - 0.5)^2
+g = @[u: R -> R] int[t: 0..1] u(t)^2 st u(x) >= 1 + x
+g via newton disc u: cheb(12)
+"""
+    for run_f_first in (False, True):
+        p = sel.Program(src)
+        if run_f_first:
+            wf = p.run("f")
+            assert abs(float(wf.objective)) < 1e-10
+        w = p.run("g")
+        assert w.converged
+        for x in (0.0, 0.25, 0.5, 0.75, 1.0):
+            u = float(w["u"](x))
+            assert u >= 1 + x - 1e-6, (run_f_first, x, u)
