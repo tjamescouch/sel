@@ -1,0 +1,26 @@
+-- Spectral upsampling. A renderer is handed a target color as three
+-- tristimulus integrals, and must choose a full reflectance spectrum
+-- R(t) that produces it -- underdetermined, since infinitely many
+-- metameric spectra match the same three numbers. The physically
+-- sensible pick is the smoothest curve that stays a real reflectance,
+-- between 0 (black) and 1 (perfect white), so the surface behaves
+-- under lights the artist never tested.
+--
+-- t spans the visible band, 400nm (t = 0) to 700nm (t = 1). The
+-- color-matching lobes are analytic stand-ins for the CIE curves.
+--
+-- Data: Xt, Yt, Zt, the target tristimulus integrals.
+
+cmf_x(t) = 1.05 * exp(-((t - 0.68) / 0.13)^2) + 0.35 * exp(-((t - 0.16) / 0.08)^2)
+cmf_y(t) = 1.00 * exp(-((t - 0.50) / 0.14)^2)
+cmf_z(t) = 1.70 * exp(-((t - 0.18) / 0.10)^2)
+
+upsample = @[R: R -> R]
+  int[t: 0..1] R'(t)^2
+  st int[t: 0..1] cmf_x(t) * R(t) = Xt,
+     int[t: 0..1] cmf_y(t) * R(t) = Yt,
+     int[t: 0..1] cmf_z(t) * R(t) = Zt,
+     R(t) >= 0,
+     R(t) <= 1
+
+upsample via newton disc R: cheb(24) quad 40

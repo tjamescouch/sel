@@ -122,6 +122,11 @@ tv       = @[u: [N, N]] fid2(u) + lam_tv * sum(sqrt(g2(u) + eps))
 l1_tv    = @[u: [N, N]] fid1(u) + lam_l1 * sum(sqrt(g2(u) + eps))
 ```
 
+<p align="center">
+  <a href="color/"><img src="color/color.png" width="860" alt="The three color-matching lobes, and three reconstructed reflectance spectra sitting on their closed-form smoothest metamers"></a><br>
+  <b><a href="color/">color</a></b> — spectral upsampling for rendering: the smoothest reflectance in [0, 1] whose three tristimulus integrals land on a target color.<br>Check: each spectrum matches the closed-form QP (R'' spanned by the lobes) to ~4e-6, energy to six decimals.
+</p>
+
 ## Geometry and motion
 
 <p align="center">
