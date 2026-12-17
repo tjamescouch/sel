@@ -36,3 +36,7 @@ def test_the_string_becomes_a_bell():
         assert abs(om_b[1] / om_b[0] - 2.3049) < 1e-3
     finally:
         sys.path.remove(str(EX))
+        # the bare names must not leak: later tests import their own
+        # example's 'reference' and would get bell's (module collision)
+        sys.modules.pop("reference", None)
+        sys.modules.pop("bell_run", None)
