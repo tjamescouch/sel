@@ -60,3 +60,29 @@ def test_sidecar_dtype_points_at_the_env_switch():
     from sel.values import SelError
     with pytest.raises(SelError, match="SEL_F32=1"):
         sel.Program("fit = @[x: R] x^2", config={"dtype": "f32"})
+
+
+def test_quadratic_detection_stays_active_in_f32():
+    # Reviewed 2026-12-16: the constant-Hessian probe compares two HVPs
+    # against a 1e-9 relative bar, which looks too tight for float32 -- but
+    # a true quadratic's HVP tangent computation never touches the primal
+    # point, so the two probes agree bitwise in any precision and the bar is
+    # precision-independent. This pins that property (a probe rewritten via
+    # finite differences would break it here first) and that a plain
+    # quadratic still auto-routes to newton under SEL_F32=1.
+    out = run_f32(
+        "import numpy as np, jax.numpy as jnp\n"
+        "from sel.solvers import is_quadratic\n"
+        "rng = np.random.default_rng(1)\n"
+        "W1 = jnp.asarray(rng.normal(size=(32, 16)))\n"
+        "W2 = jnp.asarray(rng.normal(size=(24, 32)))\n"
+        "b = jnp.asarray(rng.normal(size=24))\n"
+        "F = lambda w: jnp.sum((W2 @ (W1 @ w) - b) ** 2)\n"
+        "print('quad', is_quadratic(F, np.zeros(16)))\n"
+        "import sel\n"
+        "w = sel.Program('f = @[x: [3]] ||A x - y||^2',\n"
+        "                data={'A': rng.normal(size=(5, 3)),\n"
+        "                      'y': rng.normal(size=5)}).run('f')\n"
+        "print('via', w.method)\n")
+    assert "quad True" in out
+    assert "newton" in out

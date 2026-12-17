@@ -16,6 +16,8 @@ from ..values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, F
                      Selection, Slot, SlotRef, Thunk, Uninit, Witness)
 
 
+# module state: assumes selections solve one at a time (Program.run is
+# sequential); concurrent solves would need this on the evaluator instead
 _DEPTH = [0]
 
 

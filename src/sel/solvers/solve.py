@@ -45,6 +45,7 @@ def _solve(ev, sel: Selection, via, start: dict | None = None) -> Witness:
     label = sel.label or sel.node.kind
     plan = strategy_plan(ev, label, via, origin=sel.origin)
     if start:
+        # in-place: strategy_plan must keep returning a fresh Plan per call
         plan.start.update(start)
     modes = {}
     if plan.samples:

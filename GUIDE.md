@@ -574,9 +574,11 @@ Scripts need not parse the note. `w.reason` says why the solver stopped —
 stopped decreasing first), `"iteration limit"`, `"constraints"` (they appear
 infeasible), `"budget"` (a stochastic run's fixed step count) — and
 `w.curvature` carries the second-order verdict — `"strict"`, `"flat"`,
-`"saddle"`, `"inconclusive"` (`None` when it was not tested). So "stalled
-with the constraints met" is distinguishable from a real failure:
-`w.reason == "stalled" and w.violation < 1e-6`.
+`"saddle"`, `"inconclusive"` (`None` when it was not tested). The two fields are
+independent: a saddle passes the first-order test, so it reports
+`reason == "gradient"` with `converged` False — `w.curvature` is what names
+it. So "stalled with the constraints met" is distinguishable from a real
+failure: `w.reason == "stalled" and w.violation < 1e-6`.
 
 ### Sweeps, refinement ladders, edits
 
