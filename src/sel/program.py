@@ -543,13 +543,21 @@ class Refinement:
 
 def load(path, data: dict | None = None, seed: int | None = None, samples: int = 64,
          config: dict | str | None | bool = None) -> Program:
-    """Load a program file. A sidecar `<path>.yaml` next to it, if present, is
-    picked up automatically (pass config=False to ignore it, or a path/dict
-    to use another); the program file itself never references the sidecar."""
+    """Load a program from one file, or from several concatenated in order
+    (pass a list/tuple of paths): one program, split across files the way a
+    repository wants to organize it. A sidecar `<path>.yaml` next to the
+    (first) file, if present, is picked up automatically (pass config=False
+    to ignore it, or a path/dict to use another); the program files
+    themselves never reference the sidecar. Relative data paths resolve
+    beside the first file."""
     import os
-    if config is None and os.path.exists(f"{path}.yaml"):
-        config = f"{path}.yaml"
-    with open(path, encoding="utf-8") as fh:
-        return Program(fh.read(), data, seed, samples,
-                       base_dir=os.path.dirname(os.path.abspath(path)),
-                       config=config or None)
+    paths = list(path) if isinstance(path, (list, tuple)) else [path]
+    if config is None and os.path.exists(f"{paths[0]}.yaml"):
+        config = f"{paths[0]}.yaml"
+    parts = []
+    for p in paths:
+        with open(p, encoding="utf-8") as fh:
+            parts.append(fh.read())
+    return Program("\n".join(parts), data, seed, samples,
+                   base_dir=os.path.dirname(os.path.abspath(paths[0])),
+                   config=config or None)

@@ -4,9 +4,10 @@
     python -m sel FILE                check a file, print it back in canonical ASCII
     python -m sel FILE --unicode      print it in Unicode
     python -m sel FILE --tree         print the syntax tree
-    python -m sel run FILE [NAME ...] [--data D.npz | --data k=v ...] [--via "adam(0.01, 500)"]
-                                      solve selections (all of them if no NAME)
-    python -m sel compile FILE [-o OUT.py] [--data D.npz | --data k=v ...] [--strict]
+    python -m sel run FILE... [NAME ...] [--data D.npz | --data k=v ...] [--via "adam(0.01, 500)"]
+                                      solve selections (all of them if no NAME);
+                                      several files concatenate into one program
+    python -m sel compile FILE... [-o OUT.py] [--data D.npz | --data k=v ...] [--strict]
                                       generate standalone JAX code
     python -m sel config FILE [--write]
                                       extract a sidecar config (FILE.yaml) scaffold
@@ -117,9 +118,14 @@ def run(argv: list[str]) -> int:
         print("usage: python -m sel run FILE [NAME ...] [--data D.npz | --data k=v] [--via STRATEGY] [--show-all]",
               file=sys.stderr)
         return 2
-    path, names = names[0], names[1:]
+    import os
+
+    files = []
+    while names and os.path.exists(names[0]):
+        files.append(names.pop(0))
+    path = " ".join(files)
     try:
-        prog = load(path, data)
+        prog = load(files, data)
         solved = list(names or prog.selections())
         for name in solved:
             print(prog.run(name, via=via))
@@ -173,13 +179,14 @@ def compile_cmd(argv: list[str]) -> int:
             strict = True
         else:
             files.append(a)
-    if len(files) != 1:
-        print("usage: python -m sel compile FILE [-o OUT.py] [--data D.npz] [--strict]", file=sys.stderr)
+    if not files:
+        print("usage: python -m sel compile FILE... [-o OUT.py] [--data D.npz | --data k=v] [--strict]",
+              file=sys.stderr)
         return 2
     try:
-        code = compile_file(files[0], data, out=out, strict=strict)
+        code = compile_file(files, data, out=out, strict=strict)
     except (LexError, ParseError, CompileError) as err:
-        print(f"{files[0]}: {err}", file=sys.stderr)
+        print(f"{' '.join(files)}: {err}", file=sys.stderr)
         return 1
     if out is None:
         print(code)

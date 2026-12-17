@@ -1724,11 +1724,13 @@ def compile_source(source: str, data: dict | None = None, base_dir: str | None =
 
 def compile_file(path, data: dict | None = None, out=None, samples: int = 64, strict: bool = False,
                  config: dict | str | None = None) -> str:
-    path = Path(path)
+    paths = [Path(p) for p in (path if isinstance(path, (list, tuple)) else [path])]
+    path = paths[0]
     sidecar = Path(f"{path}.yaml")
     if config is None and sidecar.exists():
         config = str(sidecar)          # the sidecar shapes what gets compiled (SEL-9)
-    code = compile_source(path.read_text(), data, str(path.parent.resolve()), path.stem,
+    source = "\n".join(p.read_text() for p in paths)
+    code = compile_source(source, data, str(path.parent.resolve()), path.stem,
                           samples=samples, strict=strict, config=config)
     if out:
         Path(out).write_text(code)

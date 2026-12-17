@@ -50,3 +50,11 @@ def test_run_the_transformer_example_end_to_end():
     r = _sel("run", "transformer.sel", cwd=ex)
     assert r.returncode == 0, r.stderr
     assert "argmin fit" in r.stdout
+
+
+def test_run_concatenates_several_files(tmp_path):
+    (tmp_path / "a.sel").write_text("k = 2\n")
+    (tmp_path / "b.sel").write_text("f = @[x: R] (x - k)^2\nf via newton\n")
+    r = _sel("run", str(tmp_path / "a.sel"), str(tmp_path / "b.sel"), "f")
+    assert r.returncode == 0, r.stderr
+    assert "converged" in r.stdout and "NOT" not in r.stdout
