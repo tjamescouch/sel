@@ -5,6 +5,7 @@ distortion, and render the figure and the listening clip.
     python examples/overdrive/run.py          # ~20 s; writes overdrive.png + overdrive.wav
     python examples/overdrive/run.py --no-plot
 """
+import importlib.util
 import pathlib
 import sys
 import time
@@ -14,9 +15,14 @@ import numpy as np
 import sel
 
 here = pathlib.Path(__file__).parent
-sys.path.insert(0, str(here))
 
-import reference as ref  # noqa: E402
+# each example ships its own reference.py; load this one under a unique
+# module name so several examples can run in one pytest process
+_spec = importlib.util.spec_from_file_location("overdrive_reference",
+                                               here / "reference.py")
+ref = importlib.util.module_from_spec(_spec)
+sys.modules["overdrive_reference"] = ref
+_spec.loader.exec_module(ref)
 
 BASE = dict(Vin=0.25, Rin=1.0, Rf=10.0, Cf=0.04, A=500.0, Vrail=4.5,
             Is=1e-6, nVt=0.048)

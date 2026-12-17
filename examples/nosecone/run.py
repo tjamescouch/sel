@@ -4,6 +4,7 @@ exact 1685 solution, and render the body of revolution.
     python examples/nosecone/run.py           # ~10 s; writes nosecone.png
     python examples/nosecone/run.py --no-plot
 """
+import importlib.util
 import pathlib
 import sys
 import time
@@ -13,9 +14,14 @@ import numpy as np
 import sel
 
 here = pathlib.Path(__file__).parent
-sys.path.insert(0, str(here))
 
-import reference as ref  # noqa: E402
+# each example ships its own reference.py; load this one under a unique
+# module name so several examples can run in one pytest process
+_spec = importlib.util.spec_from_file_location("nosecone_reference",
+                                               here / "reference.py")
+ref = importlib.util.module_from_spec(_spec)
+sys.modules["nosecone_reference"] = ref
+_spec.loader.exec_module(ref)
 
 H = 1.5
 SS = np.linspace(0.0, 1.0, 400)

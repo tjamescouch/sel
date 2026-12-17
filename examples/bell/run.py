@@ -5,6 +5,7 @@ synthesise the two plucks, and draw the figure.
     python examples/bell/run.py            # ~30 s; writes bell.png + bell.wav
     python examples/bell/run.py --no-plot
 """
+import importlib.util
 import pathlib
 import sys
 import time
@@ -13,10 +14,15 @@ import numpy as np
 
 import sel
 
-import reference as ref
-
 here = pathlib.Path(__file__).parent
-sys.path.insert(0, str(here))
+
+# each example ships its own reference.py; load this one under a unique
+# module name so several examples can run in one pytest process
+_spec = importlib.util.spec_from_file_location("bell_reference",
+                                               here / "reference.py")
+ref = importlib.util.module_from_spec(_spec)
+sys.modules["bell_reference"] = ref
+_spec.loader.exec_module(ref)
 
 BEAD = 0.75
 F0 = 220.0

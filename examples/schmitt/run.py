@@ -5,6 +5,7 @@ measure the chatter and the hysteresis thresholds, and draw the figure.
     python examples/schmitt/run.py            # ~15 s; writes schmitt.png
     python examples/schmitt/run.py --no-plot
 """
+import importlib.util
 import pathlib
 import sys
 import time
@@ -14,9 +15,14 @@ import numpy as np
 import sel
 
 here = pathlib.Path(__file__).parent
-sys.path.insert(0, str(here))
 
-import reference as ref  # noqa: E402
+# each example ships its own reference.py; load this one under a unique
+# module name so several examples can run in one pytest process
+_spec = importlib.util.spec_from_file_location("schmitt_reference",
+                                               here / "reference.py")
+ref = importlib.util.module_from_spec(_spec)
+sys.modules["schmitt_reference"] = ref
+_spec.loader.exec_module(ref)
 
 PARAMS = dict(Vdd=3.3, Vref=1.65, G=9.0, tau=0.014, beta_s=0.22)
 TS = np.linspace(0.0, 1.0, 2001)
