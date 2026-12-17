@@ -92,6 +92,26 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
             return penalty(sc * F(z), eq, ineq, lam, mu, rho)
         compiled = inner.prepare(L)
     lam, mu, rho = jnp.zeros(eq0.size), jnp.zeros(in0.size), 10.0
+    # Least-squares multiplier estimate at the start. With lam = 0 the first
+    # subproblem is objective + rho/2 ||eq||^2, whose minimum for any
+    # norm-constrained problem with objective above rho at the solution is
+    # the constraint-violating collapse (for an eigenmode, u = 0) -- and the
+    # collapse is a stationary point of the subproblem for EVERY multiplier,
+    # so no outer update can leave it. Estimating lam from stationarity at
+    # x0 (grad F + J^T lam = 0, solved by least squares) makes a seeded
+    # feasible start already stationary for the first subproblem. At the
+    # default zero start the Jacobian rows vanish and lam stays 0: every
+    # unseeded solve is untouched.
+    if eq0.size and 0 < eq0.size <= 256 and not keyed \
+            and float(jnp.max(jnp.abs(jnp.asarray(x0)))) > 0:
+        try:
+            J = jax.jacobian(lambda z: RES(z)[0])(jnp.asarray(x0, dtype=jnp.float64))
+            g0 = scale * gradF(jnp.asarray(x0, dtype=jnp.float64))
+            lam0 = jnp.linalg.lstsq(J.T, -g0)[0]
+            if bool(jnp.all(jnp.isfinite(lam0))):
+                lam = lam0
+        except Exception:
+            pass
     x, total, prev, info = x0, 0, np.inf, {}
     for _ in range(25):
         params = (lam, mu, jnp.asarray(rho)) if keyed else \

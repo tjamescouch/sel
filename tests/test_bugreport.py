@@ -443,3 +443,39 @@ def test_parenthesized_contraction_inside_a_call_does_not_warn():
     assert abs(v - 21.0) < 1e-9           # relu of the contraction
     msgs = [str(w.message) for w in rec if isinstance(w.message, SelWarning)]
     assert not any("summed around the whole call" in m for m in msgs)
+
+
+def test_sel29_al_multiplier_estimate_keeps_a_seeded_eigenmode():
+    # SEL-29: with lam = 0 and rho = 10, any norm-constrained solve whose
+    # objective at the solution exceeds rho collapsed to u = 0 (a stationary
+    # point of the subproblem for EVERY multiplier) or basin-hopped. The
+    # least-squares multiplier estimate at a seeded start keeps the second
+    # string eigenmode (objective 2 pi^2 ~ 19.7) where it was seeded.
+    import numpy as np
+    from numpy.polynomial import chebyshev as Ch
+    import sel
+
+    src = """
+rho(x) = 1.0
+bubble(v) = \\x. x * (1.0 - x) * v(x)
+du(f) = \\x. '[x] f(x)
+m1 = @[v1: R -> R] int[x: 0..1] 0.5 * du(bubble(v1))(x)^2
+  st int[x: 0..1] rho(x) * bubble(v1)(x)^2 = 1
+m1 via newton disc v1: cheb(28) quad 40
+m2 = @[v2: R -> R] int[x: 0..1] 0.5 * du(bubble(v2))(x)^2
+  st int[x: 0..1] rho(x) * bubble(v2)(x)^2 = 1,
+     int[x: 0..1] rho(x) * bubble(v2)(x) * bubble(v1)(x) = 0
+m2 via newton disc v2: cheb(28) quad 40
+"""
+
+    def seed(k):
+        return Ch.chebinterpolate(
+            lambda s: np.sqrt(2) * np.sin(k * np.pi * (s + 1) / 2)
+            / np.maximum((s + 1) / 2 * (1 - (s + 1) / 2), 1e-9), 27)
+
+    p = sel.Program(src)
+    w1 = p.run("m1", start={"v1": seed(1)})
+    w2 = p.run("m2", start={"v2": seed(2)})
+    assert w1.converged and w2.converged
+    assert abs(np.sqrt(2 * float(w1.objective)) - np.pi) < 1e-6
+    assert abs(np.sqrt(2 * float(w2.objective)) - 2 * np.pi) < 1e-6

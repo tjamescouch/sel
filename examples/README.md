@@ -116,6 +116,18 @@ h2 via newton disc u2: cheb(48)
 ```
 
 <p align="center">
+  <a href="bell/"><img src="bell/bell.png" width="820" alt="Uniform vs centre-loaded string: mass densities, solved eigenmodes, and the pluck spectra stretching from the harmonic 1:2:3 to the bell-like 1:2.30:3.58"></a><br>
+  <b><a href="bell/">bell</a></b> — the bead-loaded string: three eigenmodes by deflation, the witness objective is ½ω², and the solved spectrum is synthesised into sound (<a href="bell/bell.wav">bell.wav</a>).<br>Check: frequencies match a finite-difference Sturm–Liouville solve to 1e-4, the uniform string lands on 1:2:3 to 1e-6, the loaded one on the inharmonic 1:2.3049:3.5818, and the note's FFT peaks sit at f₀ times those ratios.
+</p>
+
+```sel
+m2 = @[v2: R -> R] int[x: 0..1] 0.5 * du(bubble(v2))(x)^2
+  st int[x: 0..1] rho(x) * bubble(v2)(x)^2 = 1,
+     int[x: 0..1] rho(x) * bubble(v2)(x) * bubble(v1)(x) = 0
+m2 via newton disc v2: cheb(28) quad 40
+```
+
+<p align="center">
   <a href="blowup/"><img src="blowup/blowup.png" width="860" alt="Three discrete self-similar blow-up modes and eigenvalues, the finite-time collapse, and the space-time singularity cone"></a><br>
   <b><a href="blowup/">blowup</a></b> — finite-time blow-up of u<sub>t</sub> = u<sub>xx</sub> + u³: profile and quantized eigenvalue solved jointly.<br>Check: every mode matches RK45 shooting (the bell to 7e-13).
 </p>
