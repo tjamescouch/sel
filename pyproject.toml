@@ -20,7 +20,10 @@ sel = "sel.__main__:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
-packages = ["sel"]
+packages = ["sel", "sel.solvers"]
+
+[tool.setuptools.package-data]
+sel = ["*.sel"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
