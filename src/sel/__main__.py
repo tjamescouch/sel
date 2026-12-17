@@ -4,9 +4,9 @@
     python -m sel FILE                check a file, print it back in canonical ASCII
     python -m sel FILE --unicode      print it in Unicode
     python -m sel FILE --tree         print the syntax tree
-    python -m sel run FILE [NAME ...] [--data D.npz] [--via "adam(0.01, 500)"]
+    python -m sel run FILE [NAME ...] [--data D.npz | --data k=v ...] [--via "adam(0.01, 500)"]
                                       solve selections (all of them if no NAME)
-    python -m sel compile FILE [-o OUT.py] [--data D.npz] [--strict]
+    python -m sel compile FILE [-o OUT.py] [--data D.npz | --data k=v ...] [--strict]
                                       generate standalone JAX code
     python -m sel config FILE [--write]
                                       extract a sidecar config (FILE.yaml) scaffold
@@ -77,6 +77,25 @@ def repl() -> None:
             print(err)
 
 
+
+def _data_arg(data: dict, arg: str) -> None:
+    """One --data argument: an .npz path, or a k=v scalar (int if it looks
+    like one, else float)."""
+    import os
+
+    import numpy as np
+
+    if "=" in arg and not os.path.exists(arg):
+        k, v = arg.split("=", 1)
+        try:
+            data[k] = int(v)
+        except ValueError:
+            data[k] = float(v)
+        return
+    with np.load(arg) as z:
+        data.update({k: (z[k].item() if z[k].ndim == 0 else z[k]) for k in z.files})
+
+
 def run(argv: list[str]) -> int:
     import numpy as np
 
@@ -87,8 +106,7 @@ def run(argv: list[str]) -> int:
     it = iter(argv)
     for a in it:
         if a == "--data":
-            with np.load(next(it)) as z:
-                data = {k: z[k] for k in z.files}
+            _data_arg(data, next(it))
         elif a == "--via":
             via = next(it)
         elif a == "--show-all":
@@ -96,7 +114,7 @@ def run(argv: list[str]) -> int:
         else:
             names.append(a)
     if not names:
-        print("usage: python -m sel run FILE [NAME ...] [--data D.npz] [--via STRATEGY] [--show-all]",
+        print("usage: python -m sel run FILE [NAME ...] [--data D.npz | --data k=v] [--via STRATEGY] [--show-all]",
               file=sys.stderr)
         return 2
     path, names = names[0], names[1:]
@@ -148,8 +166,7 @@ def compile_cmd(argv: list[str]) -> int:
     it = iter(argv)
     for a in it:
         if a == "--data":
-            with np.load(next(it)) as z:
-                data = {k: (z[k].item() if z[k].ndim == 0 else z[k]) for k in z.files}
+            _data_arg(data, next(it))
         elif a in ("-o", "--out"):
             out = next(it)
         elif a == "--strict":
