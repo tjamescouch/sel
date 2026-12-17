@@ -113,7 +113,7 @@ program: see the **[example gallery](examples/README.md)**.
 | --- | --- |
 | [`examples/hello/`](examples/hello/) | A complete training program in 12 lines: Tiny Shakespeare, a bigram and an MLP — start here |
 | [`examples/soapfilm/`](examples/soapfilm/) | A nonlinear PDE in three lines: the minimal surface over a wavy wire frame, cross-checked against a finite-difference solve |
-| [`examples/choreo/`](examples/choreo/) | The three-body figure-eight as one argmin: least action over a curve's Fourier coefficients, the bodies staying on it under a sel-free Newton integration to 2e-6 |
+| [`examples/choreo/`](examples/choreo/) | The three-body figure-eight as a strict local minimum of the action over a curve's Fourier coefficients, found from a Lissajous seed, the bodies staying on it under a sel-free Newton integration to 2e-6 |
 | [`examples/stories/`](examples/stories/) | A transformer learns English over lunch: 1.4M parameters on TinyStories, trained as one argmin; the solved model equals an independent numpy forward pass to 1e-12 |
 | [`examples/vortex/`](examples/vortex/) | The 3D Navier–Stokes Burgers–Rott vortex family at three viscosities, each circulation profile matching the exact closed form (to 2e-13) |
 | [`examples/ct/`](examples/ct/) | Computed tomography in one file: the Radon transform, filtered backprojection, and the nonnegative-TV argmin that replaces it and halves its RMSE — all matching NumPy/SciPy to ~1e-12 |

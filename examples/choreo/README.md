@@ -21,9 +21,12 @@ Two choices make it work:
   which quotients out rotation, translation and time-slide. With a free
   curve the minimiser slides into the plain circle.
 - **A seed in the right valley.** The Lissajous curve `x = cos t,
-  y ~ sin 2t` is already an eight; the action does the rest. (The
-  circle has *lower* action, 3.1201 against 3.8789 -- least action
-  means least in its symmetry class, not least of all.)
+  y ~ sin 2t` is already an eight; the action does the rest. Be precise
+  about what the solver finds: the circle fits this same basis and has
+  *lower* action, 3.1201 against 3.8789 (a circle-ish seed converges to
+  it), so the eight is a strict local minimum selected by the seed --
+  not the argmin of `orbit` as written, and not the least in its
+  symmetry class.
 
 The solve climbs a spectral ladder, K = 8, 16, 32 harmonics, each rung
 warm-starting the next, about five seconds a rung.

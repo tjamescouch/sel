@@ -55,7 +55,7 @@ V[t: 0..T] = V[t-1] + dt (Dv (A V[t-1] + V[t-1] A) + U[t-1] * V[t-1]^2 - (f + k)
 
 <p align="center">
   <a href="choreo/"><img src="choreo/choreo.png" width="520" alt="The figure-eight"></a><br>
-  <b><a href="choreo/">choreo</a></b> — three bodies, one curve: the figure-eight as an argmin.<br>Least action over Fourier coefficients; Newton, integrated without sel, keeps the bodies on the curve to 2e-6.
+  <b><a href="choreo/">choreo</a></b> — three bodies, one curve: the figure-eight as a strict local minimum of the action, seed-selected.<br>Fourier coefficients as unknowns; Newton, integrated without sel, keeps the bodies on the curve to 2e-6.
 </p>
 
 <p align="center">
