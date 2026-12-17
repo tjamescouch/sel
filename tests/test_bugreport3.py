@@ -247,3 +247,21 @@ def test_integer_data_does_not_overflow_when_squared(dtype):
     d = {"X": np.array([big], dtype)}
     assert int(np.asarray(Program("a = X^2", d).eval("a"))[0]) == big * big
     assert int(np.asarray(compiled("a = X^2", d).a())[0]) == big * big
+
+
+def test_juxtaposed_index_arithmetic_matches_starred():
+    # SEL-29 (choreography report, 2026-12-17): `j s` juxtaposed inside an
+    # index leaked a range-discovery Probe into a JAX op; the starred
+    # spelling worked. Equivalent programs must agree.
+    src = """
+s = 2
+x[i: 0..3] = i + 1
+f(j)[t: 0..3] = x[mod(t + j {M} s, 4)]
+g = +[j: 1..2] sum(f(j))
+"""
+    import sel
+    vals = []
+    for mul in ("", "* "):
+        p = sel.Program(src.replace("{M} ", mul))
+        vals.append(float(p.ev.value(p.eval("g"))))
+    assert vals[0] == vals[1] == 20.0

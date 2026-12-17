@@ -1047,6 +1047,10 @@ class Evaluator:
             if isinstance(f, (tuple, DataSet)):
                 raise SelError("cannot juxtapose a tuple or data set with a function")
             return Scaled(f, x)
+        if isinstance(f, (Probe, ProbeOffset)) or isinstance(x, (Probe, ProbeOffset)):
+            # j s inside an index during range discovery: juxtaposition is
+            # multiplication, exactly as the starred spelling evaluates
+            return self.arith("*", f, x)
         if poison(f) or x is UNKNOWN:
             return UNKNOWN
         if isinstance(x, Uninit):

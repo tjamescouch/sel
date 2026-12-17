@@ -1,0 +1,32 @@
+-- Choreographies: n equal bodies under gravity, every one chasing the
+-- next around a single closed curve, one n-th of a period apart. The
+-- whole problem is one selection over the curve's Fourier coefficients:
+-- minimise the action of the least-action principle, and the orbit --
+-- including the figure-eight of Chenciner and Montgomery -- is the
+-- argmin. Nothing here names an orbit; the shape is the answer.
+--
+-- The curve is x a cosine series, y a sine series. That symmetry
+-- (x even in time, y odd) quotients out rotation, translation and
+-- time-slide: with a free curve the minimiser slides into the plain
+-- circle, restricted the interesting shapes appear and the minimum
+-- sharpens from flat to strict.
+--
+-- data: n (bodies), K (harmonics), M (time samples), soft (softening^2)
+
+t[m: 0..M-1] = 2 pi m / M
+
+-- action = kinetic + potential; gravity enters the action with +1/r.
+-- The n bodies share one speed profile, and each unordered pair appears
+-- once for each of the n time shifts, hence the n/2 factors.
+action(A, B) = (n / 2) * mean(dX^2 + dY^2)
+             + (n / 2) * (+[d: 1..n-1] mean(gap(d)^(-1/2)))
+  where dX[m: 0..M-1] = +[k: 0..K-1] -(k + 1) A[k] sin((k + 1) t[m])
+        dY[m: 0..M-1] = +[k: 0..K-1]  (k + 1) B[k] cos((k + 1) t[m])
+        cx(d)[m: 0..M-1] = +[k: 0..K-1] A[k] cos((k + 1) (t[m] + 2 pi d / n))
+        cy(d)[m: 0..M-1] = +[k: 0..K-1] B[k] sin((k + 1) (t[m] + 2 pi d / n))
+        gap(d)[m: 0..M-1] = (cx(0)[m] - cx(d)[m])^2
+                          + (cy(0)[m] - cy(d)[m])^2 + soft
+
+orbit = @[A: [K], B: [K]] action(A, B)
+
+orbit via lbfgs

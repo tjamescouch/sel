@@ -54,6 +54,11 @@ V[t: 0..T] = V[t-1] + dt (Dv (A V[t-1] + V[t-1] A) + U[t-1] * V[t-1]^2 - (f + k)
 </p>
 
 <p align="center">
+  <a href="choreo/"><img src="choreo/choreo.png" width="520" alt="The figure-eight"></a><br>
+  <b><a href="choreo/">choreo</a></b> — three bodies, one curve: the figure-eight as an argmin.<br>Least action over Fourier coefficients; Newton, integrated without sel, keeps the bodies on the curve to 2e-6.
+</p>
+
+<p align="center">
   <a href="soapfilm/"><img src="soapfilm/soapfilm.png" width="520" alt="The soap film"></a><br>
   <b><a href="soapfilm/">soapfilm</a></b> — the minimal surface pinned to a wavy wire.<br>The whole problem is three lines:
 </p>

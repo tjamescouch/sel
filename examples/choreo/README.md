@@ -1,0 +1,40 @@
+# Choreographies: the figure-eight as an argmin
+
+![Three bodies on one closed curve: the figure-eight](choreo.png)
+
+Three equal bodies under Newtonian gravity, each chasing the next around
+a single closed curve, one third of a period apart. The whole problem is
+one selection over the curve's Fourier coefficients:
+
+```
+orbit = @[A: [K], B: [K]] action(A, B)
+```
+
+where `action` is the classical least-action functional -- mean speed
+squared plus mean inverse separations (`choreo.sel`). Nothing in the
+program names an orbit; minimising the action *is* the physics, and the
+figure-eight of Chenciner and Montgomery (2000) is the answer.
+
+Two choices make it work:
+
+- **Symmetry by basis.** `x` is a cosine series and `y` a sine series,
+  which quotients out rotation, translation and time-slide. With a free
+  curve the minimiser slides into the plain circle.
+- **A seed in the right valley.** The Lissajous curve `x = cos t,
+  y ~ sin 2t` is already an eight; the action does the rest. (The
+  circle has *lower* action, 3.1201 against 3.8789 -- least action
+  means least in its symmetry class, not least of all.)
+
+The solve climbs a spectral ladder, K = 8, 16, 32 harmonics, each rung
+warm-starting the next, about five seconds a rung.
+
+The checks are sel-free (`reference.py`): RK4 integrates Newton's
+equations from the solved state and the bodies must stay on the curve
+(deviation 2e-6 over a full period at K = 32, falling with the ladder
+from 3e-1 at K = 8); the action is re-measured by trapezoid from plain
+samples (agrees to 1e-9); and the shape is classified by its radii --
+the eight crosses its own origin, the circle never does.
+
+```sh
+python examples/choreo/run.py        # solves, checks, writes choreo.png
+```

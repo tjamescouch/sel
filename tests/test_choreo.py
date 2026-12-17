@@ -1,0 +1,34 @@
+"""The choreography example: the figure-eight is found by the ladder's
+middle rung, Newton agrees, and the independent action agrees."""
+import pathlib
+import sys
+
+import numpy as np
+
+import sel
+
+here = pathlib.Path(__file__).parent.parent / "examples" / "choreo"
+sys.path.insert(0, str(here))
+import reference  # noqa: E402
+
+
+def test_figure_eight_is_the_argmin():
+    src = (here / "choreo.sel").read_text()
+    A = np.zeros(8)
+    B = np.zeros(8)
+    A[0], B[1] = 1.2, 0.55
+    w = None
+    for K, M in [(8, 96), (16, 256)]:
+        p = sel.Program(src, data=dict(n=3, K=K, M=M, soft=1e-12))
+        A0, B0 = np.zeros(K), np.zeros(K)
+        A0[: len(A)], B0[: len(B)] = A, B
+        w = p.run("orbit", start={"A": A0, "B": B0})
+        A, B = np.asarray(w.values["A"]), np.asarray(w.values["B"])
+    assert w.converged
+    # Newton's equations, integrated without sel, keep the bodies on the curve
+    assert reference.newton_deviation(A, B, 3, steps=20000) < 5e-3
+    # the action, re-measured by trapezoid, agrees with the witness
+    assert abs(reference.action(A, B, 3, M=256, soft=1e-12) - float(w.objective)) < 1e-6
+    # the shape is the eight, not the circle
+    rmin, rmax = reference.shape(A, B)
+    assert rmin < 0.01 * rmax and rmax - rmin > 0.5 * rmax
