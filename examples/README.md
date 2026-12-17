@@ -534,6 +534,22 @@ schmitt = @[h: R -> R] gate_res(h, beta_s)
 ```
 
 <p align="center">
+  <a href="pll/"><img src="pll/pll.png" width="860" alt="The found phase detectors at three noise levels against the textbook sin and the theory curve -p'/p: as the noise grows, the selected harmonics bend away from sin and onto the theory curve, with the held-out win growing to 6.6%"></a><br>
+  <b><a href="pll/">pll</a></b> — a phase-locked loop twice over: the loop gains tuned by differentiating through the whole loop, lock-in included; then the textbook sin detector replaced by four free harmonics across 128 drifting loops, and the calculus bends them onto -p'/p, the optimal detector for the wrapped noise density -- a formula the program is never given.<br>Check: an independent numpy re-simulation re-measures every reported objective to 1e-9, the tuned gains fall as the noise rises, the found detector never loses to sin held out on 30 fresh batches (+1.8% at noise 0.6, +6.6% at 1.0), and it correlates with the theory curve at r > 0.98 where the data constrains it.
+</p>
+
+```sel
+det(c, x) = c[0] sin(x) + c[1] sin(2 x) + c[2] sin(3 x) + c[3] sin(4 x)
+
+cost(c, q) = (+[t, m] (1 - cos(theta[t, m] - ph[t, m]))) / ((T + 1) * M)
+  where ph[t: 0..T] = ph[t-1] + om[t-1] + det(c, y[t-1] - ph[t-1])
+        om[t: 0..T] = om[t-1] + q * det(c, y[t-1] - ph[t-1])
+
+best = @[b: [5]] cost([b[0], b[1], b[2], b[3]], b[4])
+best via adam(0.003, 200) >> lbfgs start b: [a[0], 0.0, 0.0, 0.0, a[1]]
+```
+
+<p align="center">
   <a href="lqr/"><img src="lqr/lqr.png" width="860" alt="The LQR trajectory settling to the origin, and the argmin's control sequence lying exactly on the Riccati dynamic-programming solution"></a><br>
   <b><a href="lqr/">lqr</a></b> — finite-horizon optimal control as one argmin: a double integrator driven to the origin, the trajectory defined by the recurrence so every candidate control sequence is dynamically feasible (single shooting), against the backward Riccati recursion run independently.<br>Check: controls, trajectory and objective match dynamic programming to 8.7e-14 / 1.1e-14 / 2.8e-14; the strictly convex quadratic solves in newton's first step, Hessian certified positive definite.
 </p>
