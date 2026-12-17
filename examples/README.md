@@ -1,16 +1,23 @@
-# The SEL example gallery
+# The sel example gallery
 
-Every example is a small SEL program, a `run.py` that solves it and checks it
-against an independent reference (numpy, scipy, closed forms, RK45, finite
-differences, a DST spectral solve), and at most one picture, drawn from the
-solved program. Click through for the program and the story.
+[sel](../README.md) is a small language in which optimisation and
+machine-learning programs are written the way they are written on paper. A
+program states **what** is chosen — `swing = @[th: R -> R] int[t: 0..20] (th''(t) + c th'(t) + sin(th(t)))^2`
+selects the motion of a damped pendulum — a separate `via` line
+states **how** it is solved, and every answer comes back as a **witness**
+that says how it was found and how far to trust it. Functions, arrays,
+recurrences, integrals, expectations and neural networks are all the same
+calculus, which is why one page holds quantum orbitals, a CT scanner, a
+hedging strategy and a transformer. The main README is the language tour;
+this page is what it can do.
 
-New here? **Start with [hello](hello/)** — the first program, a bigram of
-Shakespeare, and what it learned. A folder holds `<name>.sel` (the program),
-`run.py` (`setup` / `solve` / `check` / `draw`, with `--no-plot` to skip the
-picture), `reference.py` where the independent implementation is big enough to
-name (imported by both `run.py` and the example's test, so there is exactly
-one copy of it), `README.md`, and the picture.
+Every example below is a small sel program, a `run.py` that solves it and
+checks it against an independent reference (numpy, scipy, closed forms,
+RK45, finite differences, a DST spectral solve), and at most one picture,
+drawn from the solved program. A folder holds `<name>.sel` (the program),
+`run.py` (`setup` / `solve` / `check` / `draw`), `reference.py` with the
+single copy of that independent check, `README.md`, and the picture. Click
+through for the program and the story.
 
 ```
 python examples/make_images.py        # regenerate every picture and verify each one landed (~5 min)
