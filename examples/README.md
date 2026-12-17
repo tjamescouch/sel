@@ -135,6 +135,16 @@ l1_tv    = @[u: [N, N]] fid1(u) + lam_l1 * sum(sqrt(g2(u) + eps))
 ## Geometry and motion
 
 <p align="center">
+  <a href="schwarz/"><img src="schwarz/schwarz.png" width="860" alt="Schwarz P and Neovius triply periodic minimal surfaces found by minimising extracted area"></a><br>
+  <b><a href="schwarz/">schwarz</a></b> — differentiable marching tetrahedra, no lookup table: minimise the area of the extracted surface and triply periodic minimal surfaces come out; two starts find Schwarz P and Neovius.<br>Check: an explicit welded triangulation agrees on the area, P lands on the published 2.345103, and the Euler characteristics give the published genera 3 and 9.
+</p>
+
+<p align="center">
+  <a href="dualcontour/"><img src="dualcontour/dualcontour.png" width="520" alt="Dual contouring of a cube minus a ball, one vertex per cell"></a><br>
+  <b><a href="dualcontour/">dualcontour</a></b> — an isosurface as one argmin: every cell's vertex is the least-squares point of its crossing-edge tangent planes (dual contouring).<br>Check: every vertex sits on the field's zero set, and the edge-degeneracy sliders are counted, not hidden.
+</p>
+
+<p align="center">
   <a href="transport/"><img src="transport/transport.png" width="860" alt="Displacement interpolation carrying @ into lambda"></a><br>
   <b><a href="transport/">transport</a></b> — entropic optimal transport by its concave dual: 4,000 duals against a 3.96-million-entry kernel in ~2 s.<br>Check: matches a log-domain Sinkhorn fixed point entrywise.
 </p>
@@ -199,6 +209,11 @@ net = @[y: [M, 2]] b * mean(seg) - a * mean(att)
 </p>
 
 ## Learning
+
+<p align="center">
+  <a href="kan/"><img src="kan/kan.png" width="860" alt="The three learned KAN edges overlapping sin(pi x), y squared, and an exponential"></a><br>
+  <b><a href="kan/">kan</a></b> — a 27-parameter Kolmogorov–Arnold network recovers every part of exp(sin(pi x) + y²) as a readable curve.<br>Check: a sel-free forward pass generalises to 2e-6, and each learned edge matches its formula part with R² > 0.99.
+</p>
 
 <p align="center">
   <a href="stories/"><img src="stories/stories.png" width="860" alt="Held-out loss falling past the n-gram yardsticks, and the same story prompt continued at each checkpoint"></a><br>
