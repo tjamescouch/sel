@@ -28,10 +28,14 @@ def anneal(C, M, snapshots=()):
     th = 2 * np.pi * np.arange(M) / M
     y = C.mean(0) + 0.1 * np.stack([np.cos(th), np.sin(th)], 1)
     src = (here / "tsp.sel").read_text()
+    base = sel.Program(src).edit(
+        n=f"n = {n}", M=f"M = {M}",
+        C=f"C = {np.asarray(C, dtype=float).tolist()}")
     kept, stalls = {}, 0
     for s, k in enumerate(K0 * RATIO ** np.arange(STAGES)):
-        w = sel.Program(src, data={"C": C, "y0": y, "n": n, "M": M,
-                                   "k": float(k), "a": A, "b": B}).run("net")
+        # the program carries the instance; each stage edits only the
+        # temperature and warm-starts from the last ring
+        w = base.edit(k=f"k = {float(k)!r}").run("net", start={"y": y})
         stalls += not w.converged      # a mid-anneal ftol stall is re-solved
         y = np.asarray(w["y"])         # by the next stage; the last must land
         if s in snapshots:
