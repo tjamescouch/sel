@@ -36,3 +36,10 @@ def fd_minimal_surface(g, n):
     U = g.copy()
     U[1:-1, 1:-1] = res.x.reshape(n - 1, n - 1)
     return U, float(res.fun)
+
+
+def pringle_boundary(X, Y, a=0.45):
+    """The four-edge sculpted wire of pringle.sel."""
+    import numpy as np
+    return a * (np.sin(np.pi * X) * (1 - 2 * Y) ** 2
+                - np.sin(np.pi * Y) * (1 - 2 * X) ** 2)

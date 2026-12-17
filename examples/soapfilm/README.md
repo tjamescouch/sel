@@ -34,3 +34,18 @@ For a linear PDE with an exact answer, see `tests/test_pde.py`: Poisson on
 the unit square solves in **one Newton step** (the residual is linear in v,
 so the squared-residual objective is quadratic) and matches
 `sin(pi x) sin(pi y)` to 2e-4 with an 8x8 surface.
+
+
+## The pringle
+
+Same principle, a different wire ([`pringle.sel`](pringle.sel)): all four
+edges sculpted -- two arch up, two dip -- and the film settles into a
+hyperbolic-paraboloid vault, first try, no start seed.
+
+<img src="pringle.png" width="620" alt="The pringle: a hyperbolic-paraboloid minimal surface pinned to a four-edge sculpted wire, SEL area 1.679284 vs finite differences 1.679210">
+
+Checked the same way (`tests/test_soapfilm.py`): the independent
+finite-difference minimisation agrees on the area to 7e-5 and pointwise
+to 1.3e-4, the boundary is exact by construction, and the centre sits
+between the dipped and arched edges. Contributed from a live sellab
+run.

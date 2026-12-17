@@ -35,3 +35,26 @@ def test_soapfilm_matches_finite_differences():
     # the boundary is exact by construction
     np.testing.assert_allclose(U[:, 0], g[:, 0], atol=1e-12)
     np.testing.assert_allclose(U[0, :], 0.0, atol=1e-12)
+
+
+def test_pringle_matches_finite_differences():
+    """The second wire (pringle.sel): all four edges sculpted, the film a
+    hyperbolic-paraboloid vault; same independent FD check."""
+    p = sel.load(EX / "pringle.sel")
+    w = p.run("tent")
+    assert w.converged
+
+    n = 32
+    xs = np.linspace(0, 1, n + 1)
+    X, Y = np.meshgrid(xs, xs, indexing="ij")
+    g = reference.pringle_boundary(X, Y)
+    U = g + X * (1 - X) * Y * (1 - Y) * np.asarray(w.fn("v", grid=True)(X, Y))
+
+    U_fd, area_fd = reference.fd_minimal_surface(g, n)
+    assert abs(w.objective - area_fd) < 4e-3
+    assert np.max(np.abs(U - U_fd)) < 2e-2
+    np.testing.assert_allclose(U[:, 0], g[:, 0], atol=1e-12)   # exact boundary
+    # the saddle: the centre sits between the dipped x-edge midpoints
+    # (-0.45) and the arched y-edge midpoints (+0.45)
+    mid = U[n // 2, n // 2]
+    assert g[0, n // 2] < mid < g[n // 2, 0]
