@@ -289,3 +289,10 @@ def test_index_shielded_mod_is_not_a_kink():
     w = sel.Program(src, data={"v": np.arange(5.0)}).run("w")
     assert w.converged is True
     assert "piecewise" not in w.note
+
+
+def test_clamp_limits_both_ends():
+    # requested twice from circuit work (diode laws, gate models)
+    import sel
+    p = sel.Program("y[i: 0..2] = clamp(x[i], -1.0, 2.0)\nx = [-3.0, 0.5, 7.0]\n")
+    assert np.allclose(np.asarray(p.eval("y")), [-1.0, 0.5, 2.0])

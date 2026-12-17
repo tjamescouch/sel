@@ -1,0 +1,36 @@
+-- A plain inverting gate vs an inverting Schmitt trigger, on one slow
+-- noisy ramp. Contributed from a live run (2026-12-17); the staged
+-- solve (seed the bistable trigger with the plain gate's solution) is
+-- ours -- from a cold start the trigger's least-squares landscape has
+-- local minima with the wrong switch times, which is what the
+-- contributed NOT-CONVERGED run had found.
+--
+-- Plain NOT gate (beta = 0): one threshold at Vref, so input noise
+-- near the threshold makes the output bounce.
+--   tau v' + v = Vdd/2 (1 + tanh(G (Vref - vin)))
+--
+-- Schmitt trigger (beta > 0): positive feedback moves the reference
+-- with the output, splitting the threshold into VT+ and VT-:
+--   v+ = (1 - beta) Vref + beta v
+--   tau v' + v = Vdd/2 (1 + tanh(G (v+ - vin)))
+--
+-- v(t) = Vdd + t h(t) builds in the initial state v(0) = Vdd.
+
+ramp(t)  = 0.25 + 2.8 * (1.0 - sqrt((2.0 * t - 1.0)^2 + 0.004))
+noise(t) = 0.14 * sin(2.0 * pi * 15.0 * t) + 0.09 * sin(2.0 * pi * 23.0 * t + 0.7)
+vin(t)   = ramp(t) + noise(t)
+
+gate_res(h, beta) =
+  int[t: 0.0..1.0] (tau * vp(t) + v(t) - target(t))^2
+  where v(t)      = Vdd + t * h(t)
+        vp(t)     = '[t] v(t)
+        vplus(t)  = (1.0 - beta) * Vref + beta * v(t)
+        target(t) = Vdd * 0.5 * (1.0 + tanh(G * (vplus(t) - vin(t))))
+
+plain   = @[h: R -> R] gate_res(h, 0.0)
+schmitt = @[h: R -> R] gate_res(h, beta_s)
+
+-- cheb(256): the gate's tau = 0.014 edges sit mid-domain, where the
+-- Chebyshev points are sparsest; 128 leaves the plain solve unconverged
+plain   via lbfgs(1500) >> newton disc h: cheb(256) quad 640
+schmitt via lbfgs(1500) >> newton disc h: cheb(256) quad 640

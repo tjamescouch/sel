@@ -501,6 +501,23 @@ overdrive via lbfgs(600) >> newton disc u: cheb(128) quad 320
 ```
 
 <p align="center">
+  <a href="schmitt/"><img src="schmitt/schmitt.png" width="840" alt="Plain NOT gate vs Schmitt trigger on one slow noisy ramp: the plain gate chatters through the threshold while positive feedback snaps once, and the transfer curves show the bounce loops against a single hysteresis loop"></a><br>
+  <b><a href="schmitt/">schmitt</a></b> — a plain inverting gate and a Schmitt trigger on the same slow noisy ramp, both gate ODEs solved whole; the bistable trigger needs a staged solve, seeded with the memoryless gate's solution, to escape a wrong-switch-time local minimum.<br>Check: both waveforms match scipy's integration within 0.05 V, the plain gate's transitions carry >1.5 V of excess travel vs <0.05 V for the trigger, and the trigger switches exactly at its own VT+ = 2.01 V and VT− = 1.29 V.
+</p>
+
+```sel
+gate_res(h, beta) =
+  int[t: 0.0..1.0] (tau * vp(t) + v(t) - target(t))^2
+  where v(t)      = Vdd + t * h(t)
+        vp(t)     = '[t] v(t)
+        vplus(t)  = (1.0 - beta) * Vref + beta * v(t)
+        target(t) = Vdd * 0.5 * (1.0 + tanh(G * (vplus(t) - vin(t))))
+
+plain   = @[h: R -> R] gate_res(h, 0.0)
+schmitt = @[h: R -> R] gate_res(h, beta_s)
+```
+
+<p align="center">
   <a href="lqr/"><img src="lqr/lqr.png" width="860" alt="The LQR trajectory settling to the origin, and the argmin's control sequence lying exactly on the Riccati dynamic-programming solution"></a><br>
   <b><a href="lqr/">lqr</a></b> — finite-horizon optimal control as one argmin: a double integrator driven to the origin, the trajectory defined by the recurrence so every candidate control sequence is dynamically feasible (single shooting), against the backward Riccati recursion run independently.<br>Check: controls, trajectory and objective match dynamic programming to 8.7e-14 / 1.1e-14 / 2.8e-14; the strictly convex quadratic solves in newton's first step, Hessian certified positive definite.
 </p>
