@@ -41,3 +41,15 @@ def test_two_starts_find_schwarz_p_and_neovius():
     assert abs(float(schwarz_p.objective) - reference.P_AREA) < 0.02
     assert reference.genus(tp, N) == reference.P_GENUS
     assert reference.genus(tn, N) == reference.NEOVIUS_GENUS
+
+
+def test_genus_refuses_a_vertex_joined_chain():
+    # F45: two tetrahedron surfaces sharing one vertex have an even chi,
+    # so the old parity-only check reported a (meaningless) genus
+    base = np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]])
+    tet = np.array([[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]])
+    first = base[tet]
+    second = (base + np.array([1.0, 0, 0]))[tet]   # shares the vertex (1,0,0)
+    soup = np.concatenate([first, second])
+    with pytest.raises(ValueError, match="non-manifold"):
+        reference.genus(soup, 4)   # fits in the cell: nothing wraps away

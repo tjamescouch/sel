@@ -36,4 +36,4 @@ def test_vertices_sit_on_the_surface():
     # slides; most vertices stay in their cell, the sliders still lie
     # on the surface (covered by the residual bound above)
     m = np.abs(v).max(axis=-1)[hit]
-    assert (m <= 1.0).sum() / hit.sum() > 0.75
+    assert (m <= 0.5).sum() / hit.sum() > 0.65   # a cell is +-0.5 of itself (F44)

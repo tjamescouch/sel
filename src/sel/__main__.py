@@ -127,7 +127,9 @@ def run(argv: list[str]) -> int:
     while names and names[0].endswith(".sel"):
         files.append(names.pop(0))
     path = " ".join(files)
-    missing = [f for f in files if not os.path.isfile(f)]
+    # exists-and-not-dir, not isfile: a pipe (sel run /dev/stdin,
+    # bash's <(...)) is a readable program too (F43)
+    missing = [f for f in files if not os.path.exists(f) or os.path.isdir(f)]
     if missing:
         print(f"{path}: no such file: {', '.join(missing)}", file=sys.stderr)
         return 1

@@ -1,11 +1,15 @@
-# A rotating condensate, and the lattice it invents
+# A rotating condensate, and the lattice the seed places
 
 Spin a Bose-Einstein condensate fast enough and it cannot stay smooth: the
-rotating-frame Gross-Pitaevskii energy is lowered by nucleating quantised
-vortices -- isolated zeros of $|\psi|^2$ around which the phase winds by
-exactly $2\pi$ -- and the vortices arrange themselves into a lattice.
-Nothing in the objective names a vortex or a position; the topology is
-spontaneous. `bec.sel` states the functional over a complex order parameter
+rotating-frame Gross-Pitaevskii energy is lowered by quantised vortices --
+isolated zeros of $|\psi|^2$ around which the phase winds by exactly
+$2\pi$ -- arranged into a lattice. The seed places them: this run imprints
+one central vortex and a ring of seven, and the minimiser relaxes that
+layout to its energy minimum. The count is the seed's choice, not the
+objective's -- other seeds converge to nine cores at a slightly higher
+energy -- but the state itself holds up: an independent Fourier solve from
+ten layouts found nothing below this seven-around-one (F46).
+`bec.sel` states the functional over a complex order parameter
 $\psi = u + iv$ as two coupled function unknowns with a continuum norm
 constraint, and lbfgs (with restarts; see below) does the rest.
 

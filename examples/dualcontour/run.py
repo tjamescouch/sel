@@ -38,12 +38,14 @@ def check(v):
     # face planes are the only constraints, the normal equations go
     # degenerate along the edge direction, and the vertex slides -- the
     # classic dual-contouring failure mode, visible here, not hidden
+    # a cell spans -0.5..0.5 of itself in these units (F44: an earlier
+    # bound of 1.0 quietly allowed half a cell of slide)
     m = np.abs(v).max(axis=-1)[hit]
-    inside = (m <= 1.0).sum() / hit.sum()
+    inside = (m <= 0.5).sum() / hit.sum()
     print(f"{inside:.0%} of vertices stay within their cell "
-          f"({(m > 1.0).sum()} slide along the cube's edge degeneracy)")
-    assert inside > 0.75
-    return hit, np.abs(v).max(axis=-1) <= 1.0, X, Y, Z
+          f"({(m > 0.5).sum()} slide along the cube's edge degeneracy)")
+    assert inside > 0.65
+    return hit, np.abs(v).max(axis=-1) <= 0.5, X, Y, Z
 
 
 def draw(hit, home, X, Y, Z):

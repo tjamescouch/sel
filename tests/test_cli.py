@@ -78,3 +78,14 @@ def test_run_concatenates_several_files(tmp_path):
     r = _sel("run", str(tmp_path / "a.sel"), str(tmp_path / "b.sel"), "f")
     assert r.returncode == 0, r.stderr
     assert "converged" in r.stdout and "NOT" not in r.stdout
+
+
+def test_run_reads_a_program_from_a_pipe(tmp_path):
+    # F43: /dev/stdin and process substitution are programs too
+    p = tmp_path / "p.sel"
+    p.write_text("f = @[x: R] (x - 2)^2\nf via newton\n")
+    r = subprocess.run(
+        f"cat {p} | {sys.executable} -m sel run /dev/stdin",
+        shell=True, capture_output=True, text=True, cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    assert "x = 2" in r.stdout

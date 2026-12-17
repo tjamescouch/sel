@@ -103,9 +103,12 @@ def genus(tris, n):
     discard specks (area < 1e-3 of a unit cell), and read the main
     component's genus from V - E + F. Crossing points on shared
     tetrahedron edges are computed from the same two corner values, so
-    welding by rounding is exact in practice; if the welded mesh comes
-    out non-manifold (odd Euler characteristic) this raises rather
-    than report a wrong genus."""
+    welding by rounding is exact in practice. If the welded component
+    is not a closed manifold this raises rather than report a wrong
+    genus: every edge must carry exactly two triangles, and every
+    vertex's link must be a single ring (F45: a chain of surfaces
+    joined at single vertices has an even chi and slipped through the
+    old parity-only check)."""
     import scipy.sparse as sp
     import scipy.sparse.csgraph as csg
 
@@ -131,7 +134,31 @@ def genus(tris, n):
             continue
         Tc = T[tmask]
         e = np.sort(np.concatenate([Tc[:, [0, 1]], Tc[:, [1, 2]], Tc[:, [0, 2]]]), axis=1)
-        chi = int(vmask.sum()) - len(np.unique(e, axis=0)) + len(Tc)
+        eu, ecount = np.unique(e, axis=0, return_counts=True)
+        if (ecount != 2).any():
+            raise ValueError(
+                f"non-manifold mesh: {int((ecount != 2).sum())} edges do not "
+                "carry exactly two triangles")
+        # every vertex's link must be one ring: the opposite edges of its
+        # incident triangles, as a graph, form a single connected cycle
+        link = {}
+        for a, b, c2 in Tc:
+            link.setdefault(a, []).append((b, c2))
+            link.setdefault(b, []).append((a, c2))
+            link.setdefault(c2, []).append((a, b))
+        for v0, pairs in link.items():
+            parent = {}
+            def find(z):
+                while parent.setdefault(z, z) != z:
+                    parent[z] = parent[parent[z]]
+                    z = parent[z]
+                return z
+            for a, b in pairs:
+                parent[find(a)] = find(b)
+            if len({find(z) for z in parent}) != 1:
+                raise ValueError(
+                    f"non-manifold mesh: a vertex's link is not a single ring")
+        chi = int(vmask.sum()) - len(eu) + len(Tc)
         if chi % 2:
             raise ValueError(f"non-manifold mesh: component chi = {chi}")
         best, best_area = (2 - chi) // 2, area_c

@@ -42,9 +42,10 @@ is sel-free numpy:
   cube's edges the two face planes are the only constraints, the
   normal equations are degenerate along the edge direction, and the
   vertex slides out of its cell — the classic dual-contouring
-  degeneracy. The check requires at least 75% of vertices to stay
-  home (observed: 89%) and that the sliders still lie on the surface.
-  The figure draws only the vertices that stayed in their cell.
+  degeneracy. The check requires at least 65% of vertices to stay
+  home (observed: 71%, with the honest half-cell bound) and that the
+  sliders still lie on the surface. The figure draws only the vertices
+  that stayed in their cell.
 
 ## Pointers
 

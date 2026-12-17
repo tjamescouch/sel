@@ -1,8 +1,9 @@
 """A rotating Bose-Einstein condensate: bec.sel minimises the rotating-frame
-Gross-Pitaevskii energy over a complex order parameter and the vortex lattice
-nucleates on its own. The checks re-measure everything independently: the L2
-norm and the energy by trapezoid rule, and the topological winding of the
-phase around every core the solver was never told to make.
+Gross-Pitaevskii energy over a complex order parameter. The seed places the
+eight vortices (one central, a ring of seven) and the solve relaxes them to
+the energy minimum; a different seed can converge to a different count (F46).
+The checks re-measure everything independently: the L2 norm and the energy by
+trapezoid rule, and the topological winding of the phase around every core.
 
     python examples/bec/run.py            # writes bec.png
 """

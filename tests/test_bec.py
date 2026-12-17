@@ -1,13 +1,14 @@
-"""examples/bec: the rotating Gross-Pitaevskii vortex lattice. The solve is
-fast enough to test at full scale, so the tests hold the example to its real
-claims: the constraint and energy re-measured by trapezoid rule, and a
-lattice of quantised +1 windings the objective never asked for by name."""
+"""examples/bec: the rotating Gross-Pitaevskii vortex lattice, tested at
+full scale (minutes, so marked slow): the constraint and energy re-measured
+by trapezoid rule, and the quantised +1 winding of every seeded core."""
 import importlib.util
 import pathlib
 import sys
 
 import numpy as np
 import pytest
+
+pytestmark = pytest.mark.slow
 
 pytest.importorskip("jax")
 pytest.importorskip("matplotlib")
