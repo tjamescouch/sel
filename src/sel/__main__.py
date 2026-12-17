@@ -120,10 +120,17 @@ def run(argv: list[str]) -> int:
         return 2
     import os
 
-    files = []
-    while names and os.path.exists(names[0]):
+    # the first argument is always the program file; later arguments are
+    # files only when they are spelled as one (.sel), so a selection that
+    # happens to share a name with a file or directory still solves (F39)
+    files = [names.pop(0)]
+    while names and names[0].endswith(".sel"):
         files.append(names.pop(0))
     path = " ".join(files)
+    missing = [f for f in files if not os.path.isfile(f)]
+    if missing:
+        print(f"{path}: no such file: {', '.join(missing)}", file=sys.stderr)
+        return 1
     try:
         prog = load(files, data)
         solved = list(names or prog.selections())

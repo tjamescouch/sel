@@ -105,7 +105,7 @@ program: see the **[example gallery](examples/README.md)**.
     <td align="center"><a href="examples/swarm/README.md"><img src="examples/swarm/swarm.png" width="410" alt="The swarm crossing: 15,732 pairwise constraints, exactly active through the crossing"></a></td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><a href="examples/choreo/README.md"><img src="examples/choreo/choreo.png" width="700" alt="The three-body figure-eight found as the argmin of the action, bodies staying on the curve under an independent Newton integration to 2e-6"></a></td>
+    <td align="center" colspan="2"><a href="examples/choreo/README.md"><img src="examples/choreo/choreo.png" width="700" alt="The three-body figure-eight, a strict local minimum of the action selected by the seed, bodies staying on the curve under an independent Newton integration to 2e-6"></a></td>
   </tr>
 </table>
 

@@ -1,4 +1,4 @@
-# Choreographies: the figure-eight as an argmin
+# Choreographies: the figure-eight as a seed-selected minimum of the action
 
 ![Three bodies on one closed curve: the figure-eight](choreo.png)
 
@@ -13,13 +13,15 @@ orbit = @[A: [K], B: [K]] action(A, B)
 where `action` is the classical least-action functional -- mean speed
 squared plus mean inverse separations (`choreo.sel`). Nothing in the
 program names an orbit; minimising the action *is* the physics, and the
-figure-eight of Chenciner and Montgomery (2000) is the answer.
+figure-eight of Chenciner and Montgomery (2000) is the strict local
+minimum the Lissajous seed selects.
 
 Two choices make it work:
 
 - **Symmetry by basis.** `x` is a cosine series and `y` a sine series,
-  which quotients out rotation, translation and time-slide. With a free
-  curve the minimiser slides into the plain circle.
+  which quotients out rotation, translation and time-slide, and sharpens
+  the minimum from flat to strict. It does not exclude the circle: the
+  circle fits this same basis, which is why the seed matters.
 - **A seed in the right valley.** The Lissajous curve `x = cos t,
   y ~ sin 2t` is already an eight; the action does the rest. Be precise
   about what the solver finds: the circle fits this same basis and has

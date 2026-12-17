@@ -23,7 +23,8 @@ def test_run_with_scalar_data(tmp_path):
     r = _sel("run", str(f), "f", "--data", "a=2", "--data", "b=0.5")
     assert r.returncode == 0, r.stderr
     assert "converged" in r.stdout and "NOT" not in r.stdout
-    assert "2" in r.stdout  # x lands on a
+    assert "x = 2" in r.stdout          # x lands on a, by name (F40)
+    assert "objective 0.5" in r.stdout  # and the objective is b
 
 
 def test_run_without_required_data_fails_loudly(tmp_path):
@@ -45,11 +46,30 @@ def test_compile_with_scalar_data(tmp_path):
 
 def test_run_the_transformer_example_end_to_end():
     ex = pathlib.Path(__file__).resolve().parent.parent / "examples" / "transformer"
-    if not (ex / "markov2.txt").exists():
-        pytest.skip("transformer corpus not generated")
+    if not (ex / "markov2.txt").exists():       # generate, don't skip (F40)
+        r = subprocess.run([sys.executable, str(ex / "make_data.py")],
+                           capture_output=True, text=True, timeout=600, cwd=ex)
+        assert r.returncode == 0, r.stderr
     r = _sel("run", "transformer.sel", cwd=ex)
     assert r.returncode == 0, r.stderr
     assert "argmin fit" in r.stdout
+
+
+def test_run_selection_name_that_is_also_a_directory(tmp_path):
+    # F39: a leading argument is a file only when spelled as one; a
+    # selection whose name matches a directory (or file) still solves
+    f = tmp_path / "p.sel"
+    f.write_text("fit = @[x: R] (x - 1)^2\nfit via newton\n")
+    (tmp_path / "fit").mkdir()
+    r = _sel("run", "p.sel", "fit", cwd=tmp_path)
+    assert r.returncode == 0, r.stderr
+    assert "argmin fit" in r.stdout and "x = 1" in r.stdout
+
+
+def test_run_missing_file_names_it(tmp_path):
+    r = _sel("run", "nofile.sel", cwd=tmp_path)
+    assert r.returncode == 1
+    assert "nofile.sel" in r.stderr and "Traceback" not in r.stderr
 
 
 def test_run_concatenates_several_files(tmp_path):

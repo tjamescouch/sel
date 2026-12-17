@@ -87,7 +87,7 @@ def draw(A, B, path):
         ax.annotate("", xy=q[i] + 0.22 * v[i] / np.hypot(*v[i]), xytext=q[i],
                     arrowprops=dict(arrowstyle="->", lw=1.4, color="0.35"))
     dev = reference.newton_deviation(A, B, N)
-    ax.set_title("three bodies, one curve: the figure-eight as an argmin\n"
+    ax.set_title("three bodies, one curve: the figure-eight, seed-selected\n"
                  f"action {reference.action(A, B, N):.6f}; Newton deviation "
                  f"over one period {dev:.1e}", fontsize=10)
     ax.set_aspect("equal")
