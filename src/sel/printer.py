@@ -164,6 +164,10 @@ class Printer:
                 inside += "; " + self.ex(e.temp)
             head = opener + "[" + inside + "] "
         body = self.ex(e.body, body_bp(e.kind) + 1, ST if e.constraints else follow, norm)
+        if (e.kind in ("sum", "prod", "int", "min", "max", "soft", "lse")
+                and isinstance(e.body, N.BinOp) and e.body.op in ("+", "-")):
+            # an unparenthesized additive reduction body no longer parses
+            body = "(" + body + ")"
         s = head + body
         if e.constraints:
             last = len(e.constraints) - 1

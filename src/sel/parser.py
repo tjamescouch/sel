@@ -628,7 +628,7 @@ class Parser:
         """An index reduction's body extends over `+` and `-`; warn when a
         trailing additive term never mentions the index -- the writer probably
         meant (+[i] f(i)) - g, not +[i] (f(i) - g)."""
-        if kind not in ("sum", "prod", "min", "max", "soft", "lse", "grad"):
+        if kind not in ("sum", "prod", "int", "min", "max", "soft", "lse", "grad"):
             return
         if not binds or not all(isinstance(b, (N.BindVar, N.BindIn)) for b in binds):
             return
@@ -637,6 +637,26 @@ class Parser:
         _additive_terms(body, terms)
         if len(terms) < 2:
             return
+        if kind in ("sum", "prod", "int"):
+            # The binder decision (letter, 17 Dec 2026): a binder must
+            # stop at a top-level '+' or '-' exactly when a trailing
+            # term would change its answer. A sum, product or integral
+            # multiplies a trailing penalty by the term count or the
+            # domain size -- the documented silent-wrong-answer trap --
+            # so the ambiguous form is an error, not a guess. E, min,
+            # max, softmin and lse keep their greedy bodies: a trailing
+            # constant commutes out of them exactly (the shift
+            # property), so no quiet change of meaning is possible.
+            # This is the migration release; 1.1.0 flips sum/prod/int
+            # to stop at a top-level additive, and today's mandatory
+            # parentheses mean the same thing under both rules.
+            sym = {"sum": "+", "prod": "*", "int": "int"}[kind]
+            idx = ", ".join(sorted(names))
+            raise self.error(
+                f"the body of {sym}[{idx}] reaches across '+' or '-': write "
+                f"{sym}[{idx}] (...) to reduce over the whole sum, or "
+                f"({sym}[{idx}] ...) + ... to stop the reduction first",
+                opener)
         if kind == "grad":
             # For a derivative the additive span is suspect even when every
             # term mentions the variable: '[z] f(z) + g(z) differentiates the
@@ -651,16 +671,6 @@ class Parser:
                 f"if the sum is meant",
                 SelWarning, stacklevel=99)
             return
-        refs = [_mentions_name(t, names) for t in terms]
-        if any(refs) and not all(refs):
-            sym = {"sum": "+", "prod": "*", "min": "_", "max": "^", "soft": "%", "lse": "lse",
-                   "grad": "'"}[kind]
-            idx = ", ".join(sorted(names))
-            warnings.warn(
-                f"line {opener.line}, col {opener.col}: the body of {sym}[{idx}] extends across "
-                f"'+' and '-', so it includes a term that never mentions {idx}; "
-                f"parenthesize ({sym}[{idx}] ...) - ... if the reduction should stop earlier",
-                SelWarning, stacklevel=99)
 
     def binds(self):
         if self.peek().is_op("]"):

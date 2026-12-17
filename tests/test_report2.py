@@ -87,7 +87,7 @@ def test_function_valued_recurrence_fails_cleanly():
         Program("""
 sched = [1, 2, 3]
 zero(x) = 0
-u[k] = @[v: R -> R] (int[x: 0..1] ('[x] w(x))^2 / 2 - sched[k] * w(x)
+u[k] = @[v: R -> R] int[x: 0..1] (('[x] w(x))^2 / 2 - sched[k] * w(x)
                      + 0.001 * (v(x) - u[k-1](x))^2)
   where w(x) = x * (1 - x) * v(x)
 u[0] = zero

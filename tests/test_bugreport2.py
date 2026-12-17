@@ -202,7 +202,7 @@ def test_grid_verdict_cache_is_stable_across_iterates():
     # be structural: one integral, one cache entry, however often it is hit.
     p = Program("""
 energy = @[v: (R, R) -> R]
-  int[x: 0..1, y: 0..1] (('[x] q(x, y))^2 + ('[y] q(x, y))^2) / 2 - q(x, y)
+  int[x: 0..1, y: 0..1] ((('[x] q(x, y))^2 + ('[y] q(x, y))^2) / 2 - q(x, y))
   where q(x, y) = x * (1 - x) * y * (1 - y) * v(x, y)
 energy via newton disc v: cheb(5, 5)
 """)

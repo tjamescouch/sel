@@ -196,9 +196,18 @@ whose bodies take the comparison in: `all[i] y[i] > 0` means
 to `[`; `min(a, b)` is the ordinary function.
 
 An index usually gets its range from what it indexes; an explicit, inclusive
-range works when it indexes nothing: `+[j: 0..9] f(j)`. A reduction body that
-extends over a trailing `+`/`-` term that never mentions the index draws a
-warning -- parenthesize `(+[i] f(i)) - g` to silence it.
+range works when it indexes nothing: `+[j: 0..9] f(j)`. A sum, product or
+integral whose body would reach across a top-level `+` or `-` is an error:
+write `+[i] (f(i) + g(i))` to reduce over the whole sum, or
+`(+[i] f(i)) + g` to stop the reduction first. The reason is the quiet
+trap the greedy body set: a penalty written after the sum was summed once
+per index (or integrated over the domain), and the solve still said
+"converged". `E`, `min`, `max`, `softmin` and `lse` keep their greedy
+bodies -- a trailing term that never mentions the index commutes out of
+them exactly (E[f + c] = E[f] + c, min(f + c) = min f + c), so no quiet
+change of meaning is possible. In 1.1.0 the sum family will stop at a
+top-level additive; today's mandatory parentheses mean the same thing
+under both rules.
 
 ### Softmin distributions
 
@@ -254,7 +263,7 @@ proj = @[x] ||x - p||^2 st A x <= b, x >= 0
 osc  = @[u: R -> R] int[t: 0..10] (u''(t) + c u'(t) + k u(t))^2
          st  u(0) = 1, u'(0) = 0
 
-mpc2 = @[u: [H, 1], x: [H+1, 2]] +[t] ||x[t+1]||^2 + 0.1 ||u[t]||^2
+mpc2 = @[u: [H, 1], x: [H+1, 2]] +[t] (||x[t+1]||^2 + 0.1 ||u[t]||^2)
          st  x[t+1] = Am x[t] + Bm u[t],  x[0] = x0
 ```
 
@@ -811,7 +820,7 @@ pois via lsq disc v: cheb(8, 8)
 **Model predictive control**
 
 ```sel
-mpc = @[u: [H, 1]] +[t] ||x[t+1]||^2 + 0.1 ||u[t]||^2
+mpc = @[u: [H, 1]] +[t] (||x[t+1]||^2 + 0.1 ||u[t]||^2)
   where x[t] = Am x[t-1] + Bm u[t-1], x[0] = x0
 ```
 

@@ -737,9 +737,14 @@ def curvature_verdict(F, x, kind: str, H=None):
     lmax = float(np.max(np.abs(lam))) + 1e-300
     tol = 1e3 * np.finfo(np.float64).eps * max(n, 4) * lmax
     lmin = float(lam[0])
-    if lmin < -1e-8 * lmax:
-        # confidently negative curvature; mildly negative values near zero can
-        # be an epsilon-converged point's noise and go to the directional test
+    if lmin < -1e-5 * lmax:
+        # confidently negative curvature. The band down to -1e-5 relative
+        # goes to the directional test instead: a symmetric objective (a
+        # Thomson sphere, with one zero mode per point radius and three
+        # per rotation) parks its symmetry modes near -1e-8 relative in
+        # floating point, and calling those saddles branded a true local
+        # minimum NOT CONVERGED. A real escape direction survives the
+        # directional probe; a symmetry direction is flat along it.
         return "saddle", (f"the gradient vanishes but this is a saddle point, not a {which}: "
                           f"the Hessian has a negative curvature direction -- try seeds 0..9 "
                           "or an explicit start (start x: v0 on the strategy line)")

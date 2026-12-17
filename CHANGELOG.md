@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased
+
+- **The binder decision** (James's letter, 17 Dec 2026, option 1): a
+  sum, product or integral whose body reaches across an unparenthesized
+  top-level `+`/`-` is now a parse error -- the greedy body silently
+  multiplied a trailing penalty by the term count or the domain size,
+  and the solve still said "converged". This amends 1.0.0's freeze, by
+  the maintainer's explicit call, while there is little SEL code in the
+  world; this release is the migration step, and 1.1.0 will flip
+  `+ * int` to stop at a top-level additive (parenthesized programs
+  mean the same thing under both rules). `E`, `min`, `max`, `softmin`
+  and `lse` keep their greedy bodies: a trailing index-free term
+  commutes out of them exactly, so they have no quiet failure. Two
+  shipped examples were caught by the audit the change forced:
+  `merton/hjb.sel`'s terminal weight was silently x1.4 and
+  `nls3d/nls3d.sel`'s boundary penalty silently x(L - 0.05); both now
+  state the weight they meant (pinned results moved imperceptibly, as
+  the penalties are ~0 at the solution).
+- **Equation evidence**: an objective that integrates squared residuals
+  now reports each as an RMS over its domain, judged against the RMS
+  size of the residual's own terms (unit-free), in the note and in the
+  machine-readable `witness.residuals`. A pure least-squares equation
+  gets a verdict ("satisfied" / "NOT satisfied (best fit only)" -- an
+  unsatisfiable BVP used to read as plain "converged"); a mixed
+  equation+data objective shows the numbers without a verdict, since a
+  data term bends the solution away from the equation on purpose.
+  Energies are left alone: only sums of squares qualify.
+- **Symmetric minima are no longer saddles**: the confident-saddle line
+  moved from -1e-8 to -1e-5 relative; the band in between goes to the
+  directional probe. A 90-point Thomson solve (93 symmetry zero modes
+  at ~-2e-8 relative) was a true local minimum branded NOT CONVERGED.
+- The printer wraps additive reduction bodies in parentheses, keeping
+  its both-outputs-re-parse invariant under the new rule.
+
+
 ## 1.0.0 — 2026-12-16
 
 The language is frozen; 1.0.0 says so out loud. Programs that parse and

@@ -39,11 +39,11 @@ tune2 = @[l >= 0] ||yv - Xv R(l)||^2
 tune2 via lbfgs
 
 -- model predictive control: the trajectory is a recurrence driven by u
-mpc  = @[u: [H, 1]] +[t] ||x[t+1]||^2 + 0.1 ||u[t]||^2
+mpc  = @[u: [H, 1]] +[t] (||x[t+1]||^2 + 0.1 ||u[t]||^2)
   where x[t] = Am x[t-1] + Bm u[t-1], x[0] = x0
 
 -- the same problem with "for all t" dynamics constraints
-mpc2 = @[u: [H, 1], x: [H+1, 2]] +[t] ||x[t+1]||^2 + 0.1 ||u[t]||^2
+mpc2 = @[u: [H, 1], x: [H+1, 2]] +[t] (||x[t+1]||^2 + 0.1 ||u[t]||^2)
          st  x[t+1] = Am x[t] + Bm u[t],  x[0] = x0
 
 -- maximum likelihood through a log-density

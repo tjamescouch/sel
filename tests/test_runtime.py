@@ -199,11 +199,11 @@ def test_mpc_as_recurrence_and_as_for_all_constraints_agree_with_reference():
     data = dict(A=A, B=B, x0=np.array([1.0, 0.0]), T=20, r=0.1)
     ref = _mpc_reference(A, B, data["x0"], 20, 0.1)
     rec = Program("""
-mpc = @[u: [T, 1]] +[t] ||x[t+1]||^2 + r ||u[t]||^2
+mpc = @[u: [T, 1]] +[t] (||x[t+1]||^2 + r ||u[t]||^2)
   where x[t] = A x[t-1] + B u[t-1], x[0] = x0
 """, data=data).run("mpc")
     con = Program("""
-mpc = @[u: [T, 1], x: [T+1, 2]] +[t] ||x[t+1]||^2 + r ||u[t]||^2
+mpc = @[u: [T, 1], x: [T+1, 2]] +[t] (||x[t+1]||^2 + r ||u[t]||^2)
         st  x[t+1] = A x[t] + B u[t],  x[0] = x0
 """, data=data).run("mpc")
     np.testing.assert_allclose(rec["u"].ravel(), ref, atol=1e-10)

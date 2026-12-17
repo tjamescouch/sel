@@ -364,11 +364,11 @@ traj = @[p: [T1, N, 2]] ((+[t] +[i] +[d] (p[t+1, i, d] - p[t, i, d])^2)
 
 ```sel
 hjb = @[h: (R, R) -> R, pc: (R, R) -> R, qc: (R, R) -> R]
-    int[t: 0..1, x: -0.7..0.7]
+    (int[t: 0..1, x: -0.7..0.7]
         ( (-ht(t, x) + (r + pc(t, x) (mu - r) - exp(qc(t, x))) g(t, x)
            + 0.5 sig^2 pc(t, x)^2 d2(t, x) - exp(-rho t - qc(t, x)))^2
         + ((mu - r) g(t, x) + pc(t, x) sig^2 d2(t, x))^2
-        + (g(t, x) - exp(-rho t - 2 qc(t, x)))^2 )
+        + (g(t, x) - exp(-rho t - 2 qc(t, x)))^2 ))
     + 10 int[x: -0.7..0.7] (h(1, x) - exp(-rho))^2
 hjb via adam(0.003, 20000) disc h: cheb(6, 6) disc pc: cheb(4, 4) disc qc: cheb(6, 6) quad 20
 ```
@@ -453,7 +453,7 @@ fit via adam(0.001, 350) batch 64 measure 1024
 </p>
 
 ```sel
-a[i] = e[i] + +[g, r] Wo[g, r] E[j ~ %[j; sqrt(dk)] M[i, j] - (qa[g, r, i] . ka[g, j] + qb[g, r, i] . kb[g, j])] w[g, j]
+a[i] = e[i] + +[g, r] Wo[g, r] E[j ~ %[j; sqrt(dk)] (M[i, j] - (qa[g, r, i] . ka[g, j] + qb[g, r, i] . kb[g, j]))] w[g, j]
 
 net = modern(V, 16, DK, 2, 2, 32)
 fit = @ E[(x, y) ~ Dtr] +[i] xent(net(x)[i], y[i]) / L

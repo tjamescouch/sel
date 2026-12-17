@@ -28,7 +28,7 @@ attn() ? Wq[2, 8, 12], Wk[2, 8, 12], Wv[2, 8, 12], Wo2[2, 12, 8] = \\xs. y
   where q[h, i] = Wq[h] norm(xs[i]),
         k[h, j] = Wk[h] norm(xs[j]),
         v[h, j] = Wv[h] norm(xs[j]),
-        y[i] = xs[i] + +[h: 0..1] Wo2[h] E[j ~ %[j; 2] M[i, j] - q[h, i] . k[h, j]] v[h, j]
+        y[i] = xs[i] + +[h: 0..1] Wo2[h] E[j ~ %[j; 2] (M[i, j] - q[h, i] . k[h, j])] v[h, j]
 net = embed(V, 12) >> attn() >> out(12, V)
 fit = @ E[(x, y) ~ Dtr] +[i] xent(net(x)[i], y[i]) / 16
 fit via adam(0.01, 2) batch 8

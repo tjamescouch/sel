@@ -24,7 +24,7 @@ modern(v, dm, dk, ng, nr, dh) ? Em[v, dm], Wqa[ng, nr, dk/2, dm], Wqb[ng, nr, dk
         ka[g, j] = rc[j] * (Wka[g] rms(e[j])) - rs[j] * (Wkb[g] rms(e[j])),
         kb[g, j] = rs[j] * (Wka[g] rms(e[j])) + rc[j] * (Wkb[g] rms(e[j])),
         w[g, j] = Wv[g] rms(e[j]),
-        a[i] = e[i] + +[g, r] Wo[g, r] E[j ~ %[j; sqrt(dk)] M[i, j] - (qa[g, r, i] . ka[g, j] + qb[g, r, i] . kb[g, j])] w[g, j],
+        a[i] = e[i] + +[g, r] Wo[g, r] E[j ~ %[j; sqrt(dk)] (M[i, j] - (qa[g, r, i] . ka[g, j] + qb[g, r, i] . kb[g, j]))] w[g, j],
         f[i] = a[i] + W2 (silu(W1 rms(a[i])) * (W3 rms(a[i]))),
         o[i] = Em rms(f[i])
 

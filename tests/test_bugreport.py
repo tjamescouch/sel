@@ -42,18 +42,36 @@ q = [1.0, 2.0, 3.0]
 
 # ---------------------------------------------------------------- BUG-2
 
-def test_reduction_precedence_warning():
-    with warnings.catch_warnings(record=True) as w:
-        warnings.simplefilter("always")
-        parse("bad = ^[u: [3]] +[i] u[i] - 10.0 * ||u||^2")
-        assert sum(issubclass(x.category, SelWarning) for x in w) == 1
+@pytest.mark.parametrize("src", [
+    "bad = ^[u: [3]] +[i] u[i] - 10.0 * ||u||^2",   # trailing penalty
+    "bad = @[w: [3]] +[i] (w[i] - 1)^2 + 0.1 * w[0]^2",
+    "bad = @[w: [3]] +[i] (w[i] - 1)^2 + +[i] 0.1 * w[i]^2",
+    "bad = +[i] u[i] + v[i]",               # even when every term uses i
+    "bad = *[i] u[i] + 1.0",                # products multiply it in too
+    "bad = int[t: 0..3] t^2 + 10.0",        # and integrals, by |domain|
+])
+def test_reduction_across_additive_is_an_error(src):
+    # the binder decision (17 Dec 2026): a sum, product or integral
+    # multiplies a trailing penalty by the term count or domain size --
+    # the silent-wrong-answer trap -- so the ambiguous form refuses
+    # instead of guessing. This is the migration release; 1.1.0 flips
+    # these binders to stop at a top-level '+'/'-'.
+    with pytest.raises(Exception, match="reaches across"):
+        parse(src)
 
 
 @pytest.mark.parametrize("src", [
     "ok = (+[i] u[i]) - 10.0 * ||u||^2",     # parenthesized reduction
-    "ok = +[i] u[i] + v[i]",                 # every term uses the index
+    "ok = +[i] (u[i] + v[i])",               # body written as one group
     "ok = +[j: 0..2] (j + 1)",               # body written as one group
     "ok = +[i] u[i]^2",
+    # the shift property: a trailing constant commutes out of an
+    # average or a selection EXACTLY, so these binders keep their
+    # greedy bodies and no quiet change of meaning is possible
+    "ok = E[x ~ U(1, 3)] x + 10.0",
+    "ok = _[c] u[c] + 10.0",
+    "ok = ^[c] u[c] + 10.0",
+    "ok = lse[c] u[c] + 10.0",
 ])
 def test_no_warning_for_clear_reductions(src):
     with warnings.catch_warnings(record=True) as w:
@@ -511,3 +529,45 @@ m1 via newton disc v1: cheb(28) quad 40
         w = p.run("m1", start={"v1": seed(2)}, via=via)
         assert w.converged is True
         assert abs(float(w.objective) - np.pi ** 2 / 2) < 1e-4, (via, float(w.objective))
+
+
+def test_a_symmetric_minimum_is_not_a_saddle():
+    # a 90-point Thomson solve reached a true local minimum (93 zero
+    # modes: one per point radius, three rotations; next eigenvalue
+    # +1.26) but was branded a saddle: the symmetry modes sit near
+    # -2e-8 RELATIVE in floating point, past the old -1e-8 confident-
+    # saddle line. The same mechanism at N=12 (icosahedron, 15 zero
+    # modes), fast enough for CI: the verdict must be converged.
+    import numpy as np
+
+    P0 = np.random.default_rng(7).normal(size=(12, 3))
+    src = """
+th = @[P: [12, 3]] +[i] +[j] ((1 - (i = j)) / sqrt(d2(i, j) + (i = j)))
+  where nh(i) = P[i] / ||P[i]||
+        d2(i, j) = ||nh(i) - nh(j)||^2
+th via lbfgs(2000) start P: P0
+"""
+    import sel
+
+    w = sel.Program(src, data={"P0": P0}).run("th")
+    assert w.converged, w.note
+    assert "saddle" not in (w.note or "")
+    # the icosahedron: all 30 nearest-neighbour chords equal
+    P = np.asarray(sel.Program(src, data={"P0": P0}).run("th").values["P"])
+    X = P / np.linalg.norm(P, axis=1, keepdims=True)
+    d = np.linalg.norm(X[:, None] - X[None, :], axis=-1)
+    near = np.sort(d, axis=1)[:, 1:6]          # five nearest neighbours each
+    assert near.std() < 1e-4
+
+
+def test_a_true_saddle_is_still_a_saddle():
+    import numpy as np
+
+    import sel
+
+    src = """
+bad = @[x: [2]] x[0]^2 - x[1]^2
+bad via newton
+"""
+    w = sel.Program(src).run("bad")
+    assert not w.converged

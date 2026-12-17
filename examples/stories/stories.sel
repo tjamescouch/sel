@@ -26,7 +26,7 @@ attn(dm, dk, nh) ? Wq[nh, dk, dm], Wk[nh, dk, dm], Wv[nh, dk, dm], Wo[nh, dm, dk
   where q[h, i] = Wq[h] norm(xs[i]),
         k[h, j] = Wk[h] norm(xs[j]),
         v[h, j] = Wv[h] norm(xs[j]),
-        y[i] = xs[i] + +[h: 0..nh-1] Wo[h] E[j ~ %[j; sqrt(dk)] M[i, j] - q[h, i] . k[h, j]] v[h, j]
+        y[i] = xs[i] + +[h: 0..nh-1] Wo[h] E[j ~ %[j; sqrt(dk)] (M[i, j] - q[h, i] . k[h, j])] v[h, j]
 
 ffn(dm, dh) ? W1[dh, dm], b1[dh], W2[dm, dh], b2[dm] = map(\x. x + W2 relu(W1 norm(x) + b1) + b2)
 out(dm, v)  ? Wo[v, dm] = map(\x. Wo norm(x))
