@@ -17,6 +17,10 @@ fit via lbfgs                     -- optional: how to solve it
 
 The answer is not a number — it is evidence:
 
+```math
+\hat\mu \;=\; \arg\min_{\mu}\ \sum_i \min_c\ \lVert x_i - \mu_c\rVert^2
+```
+
 ```
 km = @[mu: [k, 2]] +[i] _[c] ||x[i] - mu[c]||^2       -- k-means
 km via lbfgs seeds 0..9
@@ -32,16 +36,41 @@ argmin km: objective 12.5351 via lbfgs
 
 ## One line each
 
+```math
+\min_{\lambda \ge 0}\ \lVert y_v - X_v\,\hat w(\lambda)\rVert^2
+\qquad\text{where}\qquad
+\hat w(\lambda) = \arg\min_w\ \lVert y - Xw\rVert^2 + \lambda\lVert w\rVert^2
+```
+
 ```
 tune = @[l >= 0] ||yv - Xv R(l)||^2                          -- a hyperparameter, tuned by
                                                              -- differentiating THROUGH the
                                                              -- inner ridge solve R(l)
+```
 
+```math
+\mathrm{attn}(Q, K, V)_i \;=\; \sum_j \frac{e^{Q_i \cdot K_j/\sqrt d}}{\sum_{j'} e^{Q_i \cdot K_{j'}/\sqrt d}}\, V_j
+```
+
+```
 attn(Q, K, V)[i] = E[j ~ %[j; sqrt(d)] -Q[i] . K[j]] V[j]    -- softmax attention, exactly
+```
 
+```math
+\max_{W}\ \mathbb{E}_{(c,\,w,\,l) \sim P}\ \log\sigma\!\Big(\beta\,\big(\Delta_W(c, w) - \Delta_W(c, l)\big)\Big),
+\qquad \Delta_W(c, y) = \log\tfrac{\pi_W(y\mid c)}{\pi_{\mathrm{ref}}(y\mid c)}
+```
+
+```
 dpo = @+[W: [C, K]] E[(c, w, l) ~ P]                         -- DPO; IPO, SimPO and ORPO are
         lsig(b (dlp(W, c, w) - dlp(W, c, l)))                -- one-line edits of this line
+```
 
+```math
+\min_{u}\ \int_0^1\!\!\int_0^1 \sqrt{1 + u_x^2 + u_y^2}\;dx\,dy
+```
+
+```
 area = @[v: (R, R) -> R] int[x: 0..1, y: 0..1]               -- a soap film: the minimal-
          sqrt(1 + dx(u)(x, y)^2 + dy(u)(x, y)^2)             -- surface PDE as an argmin
 ```
@@ -63,6 +92,11 @@ python examples/files/hello/run.py        # hello world: a bigram model of Shake
 
 The hello world, `examples/files/hello/shakespeare.sel`, is a complete training
 program — data, model, objective, solver, held-out evaluation:
+
+```math
+\hat W = \arg\min_{W}\ \mathbb{E}_{(x,\,y) \sim D_{\mathrm{tr}}}\ \mathrm{xent}\big(\mathrm{bigram}_W(x),\, y\big),
+\qquad \mathrm{loss} = \mathbb{E}_{(x,\,y) \sim D_{\mathrm{te}}}\ \mathrm{xent}\big(\mathrm{bigram}_{\hat W}(x),\, y\big)
+```
 
 ```
 C     = corpus("tinyshakespeare")         -- 1.1M characters, 65 distinct
