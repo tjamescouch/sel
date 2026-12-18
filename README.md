@@ -93,7 +93,10 @@ p.eval("X w")             # solved names are readable in the program's scope
 
 Every flagship is self-contained and carries a differential test — the check
 is part of the example. Each one draws its own picture from the solved
-program: see the **[example gallery](examples/README.md)**.
+program: see the **[example gallery](examples/README.md)** — or open the
+**[interactive gallery](https://tjamescouch.github.io/sellab/examples/viewer/)**, where every example's solved tensors
+draw live in the browser: curves on their real axes, images with
+window/level, volumes you can scrub cut by cut.
 
 <p align="center">
   <a href="examples/README.md"><img src="examples/vortex/vortex.png" width="830" alt="3D Navier-Stokes Burgers-Rott vortex: inward spiral and axial stretching, with the swirl profile matching the exact solution"></a>

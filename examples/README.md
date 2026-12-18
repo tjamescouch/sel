@@ -11,6 +11,10 @@ calculus, which is why one page holds quantum orbitals, a CT scanner, a
 hedging strategy and a transformer. The main README is the language tour;
 this page is what it can do.
 
+This whole page is also **[live in the browser](https://tjamescouch.github.io/sellab/examples/viewer/)**: each example's
+solved tensors ship as data, and a dependency-free page draws them —
+re-window an image, scrub a volume, read a curve off its real axis.
+
 Every example below is a small sel program, a `run.py` that solves it and
 checks it against an independent reference (numpy, scipy, closed forms,
 RK45, finite differences, a DST spectral solve), and at most one picture,
