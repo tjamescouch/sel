@@ -25,8 +25,11 @@ def test_the_bond_length_is_an_unknown_of_the_solve():
     rb = float(np.asarray(w["Rb"]))
     assert abs(e - reference.E_MIN_EXACT) < 2e-5
     # a true variational bound sits ABOVE exact (at Xm = 9 the box
-    # truncation let it dip 3e-8 below; F90)
-    assert e > reference.E_MIN_EXACT
+    # truncation let it dip 3e-8 below; F90). E_MIN_EXACT is the
+    # benchmark rounded to ten digits, so allow that rounding: the
+    # solve can land within 5e-10 of it and the sign of a difference
+    # smaller than the rounding means nothing (F104)
+    assert e > reference.E_MIN_EXACT - 1e-9
     assert abs(rb - reference.R_E_EXACT) < 1e-3
     assert abs(reference.bond_angstrom(rb) - 1.0569) < 1e-3
     assert abs(reference.binding_ev(e) - 2.793) < 2e-3

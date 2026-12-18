@@ -32,7 +32,10 @@ python examples/files/h2plus/run.py          # ~5 min; writes h2plus.png
 - The joint solve lands on the exact Born–Oppenheimer equilibrium:
   $E=-0.602635$ vs $-0.6026346$ (2e-5), $R=1.99719$ vs $1.9971933$
   (1e-3 pinned) — converged, no scan, and **above** the exact energy,
-  as a variational bound must be; the test asserts the sign. (At
+  as a variational bound must be; the test asserts the sign up to the
+  benchmark's own ten-digit rounding (the solve can land within
+  5e-10 of it, where the sign of the difference is rounding, not
+  physics). (At
   $X_m=9$ the box truncation let it dip 3e-8 *below* — the same lesson
   helium taught at its wall.)
 - **Bond length** $1.0569$ Å and **well depth** $D_e=2.793$ eV from the

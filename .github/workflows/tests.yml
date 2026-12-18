@@ -15,9 +15,24 @@ jobs:
         # one process per group bounds each job's memory to its heaviest
         # module; the two rest halves run by exclusion and an alphabetic
         # split, so a new test file is always covered, in exactly one
-        # half, without editing this list (rest had grown to ~58 min
-        # against the 60-minute timeout)
-        group: [resta, restz, runtime, pde, nd, training, ift]
+        # half, without editing this list. The measured heavyweights are
+        # routed out of the halves by name: test_helium.py is ~30 min on
+        # its own (split across two jobs by -k), and blowup/h2plus/
+        # slowrl/schrodinger together add another ~20, which had pushed
+        # resta to 56 min against the 60-minute timeout.
+        group:
+          [
+            resta,
+            restz,
+            heavy,
+            helium1,
+            helium2,
+            runtime,
+            pde,
+            nd,
+            training,
+            ift,
+          ]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,16 +47,22 @@ jobs:
           nd="tests/test_nd.py"
           training="tests/test_zoo.py tests/test_transformer.py tests/test_compile.py tests/test_compile_v08.py"
           ift="tests/test_bugreport.py"
+          heavy="tests/test_blowup.py tests/test_h2plus.py tests/test_slowrl.py tests/test_schrodinger.py"
+          helium="tests/test_helium.py"
+          k=""
           case "${{ matrix.group }}" in
             runtime)  t="$runtime" ;;
             pde)      t="$pde" ;;
             nd)       t="$nd" ;;
             training) t="$training" ;;
             ift)      t="$ift" ;;
+            heavy)    t="$heavy" ;;
+            helium1)  t="$helium"; k="not anion" ;;
+            helium2)  t="$helium"; k="anion" ;;
             resta|restz)
               t=""
               for f in tests/test_*.py; do
-                case " $runtime $pde $nd $training $ift " in
+                case " $runtime $pde $nd $training $ift $heavy $helium " in
                   *" $f "*) continue ;;
                 esac
                 stem=$(basename "$f"); stem=${stem#test_}
@@ -52,4 +73,8 @@ jobs:
                 if [ "$half" = "${{ matrix.group }}" ]; then t="$t $f"; fi
               done ;;
           esac
-          pytest -m "not network and not slow" -q --durations=20 $t
+          if [ -n "$k" ]; then
+            pytest -m "not network and not slow" -q --durations=20 -k "$k" $t
+          else
+            pytest -m "not network and not slow" -q --durations=20 $t
+          fi
