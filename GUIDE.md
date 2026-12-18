@@ -435,6 +435,7 @@ th   via adam(0.05, 4) iterations 40
 | `grid(values)` | one scalar unknown, over a list of values |
 | `nelder` | derivative-free (Nelder–Mead) |
 | `rule(step)` | your own first-order optimizer, written in SEL (see "Step rules" below) |
+| `eigen` | ground states: `@[v] quadratic(v) st quadratic_norm(v) = 1` (plus homogeneous linear equalities, e.g. orthogonality to an earlier state) is solved as the generalized eigenproblem it is — the **global** discrete optimum, no start, no iteration; any other shape is refused with the reason. Null directions of the norm form are dropped and reported |
 | `a >> b` | chained: each solver starts where the last stopped — `via adam(0.05, 500) >> newton` turns a step budget into a convergence certificate, `via lbfgs(100) >> newton` crosses a hard landscape then polishes; stages come from `adam`, `sgd`, `lbfgs`, `newton` |
 
 | Option | Meaning |

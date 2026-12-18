@@ -43,7 +43,7 @@ def psi_callable(out, name):
     return psi
 
 
-def check(out):
+def check(p, out):
     e_noee = float(out["noee"].objective)
     e_atom = float(out["atom"].objective)
     e_anion = float(out["anion"].objective)
@@ -68,6 +68,17 @@ def check(out):
     print(f"E(H-) = {e_anion:.6f}  (exact {reference.E_H_MINUS}; "
           f"bound: below -0.5)  affinity {ea:.4f} eV "
           f"(measured {reference.EA_EV_MEASURED})")
+
+    # an independent algorithm on the same discretization: via eigen
+    # assembles the two quadratic forms and takes the lowest eigenpair
+    # -- the global discrete optimum, no start, no iteration -- and it
+    # must land where the iterative route landed
+    we = p.run("atom", via="eigen")
+    assert we.converged and abs(float(we.objective) - e_atom) < 1e-7
+    assert any("null norm directions" in c for c in we.caveats)
+    print(f"eigen route: E = {float(we.objective):.8f}  (agrees to "
+          f"{abs(float(we.objective) - e_atom):.1e}; the witness also names "
+          "the nearly degenerate basis directions)")
 
     # the honest refusal: 216 degrees of freedom is not spectroscopy-
     # grade resolution, and the witness says so by name
@@ -143,6 +154,6 @@ def draw(out, r, D):
 
 if __name__ == "__main__":
     p, out = solve()
-    r, D = check(out)
+    r, D = check(p, out)
     if "--no-plot" not in sys.argv:
         draw(out, r, D)

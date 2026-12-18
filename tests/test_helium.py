@@ -35,6 +35,12 @@ def test_helium_to_six_decimals_with_an_honest_refusal():
     assert w.certified is False
     assert any("unresolved basis" in c for c in w.caveats)
 
+    # an independent algorithm, same discretization: the eigensolve is
+    # the global discrete optimum and must agree with the iterate
+    we = p.run("atom", via="eigen")
+    assert we.converged and abs(float(we.objective) - e) < 1e-7
+    assert any("null norm directions" in c for c in we.caveats)
+
     # exchange symmetry emerges, unimposed
     v = w["v"]
 

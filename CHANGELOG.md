@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **`via eigen`**: a selection of the shape `@[v] quadratic(v) st
+  quadratic_norm(v) = 1` (plus homogeneous linear equalities, such as
+  orthogonality to an earlier state) is solved as the generalized
+  eigenproblem it is -- the global optimum of the discretized problem,
+  with no starting point and no gradient bar. The shape is probed, not
+  assumed: a constant, linear or higher-order term in the objective, an
+  inhomogeneous or second quadratic constraint, or an inequality is
+  refused with the reason. Numerically null directions of the norm form
+  are dropped and reported (a caveat, so `certified` refuses), and the
+  re-quadrature and basis-resolution checks apply unchanged. Helium's
+  216-coefficient ground state: 98 s via lbfgs >> newton, 21 s via
+  eigen, energies within 7e-9.
+
 - **The binder decision** (James's letter, 17 Dec 2026, option 1): a
   sum, product or integral whose body reaches across an unparenthesized
   top-level `+`/`-` is now a parse error -- the greedy body silently

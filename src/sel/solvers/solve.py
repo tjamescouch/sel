@@ -14,6 +14,7 @@ from .._prelude import curvature_verdict  # single-sourced: the compiler inlines
 from ..evaluator import Let, group_defs, poison, push_where, src, walk
 from ..values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, Fn, Range, SelError,
                      Selection, Slot, SlotRef, Thunk, Uninit, Witness)
+from .eigen import eigen_note, eigen_solve
 from .plan import FREE_METHODS, GRADIENT_METHODS, Plan, SADDLE_METHODS, STOCHASTIC, describe, strategy_plan
 from .problem import Group, apply_start, box_bounds, call_bodies, declare, is_quadratic, is_saddle, nonsmooth_parts, setup
 from .methods import NEWTON_DENSE_MAX, _DEPTH, maybe_jit, bounds_saddle_check, constrained, derivative_free, grad_converged, lbfgs
@@ -504,6 +505,15 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
             Rc = lambda x: tuple(np.asarray(r) for r in Rval(jnp.asarray(x)))
             x, info = derivative_free(method, Fc, Rc, np.asarray(xs), plan.args,
                                       positive=bool(positive) and x0.size == 1)
+        elif method == "eigen":
+            if nested:
+                raise SelError(f"'{label}': via eigen cannot hold an inner selection")
+            REQ = lambda z: jnp.atleast_1d(RES(z)[0])
+            n_in = int(np.asarray(Rval(jnp.asarray(xs, dtype=jnp.float64))[1]).size)
+            x, info = eigen_solve(F, REQ, n_in, xs, label)
+            eq, ineq = Rval(jnp.asarray(x))
+            info["violation"] = float(max(jnp.max(jnp.abs(eq), initial=0.0),
+                                          jnp.max(ineq, initial=0.0), 0.0))
         else:
             albounds = (box_bounds(ev, pb, partial=True)
                         if (pb.cons and method == "lbfgs" and not nested) else None)
@@ -643,10 +653,15 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     if verdict == "saddle":
         info["converged"] = False       # the gradient test passed, the point is still no optimum
 
-    note = ("best point of a grid search, then refined locally" if method == "grid"
-            else curv_note if verdict is not None
-            else "local search; convexity is not checked, so this may be a local optimum")
+    if method == "eigen":
+        note, eigen_caveats = eigen_note(info)
+    else:
+        note = ("best point of a grid search, then refined locally" if method == "grid"
+                else curv_note if verdict is not None
+                else "local search; convexity is not checked, so this may be a local optimum")
+        eigen_caveats = []
     caveats: list = []          # the notes that outrank the boolean, as slugs:
+    caveats.extend(eigen_caveats)
     # every append below marks a reason the NUMBER may be wrong even when the
     # gradient test passed, and Witness.certified refuses while any is present
     if distinct is not None and distinct > 1:
@@ -757,6 +772,8 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         # the search finishing on a feasible, finite point
         reason = ("search" if info.get("converged")
                   else "constraints" if info["violation"] > PRECISION.viol_tol else "stalled")
+    elif method == "eigen":
+        reason = "eigensolve" if info.get("converged") else "stalled"
     elif info.get("converged") or verdict == "saddle" or info.get("requad"):
         reason = "gradient"      # the first-order test passed (whatever came after it)
     else:

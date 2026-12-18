@@ -17,6 +17,7 @@ from ..values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, F
 GRADIENT_METHODS = {"newton", "lbfgs", "adam", "sgd", "lsq", "gda", "rule"}
 STOCHASTIC = {"adam", "sgd", "gda", "rule"}   # fresh noise (and minibatches) every step
 FREE_METHODS = {"grid", "nelder"}
+EIGEN_METHODS = {"eigen"}                   # dense generalized eigensolve
 SADDLE_METHODS = {"eg"}                     # extragradient: min-max games only
 SELECTING = {"argmin", "argmax"}
 
@@ -96,11 +97,12 @@ def strategy_plan(ev, label: str, via, origin=_ANY_ORIGIN) -> Plan:
             raise SelError(f"unknown solver {src(solver)}")
         if method == "extragradient":
             method = "eg"
-        if method not in GRADIENT_METHODS | FREE_METHODS | SADDLE_METHODS:
+        if method not in GRADIENT_METHODS | FREE_METHODS | SADDLE_METHODS | EIGEN_METHODS:
             raise SelError(f"unknown solver '{method}'; available: "
-                           + ", ".join(sorted(GRADIENT_METHODS | FREE_METHODS | {"extragradient"})))
+                           + ", ".join(sorted(GRADIENT_METHODS | FREE_METHODS | EIGEN_METHODS
+                                              | {"extragradient"})))
         max_args = {"adam": 2, "sgd": 2, "gda": 2, "eg": 2, "newton": 1, "lsq": 1, "lbfgs": 1,
-                    "grid": 1, "nelder": 0, "rule": 1}[method]
+                    "grid": 1, "nelder": 0, "rule": 1, "eigen": 0}[method]
         if len(args) > max_args:
             what = ("the step function" if method == "rule"
                     else "its iteration count" if max_args == 1

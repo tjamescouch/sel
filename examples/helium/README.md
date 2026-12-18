@@ -54,6 +54,12 @@ python examples/helium/run.py          # ~8 min; writes helium.png
   gives −0.527644, between the exact −0.527751 and −0.5, so the bound
   is variational and the binding is real. The electron affinity
   0.7518 eV checks against the measured 0.754195 to 3 × 10⁻³.
+- **An independent algorithm agrees**: `via eigen` solves the same
+  discrete problem as the generalized eigenproblem it is — the global
+  optimum, no starting point, in a fifth of the time — and lands within
+  7 × 10⁻⁹ of the iterative route, while *naming* the 63 numerically
+  null basis directions (condition 2 × 10¹³) the iterate silently
+  worked around.
 - **The witness refuses the certificate, and it is right**: the solve
   converges (gradient 10⁻¹²) but is *not certified* — "unresolved basis
   for 'v'", pinned as an assertion. 216 degrees of freedom is not
