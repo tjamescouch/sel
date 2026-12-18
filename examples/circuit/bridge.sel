@@ -17,12 +17,6 @@ nf   = 3
 isat = 1e-9
 vt   = 0.025
 
-Br : [mr, nf]
-sr : [mr]
-gr : [mr]
-Bd : [md, nf]
-sd : [md]
-
 bridge = @[v: [nf]] 0.5 * sum(gr * (Br v + sr)^2)
        + sum(isat * vt * (exp((Bd v + sd) / vt) - 1) - isat * (Bd v + sd))
 
