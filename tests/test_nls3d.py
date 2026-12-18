@@ -31,7 +31,8 @@ CASES = {
 @pytest.mark.parametrize("branch", list(CASES))
 def test_branch_matches_independent_shooting(branch):
     name, L, A0, b0, d, _label = next(b for b in reference.BRANCHES if b[0] == branch)
-    w = sel.Program(SRC, data=dict(L=L, A0=A0, b0=b0, d=d)).run(
+    w = sel.Program(SRC).edit(L=f"L  = {L}", A0=f"A0 = {A0}",
+                              b0=f"b0 = {b0}", d=f"d  = {d}").run(
         "nls3d_far" if branch == "branch2" else "nls3d")
     assert w.converged, w.note
     A_sel, b_sel = float(w["A"]), float(w["b"])

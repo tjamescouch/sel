@@ -24,9 +24,8 @@ TEND = 0.5
 
 
 def test_maxwell_matches_fdtd_and_einsum():
-    p = sel.load(EX / "maxwell.sel",
-                 data=dict(om=OM, sg=SIG, Tend=TEND,
-                           eta=reference.ETA, eps=reference.EPS))
+    p = sel.Program((EX / "maxwell.sel").read_text()).edit(
+        om="om   = 2 pi 1.5", sg=f"sg   = {SIG}", Tend=f"Tend = {TEND}")
     w = p.run("em", via="newton disc p: cheb(8, 12, 12) disc q: cheb(8, 12, 12) "
                         "disc r: cheb(8, 12, 12) quad 16")
     assert w.converged

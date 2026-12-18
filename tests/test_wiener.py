@@ -20,8 +20,8 @@ import sel  # noqa: E402
 
 def test_kelly_bet_is_mertons_fraction():
     T = 64
-    w = sel.Program((here / "kelly.sel").read_text(),
-                    data=dict(T=T, zs=np.zeros(T))).run("grow", start={"f": np.array(0.5)})
+    w = sel.Program((here / "kelly.sel").read_text()).run(
+        "grow", start={"f": np.array(0.5)})
     assert w.converged
     f = float(np.asarray(w["f"]))
     assert abs(f - reference.merton()) / reference.merton() < 0.03
@@ -29,8 +29,7 @@ def test_kelly_bet_is_mertons_fraction():
 
 def test_hedge_rediscovers_black_scholes():
     T = 32
-    w = sel.Program((here / "hedge.sel").read_text(),
-                    data=dict(T=T, zs=np.zeros(T))).run(
+    w = sel.Program((here / "hedge.sel").read_text()).run(
         "hedge", via="lbfgs disc h: cheb(7, 7) samples 1024")
     # the witness refuses the kinked objective and says to check directly
     assert "not smooth" in w.note

@@ -22,10 +22,8 @@ import sel  # noqa: E402
 
 @pytest.fixture(scope="module")
 def solved():
-    return sel.Program((here / "lqr.sel").read_text(),
-                       data=dict(H=reference.H, A=reference.A, B=reference.B,
-                                 Q=reference.Q, R=reference.R,
-                                 Qf=reference.QF, x0=reference.X0)).run("lqr")
+    # the plant is in the program; reference re-derives it for Riccati
+    return sel.Program((here / "lqr.sel").read_text()).run("lqr")
 
 
 def test_argmin_matches_riccati(solved):

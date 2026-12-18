@@ -21,8 +21,7 @@ TOLS = {"viscous": 1e-8, "balanced": 1e-6, "stretched": 2e-4}
 
 @pytest.fixture(scope="module")
 def solved():
-    prog = sel.Program((here / "vortex.sel").read_text(),
-                       data=dict(gam=reference.GAM, nu_low=0.25, nu_mid=0.06, nu_high=0.02))
+    prog = sel.Program((here / "vortex.sel").read_text())
     ws = {name: prog.run(name) for name, _, _ in reference.REGIMES}
     assert all(w.converged for w in ws.values())
     return ws
