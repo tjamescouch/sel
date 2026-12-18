@@ -42,4 +42,6 @@ fit via lbfgs >> lbfgs >> newton >> newton start p: p0, b: 0.1
 
 -- the picture: the recovered spectrum itself, continuum plus K lines --
 -- not the profile helper p
+-- xaxis: E  (keV)
 picture[k: 0..K-1] = kram[k] * p[k]^2 + b^2 * lines[k]
+picture_x[k: 0..K-1] = Ev[k]

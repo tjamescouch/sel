@@ -31,5 +31,7 @@ balanced  via newton disc v: cheb(16) quad 32
 stretched via newton disc v: cheb(16) quad 32
 
 -- the picture: the recovered swirl profile u_theta(r) = g(r) / r
+-- xaxis: r
 picture[i: 0..200] = ri + (1 - ri) v(ri)
   where ri = 0.02 + 0.98 i / 200
+picture_x[i: 0..200] = 0.02 + 0.98 i / 200

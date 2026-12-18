@@ -39,5 +39,7 @@ stark via newton disc g: cheb(56) quad 96
 
 -- the picture: the ground state's radial probability density u(r)^2 --
 -- the physical curve, not the envelope-divided helper w1
+-- xaxis: r  (Bohr radii)
 picture[i: 0..240] = rad(w1)(ri)^2
   where ri = Rm * i / 240
+picture_x[i: 0..240] = Rm * i / 240

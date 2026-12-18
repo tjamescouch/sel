@@ -32,5 +32,7 @@ n3 via newton disc a3: cheb(48) quad 80 start a3: b3s
 
 -- the picture: the ground state's density against height, micrometre-
 -- scale quantum mechanics -- not the raw helper a1
+-- xaxis: height z  (units of 7.39 um)
 picture[i: 0..240] = bz(a1)(zi)^2
   where zi = Zm * i / 240
+picture_x[i: 0..240] = Zm * i / 240

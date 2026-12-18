@@ -141,5 +141,7 @@ z3d via newton disc x3: cheb(88) quad 150 start x3: y3d
 
 -- the picture: the 1s radial probability density u(r)^2, not the
 -- envelope-divided helper
+-- xaxis: r  (Bohr radii)
 picture[i: 0..240] = (e0(ri) * u1(ri))^2
   where ri = Rm * i / 240
+picture_x[i: 0..240] = Rm * i / 240
