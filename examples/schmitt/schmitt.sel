@@ -16,6 +16,8 @@
 --
 -- v(t) = Vdd + t h(t) builds in the initial state v(0) = Vdd.
 
+-- math: \min_{v}\ \int_0^1\big(\tau\,\dot v+v-V_{dd}\,\sigma(G\,(v_+-v_{\mathrm{in}}))\big)^2\,dt,\qquad v_+=(1-\beta)V_{\mathrm{ref}}+\beta v,\quad\sigma(x)=\tfrac12(1+\tanh x)
+
 Vdd    = 3.3
 Vref   = 1.65
 G      = 9.0

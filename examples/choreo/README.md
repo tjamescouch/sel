@@ -6,6 +6,10 @@ Three equal bodies under Newtonian gravity, each chasing the next around
 a single closed curve, one third of a period apart. The whole problem is
 one selection over the curve's Fourier coefficients:
 
+$$
+\min_{A,B}\ \tfrac{n}{2}\,\overline{|\dot q|^2}+\tfrac{n}{2}\sum_{d=1}^{n-1}\overline{\big\|q(t)-q(t+\tfrac{2\pi d}{n})\big\|^{-1}},\qquad q(t)=\Big(\sum_k A_k\cos\,(k{+}1)t,\ \sum_k B_k\sin\,(k{+}1)t\Big)
+$$
+
 ```
 orbit = @[A: [K], B: [K]] action(A, B)
 ```

@@ -8,6 +8,8 @@
 -- hollow-core peak), each at its own quantized eigenvalue lam_k.
 
 -- the similarity scales live here; reference.py pins the same values
+-- math: \min_{F,\,\lambda}\ \int_0^{L}\big(F''(y)-\tfrac{y}{2}F'(y)-\lambda F(y)+F(y)^3\big)^2\,dy\qquad\text{(three branches, selected by constraints on }\lambda\text{ and }F\text{)}
+
 L = 3.0
 A = 1.2
 

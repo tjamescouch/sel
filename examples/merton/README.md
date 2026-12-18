@@ -8,6 +8,10 @@ control says the three must agree. They do, and the agreement is the
 check: path-space optimisation, dynamic programming, and analysis are the
 same fact written three ways.
 
+$$
+\min_{h,p,q}\ \int_0^1\int_{-0.7}^{0.7}\Big(R_{\mathrm{HJB}}^2 + R_{\mathrm{FOC}}^2 + R_{\mathrm{env}}^2\Big)\,dx\,dt \;+\; 10\int_{-0.7}^{0.7}\big(h(1,x) - e^{-\rho}\big)^2\,dx
+$$
+
 ```
 python examples/merton/run.py            # about 2 minutes; writes merton.png
 ```

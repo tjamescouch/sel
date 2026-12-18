@@ -10,6 +10,10 @@ trigger (`beta = 0.22`, positive feedback moves the reference with the
 output). Both are first-order gate ODEs, solved whole over the cycle as
 least-squares residual selections:
 
+$$
+\min_{v}\ \int_0^1\big(\tau\,\dot v+v-V_{dd}\,\sigma(G\,(v_+-v_{\mathrm{in}}))\big)^2\,dt,\qquad v_+=(1-\beta)V_{\mathrm{ref}}+\beta v,\quad\sigma(x)=\tfrac12(1+\tanh x)
+$$
+
 ```sel
 gate_res(h, beta) =
   int[t: 0.0..1.0] (tau * vp(t) + v(t) - target(t))^2

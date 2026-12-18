@@ -5,6 +5,8 @@
 --
 -- Data: bend (the index gradient), h0 and h1 (the endpoint heights).
 
+-- math: \min_{y\ge 0}\ \int_0^1 n(y)\,\sqrt{1+y'^2}\,dx,\qquad n(h)=e^{\kappa h}\qquad\text{(Fermat: light through a graded medium)}
+
 bend = 5.0
 h0   = 0.3
 h1   = 0.3   -- run.py pins the same values

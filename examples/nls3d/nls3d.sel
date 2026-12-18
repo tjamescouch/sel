@@ -9,6 +9,8 @@
 --   L Q'(L) + (1 + i/b) Q(L) = 0.
 
 -- the ground branch's box and seed; run.py edits these per branch
+-- math: \min_{U}\ \int_0^{L}y^2\,\Big|U''+\tfrac{2}{y}U'-U+|U|^2U+i\,b\,(U+y\,U')\Big|^2dy\ +\ \text{tail conditions at }y=L,\qquad U=u+iw
+
 L  = 10.0
 A0 = 1.88
 b0 = 0.92

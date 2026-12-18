@@ -4,6 +4,10 @@ An optimizer in SEL is a *step rule*: an ordinary function from
 `(x, gradient, state...)` to `(x', state'...)`, handed to any selection on
 its strategy line. The whole of momentum:
 
+$$
+\min_{p}\ (1-p_1)^2+100\,(p_2-p_1^2)^2,\qquad x_{k+1}=x_k-\eta\,(\beta\,m_k+\nabla f(x_k)),\ \ m_{k+1}=\beta\,m_k+\nabla f(x_k)
+$$
+
 ```
 mom(x, gr, m) = (x - 0.0015 (0.95 m + gr), 0.95 m + gr)
 

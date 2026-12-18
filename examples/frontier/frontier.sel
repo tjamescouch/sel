@@ -8,6 +8,8 @@
 -- each portfolio, the two-fund theorem (variance is an exact quadratic in
 -- rt along the frontier), and S^-1 (mu - rf) for the tangency portfolio.
 
+-- math: \min_{w}\ w^{\!\top}\Sigma\,w\quad\text{s.t.}\quad\textstyle\sum_i w_i=1,\ \ w^{\!\top}\mu=r_t\qquad\qquad\max_{w}\ \frac{w^{\!\top}\mu-r_f}{\sqrt{w^{\!\top}\Sigma\,w}}\quad\text{s.t.}\quad\textstyle\sum_i w_i=1
+
 port = @[w: [N]] w . (S w)
   st +[i] w[i] = 1, w . mu = rt
 port via lbfgs

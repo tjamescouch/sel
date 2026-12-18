@@ -10,6 +10,8 @@
 -- where g(r) = r * u_theta(r) is the circulation profile. Lowering viscosity
 -- concentrates the swirl into a tighter, faster core.
 
+-- math: \min_{\Gamma}\ \int_{r}\Big(\tfrac{\gamma}{2}\,r\,\Gamma'(r)+\nu\big(\Gamma''(r)-\tfrac{\Gamma'(r)}{r}\big)\Big)^2dr\qquad\text{(Burgers--Rott: strain against diffusion)}
+
 gam     = 2.0                  -- the strain rate of the axial stretching
 nu_low  = 0.25
 nu_mid  = 0.06

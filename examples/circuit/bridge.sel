@@ -6,6 +6,8 @@
 -- solve carries a certificate where SPICE has folklore.
 
 -- the Graetz bridge: four diodes between a source and a load
+-- math: \min_{v}\ \tfrac12\sum_e g_e\,(B^{\mathrm r}v+s^{\mathrm r})_e^2+\sum_d\Big(I_sV_T\big(e^{u_d/V_T}-1\big)-I_s\,u_d\Big),\qquad u=B^{\mathrm d}v+s^{\mathrm d}\quad\text{(the co-content; its stationarity is KCL)}
+
 Br   = [[-1, 0, 0], [0, 1, -1], [0, 1, 0], [0, 0, 1]]
 sr   = [5.0, 0, 0, 0]
 gr   = [0.01, 0.001, 1e-6, 1e-6]

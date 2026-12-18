@@ -7,6 +7,10 @@ minimum (the `logsumexp` is the log partition of the softmin distribution
 temperature over 25 warm-started solves of the one selection in `tsp.sel`
 (Durbin & Willshaw, 1987), then reads the tour off the hardened ring.
 
+$$
+\min_{y}\ \beta\,\overline{\|y_{j+1}-y_j\|^2}-\alpha\,\overline{\mathrm{lse}_j\big(-\|C_i-y_j\|^2/2\kappa^2\big)}\qquad\text{(an elastic net pulled onto the cities)}
+$$
+
 ```
 python examples/tsp/run.py            # about a minute; writes tsp.png
 ```

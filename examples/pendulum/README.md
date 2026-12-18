@@ -4,6 +4,10 @@
 squared residual of `th'' + c th' + sin(th) = 0` from a given initial angle,
 at rest, as a Chebyshev series:
 
+$$
+\min_{\theta}\ \int_0^{20}\big(\theta''(t) + c\,\theta'(t) + \sin\theta(t)\big)^2\,dt,\qquad \theta(0)=\theta_0,\ \ \theta'(0)=0
+$$
+
 ```
 swing = @[th: R -> R] int[t: 0..20] (th''(t) + c th'(t) + sin(th(t)))^2
           st  th(0) = th0,  th'(0) = 0

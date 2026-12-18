@@ -4,6 +4,10 @@
 tiny-shakespeare corpus, window it into (character, next character) pairs,
 declare a bigram module, fit it with minibatched Adam, measure held-out loss.
 
+$$
+\min_{W}\ \mathbb{E}_{(c,\,c')\sim D_{\mathrm{tr}}}\ \mathrm{xent}\big(W_{c},\,c'\big)
+$$
+
 ```
 C     = corpus("tinyshakespeare")
 V     = vocab(C)

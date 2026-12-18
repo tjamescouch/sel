@@ -10,6 +10,8 @@
 -- variance s2 (the rate-distortion knob: recon error is weighed 1/(2 s2)
 -- against the KL).
 
+-- math: \min_{\theta,\phi}\ \mathbb E_{x,\,\varepsilon}\Big[\tfrac{1}{2\sigma^2}\big\|g_\theta(z)-x\big\|^2+\sum_i\mathrm{KL}\big(\mathcal N(\mu_i,\sigma_i)\,\big\|\,\mathcal N(0,1)\big)\Big],\qquad z=\mu_\phi(x)+\sigma_\phi(x)\,\varepsilon
+
 X : [R, D]
 Ns : [R, K]
 Dtr = data(X, Ns)

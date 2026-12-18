@@ -22,6 +22,8 @@
 
 -- the circuit's constants live in the program; run.py sweeps the input
 -- level with p.edit(Vin=...) -- pasted bare, this solves the 0.25 V drive
+-- math: \min_{u}\ \int_0^1\Big(\tfrac{v_{\mathrm{in}}-v_-}{R_{\mathrm{in}}}+\tfrac{v_{\mathrm{out}}-v_-}{R_f}+i_D(v_{\mathrm{out}}-v_-)+C_f\tfrac{d}{dt}(v_{\mathrm{out}}-v_-)\Big)^2dt\ \ \text{s.t.}\ u(0)=u(1),\qquad v_-=\tfrac{u}{A},\ v_{\mathrm{out}}=-V_{\mathrm{rail}}\tanh\tfrac{u}{V_{\mathrm{rail}}}
+
 Vin   = 0.25
 Rin   = 1.0
 Rf    = 10.0

@@ -3,6 +3,10 @@
 Beer-Lambert, the Radon transform, filtered backprojection and the argmin that
 replaces it, in one SEL file. 48x48 pixels, 30 views, 5,000 photons per ray.
 
+$$
+\min_{x}\ \tfrac12\sum_{\text{rays}}w\,(Ax-p)^2+\tfrac{\lambda_2}{2}\|x\|^2\qquad\min_{x\ge 0}\ \tfrac12\sum_{\text{rays}}w\,(Ax-p)^2+\lambda_{\mathrm{TV}}\mathrm{TV}_\epsilon(x),\qquad p=-\log(I/I_0),\ \ w=I/I_0
+$$
+
 ```
 python examples/ct/run.py         # about 30 s on a laptop CPU; writes ct.png
 ```

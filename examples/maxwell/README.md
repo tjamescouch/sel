@@ -8,6 +8,10 @@ raised with `eta = diag(-1, 1, 1)`) and the Bianchi identity
 program selects the tensor field of an oscillating dipole by making both
 hold, least-squares over all of spacetime at once:
 
+$$
+\min_{A_\mu}\ \int_0^{T}\!\!\int_{[0,1]^2}\Big[\big(\nabla\!\cdot\!E-\rho\big)^2+\big(\partial_tE-\nabla\!\times\!B+j\big)^2+\big(\partial_tB+\nabla\!\times\!E\big)^2\Big]\,dA\,dt
+$$
+
 ```
 em = @[p: (R, R, R) -> R, q: (R, R, R) -> R, r: (R, R, R) -> R]
   int[t: 0..Tend, x: 0..1, y: 0..1]

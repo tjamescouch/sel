@@ -4,6 +4,10 @@ A quantum eigenstate is not an equation to SEL — it is a choice. The ground
 state minimises the energy over normalised wavefunctions, and that is the
 whole program:
 
+$$
+\min_{u_0}\ \int_{-6}^{6}\Big(\tfrac12\,u_0'(x)^2 + \tfrac12 x^2\,u_0(x)^2\Big)\,dx\quad\text{s.t.}\quad \int_{-6}^{6} u_0^2 = 1
+$$
+
 ```
 h0 = @[u0: R -> R]
   int[x: -6..6] (0.5 dpsi(u0)(x)^2 + Vh(x) u0(x)^2)

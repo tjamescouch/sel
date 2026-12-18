@@ -4,6 +4,10 @@ Three discrete self-similar modes (`mode0`, `mode1`, `mode2`) of the nonlinear
 PDE $u_t = u_{xx} + u^3$ solved **jointly** for both the spatial profile $F(y)$
 and the blow-up eigenvalue $\lambda$ (`@[v: R -> R, lam: R]`) in `blowup.sel`.
 
+$$
+\min_{F,\,\lambda}\ \int_0^{L}\big(F''(y)-\tfrac{y}{2}F'(y)-\lambda F(y)+F(y)^3\big)^2\,dy\qquad\text{(three branches, selected by constraints on }\lambda\text{ and }F\text{)}
+$$
+
 ```
 python examples/blowup/run.py          # ~6 s; writes blowup.png
 ```

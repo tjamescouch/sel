@@ -7,6 +7,10 @@ load λ. The angle θ(s) carries bending energy ½θ'², the load does work
 through λ cos θ, and one equality constraint pins the two ends to the
 same height:
 
+$$
+\min_{\theta}\ \int_0^1\Big(\tfrac12\,\theta'(s)^2 + \lambda\cos\theta(s)\Big)\,ds\qquad \text{s.t.}\ \int_0^1 \sin\theta(s)\,ds = 0
+$$
+
 ```sel
 elastica = @[th: R -> R]
   int[s: 0.0..1.0] (0.5 * thp(s)^2 + lam * cos(th(s)))

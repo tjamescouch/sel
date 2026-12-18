@@ -18,6 +18,10 @@ shoulder radius a *scalar unknown* and gives the flank its own mapped
 domain, so the kink is a domain edge rather than a feature the
 polynomial must bend around — the flat disk's drag is `r0^2` exactly:
 
+$$
+\min_{y,\,r_0}\ r_0^2+\int_0^1\frac{2\,r(s)\,(1-r_0)}{1+\big(y'(s)/(1-r_0)\big)^2}\,ds,\qquad r(s)=r_0+(1-r_0)\,s\quad\text{(Newton's least-resistance nose)}
+$$
+
 ```sel
 cone = @[q: R -> R, c: R]
   r0^2 + int[s: 0.0..1.0]

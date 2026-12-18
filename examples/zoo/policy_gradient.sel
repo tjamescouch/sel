@@ -4,6 +4,8 @@
 -- and the methods differ ONLY in the advantage line. `oracle` maximises
 -- the exact expected reward (no sampling): the ceiling.
 
+-- math: \theta_k=\arg\max_{W}\ \mathbb E_c\,\mathrm{sur}(W,\theta_{k-1},c)-\beta\,\mathrm{KL}\big(\pi_W\,\|\,\pi_{W_0}\big),\qquad\mathrm{sur}\in\{\text{REINFORCE},\ \text{PPO-clip},\ \text{GRPO},\ \dots\}
+
 pi(W, c)      = %[a] -W[c, a]
 logp(W, c, a) = log pi(W, c) a
 

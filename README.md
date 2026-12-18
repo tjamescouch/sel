@@ -47,7 +47,7 @@ independent reference — `numpy.linalg.lstsq`, closed forms, scipy, RK45,
 finite differences — because a language whose programs *are* the math should
 be held to the math.
 
-<img src="examples/sel-cheat-sheet.jpeg" width="760" alt="SEL to math cheat sheet">
+<img src="examples/files/sel-cheat-sheet.jpeg" width="760" alt="SEL to math cheat sheet">
 
 ## Quickstart
 

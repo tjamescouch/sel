@@ -1,8 +1,8 @@
 """Solve every selection in the example programs and print the witnesses.
 
-    python examples/run_examples.py                      # programs.sel and learning.sel
-    python examples/run_examples.py learning.sel         # one file
-    python examples/run_examples.py programs.sel meta    # one selection
+    python examples/files/run_examples.py                      # programs.sel and learning.sel
+    python examples/files/run_examples.py learning.sel         # one file
+    python examples/files/run_examples.py programs.sel meta    # one selection
 """
 import sys
 import time
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from sel import load  # noqa: E402
 
 here = Path(__file__).parent

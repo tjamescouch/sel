@@ -20,7 +20,7 @@ single copy of that independent check, `README.md`, and the picture. Click
 through for the program and the story.
 
 ```
-python examples/make_images.py        # regenerate every picture and verify each one landed (~5 min)
+python examples/files/make_images.py        # regenerate every picture and verify each one landed (~5 min)
 ```
 
 ## Physics and PDEs
@@ -729,11 +729,11 @@ tune via lbfgs
 
 ## Not pictured
 
-* [`programs.sel`](programs.sel), [`learning.sel`](learning.sel) — the core
+* [`programs.sel`](files/programs.sel), [`learning.sel`](files/learning.sel) — the core
   battery: least squares, ridge + tuning, SVM, k-means, an oscillator BVP,
   MLP classification, attention, games, MPC, and more; run them with
-  [`run_examples.py`](run_examples.py), checked in `tests/test_runtime.py`.
-* [`rosetta.sel`](rosetta.sel) — one of each surface form, for the printer
+  [`run_examples.py`](files/run_examples.py), checked in `tests/test_runtime.py`.
+* [`rosetta.sel`](files/rosetta.sel) — one of each surface form, for the printer
   round-trip.
-* [`compiled/`](compiled/) — the standalone JAX that `sel compile` emits for
+* [`compiled/`](files/compiled/) — the standalone JAX that `sel compile` emits for
   the battery, kept readable on purpose.

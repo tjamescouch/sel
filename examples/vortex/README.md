@@ -4,6 +4,10 @@ Three regimes of an exact 3D incompressible Navier-Stokes flow — the
 **Burgers-Rott stretched vortex** — solved in `vortex.sel` and rendered as
 inward-spiraling, axially-stretching 3D streamlines.
 
+$$
+\min_{\Gamma}\ \int_{r}\Big(\tfrac{\gamma}{2}\,r\,\Gamma'(r)+\nu\big(\Gamma''(r)-\tfrac{\Gamma'(r)}{r}\big)\Big)^2dr\qquad\text{(Burgers--Rott: strain against diffusion)}
+$$
+
 ```
 python examples/vortex/run.py          # ~10 s; writes vortex.png
 ```

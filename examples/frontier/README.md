@@ -6,6 +6,10 @@ objective is portfolio variance, and the constraints say the rest --
 fully invested, hit the target return, and (for the long-only mandate)
 no shorts, written as the bound `@[w: [N] >= 0]`.
 
+$$
+\min_{w}\ w^{\!\top}\Sigma\,w\quad\text{s.t.}\quad\textstyle\sum_i w_i=1,\ \ w^{\!\top}\mu=r_t\qquad\qquad\max_{w}\ \frac{w^{\!\top}\mu-r_f}{\sqrt{w^{\!\top}\Sigma\,w}}\quad\text{s.t.}\quad\textstyle\sum_i w_i=1
+$$
+
 ```
 port = @[w: [N]] w . (S w)
   st +[i] w[i] = 1, w . mu = rt

@@ -12,6 +12,8 @@
 -- second mode, with a node there, barely moves: the ratios stretch to
 -- the inharmonic series of a bell, and you can hear it.
 
+-- math: \min_{u_k}\ \int_0^1\tfrac12\,u_k'(x)^2\,dx\quad\text{s.t.}\quad\int_0^1\rho\,u_k^2=1,\ \ \int_0^1\rho\,u_k u_j=0\ (j<k),\qquad\rho(x)=1-\beta\cos 2\pi x,\ \ u_k(0)=u_k(1)=0
+
 bead = 0.75                    -- the bead's mass ratio; 0 is the plain string
 
 rho(x) = 1.0 - bead * cos(2.0 * pi * x)

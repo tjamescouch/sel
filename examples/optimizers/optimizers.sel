@@ -7,6 +7,8 @@
 -- and a check: the rule machinery and the hand-written recurrence must land
 -- on the same point exactly.
 
+-- math: \min_{p}\ (1-p_1)^2+100\,(p_2-p_1^2)^2,\qquad x_{k+1}=x_k-\eta\,(\beta\,m_k+\nabla f(x_k)),\ \ m_{k+1}=\beta\,m_k+\nabla f(x_k)
+
 p0 = [-1.5, 1.8]               -- the start, high on the valley wall
 
 lo(p) = (1 - p[0])^2 + 100 (p[1] - p[0]^2)^2

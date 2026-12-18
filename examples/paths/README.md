@@ -7,6 +7,10 @@ with an inequality per neighbour: the linear-programming dual of shortest path.
 A* and Dijkstra appear as the independent references; they are fast ways of
 reaching the same field, not different answers.
 
+$$
+V_k=\min\big(V_{k-1},\ c+\min_{\mathrm{nbrs}}V_{k-1}\big)\qquad\qquad\max_{v}\ \bar v\quad\text{s.t.}\quad v_i-v_j\le c\ \ (j\sim i)
+$$
+
 ```
 python examples/paths/run.py          # a few seconds; writes paths.png
 ```

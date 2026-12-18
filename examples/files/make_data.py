@@ -1,4 +1,4 @@
-"""Write examples/data.npz for examples/programs.sel.
+"""Write examples/files/data.npz for examples/files/programs.sel.
 
 The meta-learning example also needs two helper functions (fst, snd) that
 pick a task's inputs and targets; run_examples.py passes them in.

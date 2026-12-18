@@ -15,6 +15,10 @@ the coax the two Laplace problems literally coincide, which is the
 symmetric case of exactly why that identity holds for every TEM line.
 `Z0 = sqrt(L/C) = 0.17485` -- a 65.9-ohm air line for `b/a = 3`.
 
+$$
+\min_{f}\ \int_a^b\pi\,r\,f'(r)^2\,dr\quad\text{s.t.}\quad f(a)=1,\ f(b)=0\qquad\text{(the coax potential; }C\text{ and }L\text{ fall out of the minimum)}
+$$
+
 ```sel
 cw = @[f: R -> R] int[r: a..b] pi * r * (('[r] f(r))^2)
   st f(a) = 1, f(b) = 0

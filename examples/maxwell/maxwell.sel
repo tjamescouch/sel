@@ -26,6 +26,8 @@
 -- against explicit numpy einsums, and the whole field against an
 -- independent FDTD (Yee) solve.
 
+-- math: \min_{A_\mu}\ \int_0^{T}\!\!\int_{[0,1]^2}\Big[\big(\nabla\!\cdot\!E-\rho\big)^2+\big(\partial_tE-\nabla\!\times\!B+j\big)^2+\big(\partial_tB+\nabla\!\times\!E\big)^2\Big]\,dA\,dt
+
 om   = 2 pi 2.0                -- the dipole rings twice per light-crossing
 sg   = 0.1
 Tend = 0.5                     -- half a light-crossing: no reflections yet

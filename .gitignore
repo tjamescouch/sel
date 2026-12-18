@@ -27,9 +27,9 @@ htmlcov/
 # the tests run it automatically when it is missing). The example PICTURES
 # are not ignored: the READMEs and examples/README.md embed them, so they
 # are committed; python examples/make_images.py regenerates them all.
-examples/data.npz
-examples/corpus.txt
-examples/imgs/
+examples/files/data.npz
+examples/files/corpus.txt
+examples/files/imgs/
 examples/transformer/markov2.txt
 examples/zoo/data.npz
 examples/bilevel/data.npz

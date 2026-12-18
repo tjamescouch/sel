@@ -8,6 +8,10 @@ only difference is the base path the unknown bends, and each base path
 is a homotopy class's representative — over all three hills, under all
 three, or weaving between them.
 
+$$
+\min_{h}\ \int_0^1\big(w_\ell + V(x, y(x))\big)\sqrt{1 + y'(x)^2}\,dx,\qquad y = (\text{seed}(x) + h(x))\,x(1-x)
+$$
+
 ```sel
 north = @[h: R -> R]
   int[x: 0.0..1.0] ((wl + V(x, y(x))) * sqrt(1.0 + yp(x)^2))

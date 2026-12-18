@@ -8,6 +8,10 @@ revolution of least area between them. The radius profile is written
 1 on both rings whatever v does, so the boundary conditions cost
 nothing.
 
+$$
+\min_{v}\ \int_{-1}^{1} 2\pi\,r\,\sqrt{(H/2)^2 + r'^2}\,dt,\qquad r = e^{-\mathrm{softplus}(v)\,(1-t^2)}
+$$
+
 ```sel
 catenoid = @[v: R -> R]
   int[t: -1.0..1.0] (2.0 * pi * r(t) * sqrt((H / 2.0)^2 + rp(t)^2))

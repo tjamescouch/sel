@@ -4,6 +4,8 @@
 -- th [V], detector offsets s [T], pixel centres c [m], penalties l2 and ltv.
 
 -- Beer-Lambert: the log turns counts into line integrals
+-- math: \min_{x}\ \tfrac12\sum_{\text{rays}}w\,(Ax-p)^2+\tfrac{\lambda_2}{2}\|x\|^2\qquad\min_{x\ge 0}\ \tfrac12\sum_{\text{rays}}w\,(Ax-p)^2+\lambda_{\mathrm{TV}}\mathrm{TV}_\epsilon(x),\qquad p=-\log(I/I_0),\ \ w=I/I_0
+
 p       = -log(I / I0)
 
 -- The Radon transform on a pixel grid. Pixel (i, j) lands on the detector at

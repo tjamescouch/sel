@@ -16,6 +16,10 @@ ten layouts found nothing below this seven-around-one (F46).
 $\psi = u + iv$ as two coupled function unknowns with a continuum norm
 constraint, and lbfgs (with restarts; see below) does the rest.
 
+$$
+\min_{\psi=u+iv}\ \int_{[-6,6]^2}\Big(\tfrac12|\nabla\psi|^2+\tfrac12 r^2|\psi|^2+\tfrac{g}{2}|\psi|^4-\Omega\,\mathrm{Re}\,\psi^{*}L_z\psi\Big)\,dA\quad\text{s.t.}\quad\int|\psi|^2=1,\qquad L_z=-i(x\,\partial_y-y\,\partial_x)
+$$
+
 ```
 python examples/bec/run.py            # ~3 min; writes bec.png
 ```

@@ -4,6 +4,8 @@
 --
 -- Data: slack, the chain's length (> 1, the distance between the pins).
 
+-- math: \min_{y}\ \int_0^1 y\,\sqrt{1+y'^2}\,dx\quad\text{s.t.}\quad\int_0^1\sqrt{1+y'^2}\,dx=L\qquad\text{(the hanging chain)}
+
 slack = 1.2   -- run.py pins the same value
 
 energy = @[v: R -> R] int[x: 0..1] y(x) * sqrt(1 + yp(x)^2)

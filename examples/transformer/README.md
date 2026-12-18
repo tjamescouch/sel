@@ -5,6 +5,10 @@ learned positional encoding, one attention block with learned Q/K/V, a
 residual feed-forward block, layer norm, and a softmax head, trained with
 minibatched Adam on next-character prediction.
 
+$$
+\min_{\Theta}\ \mathbb{E}_{(x,y)\sim D_{\mathrm{tr}}}\ \mathrm{xent}\big(\mathrm{model}_\Theta(x),\,y\big)
+$$
+
 ```
 python examples/transformer/run.py       # about 10 s on a laptop CPU; writes transformer.png
 ```

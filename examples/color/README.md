@@ -9,6 +9,10 @@ in [0, 1], so the surface stays plausible under lights nobody tested.
 That is one selection: a smoothness integral, three integral
 equalities, and a collocated box on the function unknown.
 
+$$
+\min_{R}\ \int_0^1 R'(t)^2\,dt\quad\text{s.t.}\quad \int \bar x R = X,\ \int \bar y R = Y,\ \int \bar z R = Z,\quad 0 \le R \le 1
+$$
+
 ```
 python examples/color/run.py            # ~40 s; writes color.png
 ```

@@ -41,6 +41,10 @@ Checks (`reference.py`, `tests/test_modern.py`):
 - one head puts over half its held-out attention mass on `j = i - 1`, with
   `argmax_j` exactly `i - 1` for every query.
 
+$$
+\min_{\Theta}\ \mathbb{E}_{(x,y)\sim D_{\mathrm{tr}}}\ \mathrm{xent}\big(\mathrm{model}_\Theta(x),\,y\big)
+$$
+
 ```
 python examples/modern/run.py        # trains (~15 s), checks, writes modern.png
 ```

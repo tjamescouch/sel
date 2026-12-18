@@ -5,7 +5,7 @@ import pytest
 
 from sel import parse, to_ascii, to_unicode
 
-CORPUS = (Path(__file__).parent.parent / "examples" / "rosetta.sel").read_text()
+CORPUS = (Path(__file__).parent.parent / "examples" / "files" / "rosetta.sel").read_text()
 
 
 def statements():

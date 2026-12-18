@@ -6,6 +6,10 @@ drawn vector (`E[z ~ N(zs, 1)]`), the dynamics are a recurrence in the
 flow through the sampled paths because continuous draws are
 reparameterised.
 
+$$
+\min_{h,\,c}\ \mathbb E\Big[\big((S_T-K)^+-\,c-\textstyle\sum_t h(t,S_t)\,(S_{t+1}-S_t)\big)^2\Big],\qquad S_{t+1}=S_t\,(1+\sigma\sqrt{\Delta t}\,z_t)
+$$
+
 ```
 python examples/wiener/run.py            # about 20 s; writes wiener.png
 ```

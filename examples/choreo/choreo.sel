@@ -14,6 +14,8 @@
 --
 -- data: n (bodies), K (harmonics), M (time samples), soft (softening^2)
 
+-- math: \min_{A,B}\ \tfrac{n}{2}\,\overline{|\dot q|^2}+\tfrac{n}{2}\sum_{d=1}^{n-1}\overline{\big\|q(t)-q(t+\tfrac{2\pi d}{n})\big\|^{-1}},\qquad q(t)=\Big(\sum_k A_k\cos\,(k{+}1)t,\ \sum_k B_k\sin\,(k{+}1)t\Big)
+
 n    = 3                      -- three bodies
 K    = 8                      -- Fourier modes per axis; run.py ladders this up
 M    = 96                     -- time samples; laddered with K

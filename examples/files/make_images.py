@@ -4,15 +4,16 @@ Runs each example's run.py with this interpreter and checks that its image
 (<example>/<example>.png) exists and was rewritten. Exits non-zero if any
 run fails or leaves its image missing.
 
-    python examples/make_images.py              # all of them, ~3 minutes
-    python examples/make_images.py trefoil zoo  # just some
+    python examples/files/make_images.py              # all of them, ~3 minutes
+    python examples/files/make_images.py trefoil zoo  # just some
 """
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-HERE = Path(__file__).parent
+HERE = Path(__file__).parent          # examples/files
+ROOT = HERE.parent                    # examples/
 EXAMPLES = ["hello", "transformer", "bilevel", "grpo", "soapfilm", "pendulum",
             "zoo", "stokes", "trefoil", "optimizers", "schrodinger", "orbitals",
             "transport", "turing", "swarm", "geodesic", "maxwell", "frontier", "curves", "wiener", "denoise", "vortex", "merton", "blowup", "nls3d", "ct", "modern",
@@ -27,15 +28,15 @@ if unknown:
 
 failures = []
 for name in picked:
-    img = HERE / name / f"{name}.png"
+    img = ROOT / name / f"{name}.png"
     before = img.stat().st_mtime if img.exists() else None
     t = time.time()
-    r = subprocess.run([sys.executable, str(HERE / name / "run.py")],
+    r = subprocess.run([sys.executable, str(ROOT / name / "run.py")],
                        capture_output=True, text=True)
     wrote = img.exists() and (before is None or img.stat().st_mtime > before)
     ok = r.returncode == 0 and wrote
     print(f"{name:<12} {'ok' if ok else 'FAILED':<7} {time.time() - t:6.1f} s   "
-          + (str(img.relative_to(HERE)) if wrote else "no image"))
+          + (str(img.relative_to(ROOT)) if wrote else "no image"))
     if not ok:
         failures.append(name)
         tail = (r.stdout + r.stderr).strip().splitlines()[-6:]
