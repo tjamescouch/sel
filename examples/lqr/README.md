@@ -7,7 +7,7 @@ sequence; the state trajectory is the recurrence, so every candidate `u`
 is dynamically feasible by construction (single shooting):
 
 $$
-\min_{u}\ \sum_{t=0}^{H-1}\big(x_{t+1}^{\!\top}Q\,x_{t+1}+u_t^{\!\top}R\,u_t\big)+x_H^{\!\top}Q_f\,x_H\quad\text{s.t.}\quad x_{t+1}=A\,x_t+B\,u_t,\ x_0\ \text{given}
+\min_{u}\ \sum_{t=0}^{H-1}\big(x_{t+1}^{ \top}Q\,x_{t+1}+u_t^{ \top}R\,u_t\big)+x_H^{ \top}Q_f\,x_H\quad\text{s.t.}\quad x_{t+1}=A\,x_t+B\,u_t,\ x_0\ \text{given}
 $$
 
 ```sel

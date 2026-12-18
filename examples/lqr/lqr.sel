@@ -16,7 +16,7 @@
 -- controls can influence), which is also what lets the offsets infer
 -- every index range from the data.
 -- the double integrator, dt = 0.1, over H steps
--- math: \min_{u}\ \sum_{t=0}^{H-1}\big(x_{t+1}^{\!\top}Q\,x_{t+1}+u_t^{\!\top}R\,u_t\big)+x_H^{\!\top}Q_f\,x_H\quad\text{s.t.}\quad x_{t+1}=A\,x_t+B\,u_t,\ x_0\ \text{given}
+-- math: \min_{u}\ \sum_{t=0}^{H-1}\big(x_{t+1}^{ \top}Q\,x_{t+1}+u_t^{ \top}R\,u_t\big)+x_H^{ \top}Q_f\,x_H\quad\text{s.t.}\quad x_{t+1}=A\,x_t+B\,u_t,\ x_0\ \text{given}
 
 H  = 40
 A  = [[1, 0.1], [0, 1]]

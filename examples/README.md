@@ -82,7 +82,7 @@ s1 via newton disc us: cheb(16, 16, 16) quad 20
 </p>
 
 $$
-\min_{A_\mu}\ \int_0^{T}\!\!\int_{[0,1]^2}\Big[\big(\nabla\!\cdot\!E-\rho\big)^2+\big(\partial_tE-\nabla\!\times\!B+j\big)^2+\big(\partial_tB+\nabla\!\times\!E\big)^2\Big]\,dA\,dt
+\min_{A_\mu}\ \int_0^{T}  \int_{[0,1]^2}\Big[\big(\nabla \cdot E-\rho\big)^2+\big(\partial_tE-\nabla \times B+j\big)^2+\big(\partial_tB+\nabla \times E\big)^2\Big]\,dA\,dt
 $$
 
 ```sel
@@ -351,7 +351,7 @@ surface via lbfgs(300)
 </p>
 
 $$
-\max_{f,\,g}\ f^{\!\top}a+g^{\!\top}b-\epsilon\sum_{i,j}a_i\,b_j\,e^{(f_i+g_j-c_{ij})/\epsilon},\qquad c_{ij}=\|X_i-Y_j\|^2\quad\text{(entropic optimal transport, dual)}
+\max_{f,\,g}\ f^{ \top}a+g^{ \top}b-\epsilon\sum_{i,j}a_i\,b_j\,e^{(f_i+g_j-c_{ij})/\epsilon},\qquad c_{ij}=\|X_i-Y_j\|^2\quad\text{(entropic optimal transport, dual)}
 $$
 
 ```sel
@@ -435,7 +435,7 @@ north via lbfgs(400) >> newton disc h: cheb(28) quad 240
 </p>
 
 $$
-\min_{p}\ \sum_{k,t}v_{k,t}^{\!\top}\,g(\bar p_{k,t})\,v_{k,t},\qquad v_{k,t}=p_{k,t+1}-p_{k,t},\quad g=I+\nabla h\,\nabla h^{\!\top}\ \ \text{(the metric of the surface }z=h(x,y)\text{)}
+\min_{p}\ \sum_{k,t}v_{k,t}^{ \top}\,g(\bar p_{k,t})\,v_{k,t},\qquad v_{k,t}=p_{k,t+1}-p_{k,t},\quad g=I+\nabla h\,\nabla h^{ \top}\ \ \text{(the metric of the surface }z=h(x,y)\text{)}
 $$
 
 ```sel
@@ -583,7 +583,7 @@ hedge via lbfgs disc h: cheb(8, 8) samples 2048
 </p>
 
 $$
-\min_{w}\ w^{\!\top}\Sigma\,w\quad\text{s.t.}\quad\textstyle\sum_i w_i=1,\ \ w^{\!\top}\mu=r_t\qquad\qquad\max_{w}\ \frac{w^{\!\top}\mu-r_f}{\sqrt{w^{\!\top}\Sigma\,w}}\quad\text{s.t.}\quad\textstyle\sum_i w_i=1
+\min_{w}\ w^{ \top}\Sigma\,w\quad\text{s.t.}\quad\textstyle\sum_i w_i=1,\ \ w^{ \top}\mu=r_t\qquad\qquad\max_{w}\ \frac{w^{ \top}\mu-r_f}{\sqrt{w^{ \top}\Sigma\,w}}\quad\text{s.t.}\quad\textstyle\sum_i w_i=1
 $$
 
 ```sel
@@ -642,7 +642,7 @@ fit via adam(0.003, 2000) batch 128
 </p>
 
 $$
-\min_{\theta}\ \mathbb E_{x}\ \tfrac1L\sum_t\mathrm{xent}\big(p_\theta(\cdot\mid x_{\le t}),\ x_{t+1}\big),\qquad\text{attention}=\mathrm{softmax}\Big(\tfrac{q\,k^{\!\top}}{\sqrt{d_k}}+M\Big)v\ \ \text{with causal mask }M
+\min_{\theta}\ \mathbb E_{x}\ \tfrac1L\sum_t\mathrm{xent}\big(p_\theta(\cdot\mid x_{\le t}),\ x_{t+1}\big),\qquad\text{attention}=\mathrm{softmax}\Big(\tfrac{q\,k^{ \top}}{\sqrt{d_k}}+M\Big)v\ \ \text{with causal mask }M
 $$
 
 ```sel
@@ -789,7 +789,7 @@ best via adam(0.003, 200) >> lbfgs start b: [a[0], 0.0, 0.0, 0.0, a[1]]
 </p>
 
 $$
-\min_{u}\ \sum_{t=0}^{H-1}\big(x_{t+1}^{\!\top}Q\,x_{t+1}+u_t^{\!\top}R\,u_t\big)+x_H^{\!\top}Q_f\,x_H\quad\text{s.t.}\quad x_{t+1}=A\,x_t+B\,u_t,\ x_0\ \text{given}
+\min_{u}\ \sum_{t=0}^{H-1}\big(x_{t+1}^{ \top}Q\,x_{t+1}+u_t^{ \top}R\,u_t\big)+x_H^{ \top}Q_f\,x_H\quad\text{s.t.}\quad x_{t+1}=A\,x_t+B\,u_t,\ x_0\ \text{given}
 $$
 
 ```sel
@@ -860,7 +860,7 @@ fit via adam(0.01, 500) batch 32
 </p>
 
 $$
-\theta_k=\arg\max_{W}\ \mathbb E_c\Big[\tfrac1G\sum_g\min\big(\rho_gA_g,\ \mathrm{clip}(\rho_g,1\!\pm\!\epsilon)\,A_g\big)\Big]-\beta\,\mathrm{KL}\big(\pi_W\|\pi_{W_0}\big),\quad\rho_g=\tfrac{\pi_W(s_g|c)}{\pi_{\theta_{k-1}}(s_g|c)},\ A_g=\tfrac{R_g-\bar R}{\mathrm{std}(R)}
+\theta_k=\arg\max_{W}\ \mathbb E_c\Big[\tfrac1G\sum_g\min\big(\rho_gA_g,\ \mathrm{clip}(\rho_g,1 \pm \epsilon)\,A_g\big)\Big]-\beta\,\mathrm{KL}\big(\pi_W\|\pi_{W_0}\big),\quad\rho_g=\tfrac{\pi_W(s_g|c)}{\pi_{\theta_{k-1}}(s_g|c)},\ A_g=\tfrac{R_g-\bar R}{\mathrm{std}(R)}
 $$
 
 ```sel

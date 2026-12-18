@@ -12,7 +12,7 @@
 -- the stream, so nothing leaks) and the vocabulary size V come from run.py,
 -- which normalises the corpus to plain ASCII.
 
--- math: \min_{\theta}\ \mathbb E_{x}\ \tfrac1L\sum_t\mathrm{xent}\big(p_\theta(\cdot\mid x_{\le t}),\ x_{t+1}\big),\qquad\text{attention}=\mathrm{softmax}\Big(\tfrac{q\,k^{\!\top}}{\sqrt{d_k}}+M\Big)v\ \ \text{with causal mask }M
+-- math: \min_{\theta}\ \mathbb E_{x}\ \tfrac1L\sum_t\mathrm{xent}\big(p_\theta(\cdot\mid x_{\le t}),\ x_{t+1}\big),\qquad\text{attention}=\mathrm{softmax}\Big(\tfrac{q\,k^{ \top}}{\sqrt{d_k}}+M\Big)v\ \ \text{with causal mask }M
 
 L   = 128
 Dtr = windows(Str, L)

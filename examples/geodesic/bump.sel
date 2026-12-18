@@ -13,7 +13,7 @@
 
 -- the fan's geometry lives in the program: a 24-geodesic fan across a
 -- Gaussian bump, endpoints on two vertical lines; run.py pins the same
--- math: \min_{p}\ \sum_{k,t}v_{k,t}^{\!\top}\,g(\bar p_{k,t})\,v_{k,t},\qquad v_{k,t}=p_{k,t+1}-p_{k,t},\quad g=I+\nabla h\,\nabla h^{\!\top}\ \ \text{(the metric of the surface }z=h(x,y)\text{)}
+-- math: \min_{p}\ \sum_{k,t}v_{k,t}^{ \top}\,g(\bar p_{k,t})\,v_{k,t},\qquad v_{k,t}=p_{k,t+1}-p_{k,t},\quad g=I+\nabla h\,\nabla h^{ \top}\ \ \text{(the metric of the surface }z=h(x,y)\text{)}
 
 K   = 24
 T   = 128
