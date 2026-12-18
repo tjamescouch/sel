@@ -22,7 +22,7 @@ clamped separation `R0` (data, so each point is its own fresh solve);
 its curvature at the minimum gives the vibration frequency.
 
 ```
-python examples/files/h2plus/run.py          # ~4 min; writes h2plus.png
+python examples/files/h2plus/run.py          # ~5 min; writes h2plus.png
 ```
 
 <img src="h2plus.png" width="760" alt="The H2+ energy curve over proton separation, minimum circled at R = 1.9972 Bohr radii and E = -0.60263 Hartree, dissociating toward H + p at -0.5, with the bond length, well depth and harmonic frequency in the title.">

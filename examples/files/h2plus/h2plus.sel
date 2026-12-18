@@ -29,7 +29,7 @@ bond via newton disc v: cheb(20, 10) quad 56 start v: one start Rb: 2.5
 -- the same molecule with the protons clamped at R0 (data): the energy curve
 clamp = @[vc: (R, R) -> R] U(vc, 0.9 + 0.26 * R0, R0)
   st int[x: 1.0..Xm, e: -1.0..1.0] (x^2 - e^2) * psi(vc, 0.9 + 0.26 * R0)(x, e)^2 = 1
-clamp via newton disc vc: cheb(20, 10) quad 56 start vc: one
+clamp via lbfgs(400) >> newton disc vc: cheb(20, 10) quad 56 start vc: one
 
 -- the picture: the electron density along the molecular axis -- two
 -- proton cusps and the bond between them, not the raw 2-D helper.
