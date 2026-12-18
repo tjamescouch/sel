@@ -38,7 +38,18 @@ def solve():
     return p, E, wits
 
 
-def check(E):
+def check(p, E):
+    # the one rung eigen does NOT get: z3d's r^3 envelope leaves the
+    # norm form with numerically null directions; dropping them
+    # restricts the subspace and RAISES the minimum. The eigen witness
+    # names them, the iterative route keeps them, and this pins the gap.
+    we = p.run("z3d", via="eigen disc x3: cheb(88) quad 150")
+    assert any("null norm directions" in c for c in we.caveats)
+    gap = float(we.objective) - E["z3d"]
+    assert 0.0 < gap < 5e-4, gap
+    print(f"z3d: eigen's null-direction drop raises E by {gap:.1e} "
+          "(caveat named; the iterative route keeps those directions)")
+
     # Coulomb: every l at the same n on -1/(2 n^2)
     for name, n in COULOMB.items():
         tol = 5e-6 if n == 4 else 1e-7
@@ -141,6 +152,6 @@ def draw(E, wits):
 
 if __name__ == "__main__":
     p, E, wits = solve()
-    check(E)
+    check(p, E)
     if "--no-plot" not in sys.argv:
         draw(E, wits)

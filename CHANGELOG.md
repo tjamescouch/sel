@@ -13,7 +13,17 @@
   are dropped and reported (a caveat, so `certified` refuses), and the
   re-quadrature and basis-resolution checks apply unchanged. Helium's
   216-coefficient ground state: 98 s via lbfgs >> newton, 21 s via
-  eigen, energies within 7e-9.
+  eigen, energies within 7e-9. Rolling it across aufbau's fifteen
+  rungs hardened it twice: the eigenvector is rescaled so the unit
+  norm holds to machine precision in the residual's own arithmetic
+  (the whitening alone leaves O(eps * cond) slack, which masqueraded
+  as a 3e-7 energy gain), and convergence is judged by the standard
+  backward error resid <= 1e-10 (|A| + |lambda||B|) |y| (a residual
+  against |Ay| alone collapses by cancellation at condition ~1e12,
+  failing exact pairs). Twelve aufbau rungs now solve via eigen
+  (~45 s, was ~2.5 min); the three the eigen witness refuses to
+  certify stay iterative, and the 2e-4 subspace-restriction gap on
+  the screened 3d is pinned as a check.
 
 - **The binder decision** (James's letter, 17 Dec 2026, option 1): a
   sum, product or integral whose body reaches across an unparenthesized

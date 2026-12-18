@@ -20,7 +20,7 @@ z4s = @[v4: R -> R] int[r: 0.0..Rm] (0.5 * d0(v4)(r)^2 - scr(r) * r * q0(r) * v4
      int[r: 0.0..Rm] r0(v4)(r) * r0(v1)(r) = 0,
      int[r: 0.0..Rm] r0(v4)(r) * r0(v2)(r) = 0,
      int[r: 0.0..Rm] r0(v4)(r) * r0(v3)(r) = 0
-z4s via newton disc v4: cheb(88) quad 150 start v4: y4s
+z4s via eigen disc v4: cheb(88) quad 150
 ```
 
 The envelope $r^{l+1}(R_m-r)$ carries the exact $r^{l+1}$ origin
@@ -28,8 +28,19 @@ behaviour per $l$ — so the centrifugal $u^2/r^2$ and Coulomb $u^2/r$
 terms are polynomial-weighted, no $1/r$ anywhere — and each envelope is
 divided by its own maximum to stay O(1).
 
+Every rung is a quadratic energy with a unit norm and orthogonality to
+the states below — exactly a generalized eigenproblem — so twelve of
+the fifteen are solved `via eigen`: the global optimum of the discrete
+problem, no starting sketch, no iteration. The three high-$l$ rungs
+(c3d, c4f, z3d) stay on `newton`: their $r^3$ and $r^4$ envelopes
+leave the norm form with numerically null directions, the eigen
+witness **refuses to certify** them by name, and on z3d the refusal is
+earned — dropping those directions restricts the subspace and raises
+the energy by 2e-4. The caveat is the boundary of trust, and the z3d
+gap between the two routes is pinned as a check below.
+
 ```
-python examples/files/aufbau/run.py          # ~2.5 min; writes aufbau.png
+python examples/files/aufbau/run.py          # ~45 s; writes aufbau.png
 ```
 
 <img src="aufbau.png" width="900" alt="Left: level diagram, bare Coulomb shells degenerate in l, the screened nucleus splitting them by penetration with 4s diving below 3d. Right: the 3d and 4f orbital clouds from the solved radial functions.">
@@ -50,13 +61,18 @@ python examples/files/aufbau/run.py          # ~2.5 min; writes aufbau.png
 - **Penetration orders the split shell**: $E_{3s} < E_{3p} < E_{3d}$,
   and the inversion $E_{4s} = -0.0932 < E_{3d} = -0.0769$ — while the
   Coulomb column keeps 4s a full shell above 3d.
-- Every witness is converged *and certified* (no resolution caveats),
+- Every witness is converged, and every rung solved `via eigen` or
+  `via newton` on an $l \le 1$ envelope is *certified* (no caveats),
   including the screened 1s at $E = -25.609$, three orders of magnitude
   deeper than the valence states on the same Chebyshev basis.
+- **The eigen caveat is load-bearing**: solving z3d `via eigen` anyway
+  must produce the "numerically null norm directions" caveat and an
+  energy strictly *above* the iterative route's, by less than 5e-4 —
+  the subspace restriction the caveat warns about, measured.
 
-The screened starts' node positions are sketched from the FD reference —
+The three iterative rungs' starts are sketched from the FD reference —
 a start is a sketch, never evidence; the energies above are the
-evidence. The screening here is a model potential
+evidence. The eigensolved rungs need no start at all. The screening here is a model potential
 ($Z_c = 8$, length 1 $a_0$), not a self-consistent atom: the point is
 the mechanism, and the mechanism needs only a core that s states can
 reach and d states cannot.

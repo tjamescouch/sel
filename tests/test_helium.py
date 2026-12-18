@@ -37,7 +37,7 @@ def test_helium_to_six_decimals_with_an_honest_refusal():
 
     # an independent algorithm, same discretization: the eigensolve is
     # the global discrete optimum and must agree with the iterate
-    we = p.run("atom", via="eigen")
+    we = p.run("atom", via="eigen disc v: cheb(6, 6, 6) quad 20")
     assert we.converged and abs(float(we.objective) - e) < 1e-7
     assert any("null norm directions" in c for c in we.caveats)
 

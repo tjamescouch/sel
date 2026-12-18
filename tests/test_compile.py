@@ -117,7 +117,7 @@ def test_grpo_compiled_curve_equals_interpreted(tmp_path):
     R = np.zeros((C, K))
     R[np.arange(C), r.integers(0, K, size=C)] = 1.0
     data = dict(r=R, cs=np.arange(C), C=C, K=K, G=G, e=0.2, b=0.04, W0=np.zeros((C, K)))
-    src = (EX.parent / "grpo" / "grpo.sel").read_text()
+    src = (EX / "grpo" / "grpo.sel").read_text()
     m = module_from(compile_source(src, data, name="grpo", strict=True), tmp_path, "grpo_c")
     compiled = np.asarray(m.program(**data, seed=3).curve())
     interpreted = Program(src, data=data, seed=3).eval("curve")

@@ -180,7 +180,7 @@ h1s via newton disc w1: cheb(56) quad 96 start w1: sk1
 
 <p align="center">
   <a href="files/aufbau/README.md"><img src="files/aufbau/aufbau.png" width="860" alt="Left: level diagram, Coulomb shells degenerate in l and a screened nucleus splitting them with 4s diving below 3d; right: the solved 3d and 4f orbital clouds"></a><br>
-  <b><a href="files/aufbau/README.md">aufbau</a></b> — the shells, and why 4s fills before 3d: one selection per (n, l), orthogonal to the states below; screening breaks the Coulomb degeneracy by penetration.<br>Check: eight Coulomb states land on −1/(2n²) (degenerate to 1e-7); every screened level matches a Richardson-extrapolated FD eigensolver; E(3s)&lt;E(3p)&lt;E(3d) and E(4s)&lt;E(3d) — the aufbau inversion — with every witness certified.
+  <b><a href="files/aufbau/README.md">aufbau</a></b> — the shells, and why 4s fills before 3d: one selection per (n, l), orthogonal to the states below; screening breaks the Coulomb degeneracy by penetration.<br>Check: eight Coulomb states land on −1/(2n²) (degenerate to 1e-7); every screened level matches a Richardson-extrapolated FD eigensolver; E(3s)&lt;E(3p)&lt;E(3d) and E(4s)&lt;E(3d) — the aufbau inversion — with every witness certified; twelve rungs solve via eigen (the global optimum, no start), and the three the eigen witness refuses to certify stay iterative — on 3d the refusal is earned, a 2e-4 gap pinned as a check.
 </p>
 
 ```math

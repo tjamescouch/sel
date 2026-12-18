@@ -17,7 +17,7 @@ import sel  # noqa: E402
 
 
 @pytest.fixture(scope="module")
-def E():
+def _prog():
     p = sel.load(here / "aufbau.sel")
     out = {}
     for name in ["c1s", "c2s", "c3s", "c4s", "c2p", "c3p", "c3d", "c4f",
@@ -25,7 +25,12 @@ def E():
         w = p.run(name)
         assert w.converged and w.certified, f"{name}: {w.note}"
         out[name] = float(w.objective)
-    return out
+    return p, out
+
+
+@pytest.fixture(scope="module")
+def E(_prog):
+    return _prog[1]
 
 
 def test_the_coulomb_degeneracy(E):

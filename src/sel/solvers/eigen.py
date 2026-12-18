@@ -110,7 +110,7 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
             if B is not None:
                 raise _shape_error(label, "it has two quadratic norm constraints; "
                                           "eigen takes exactly one")
-            B = Bi
+            B, norm_i = Bi, i
         else:
             raise _shape_error(
                 label, f"constraint {i + 1} is neither a homogeneous linear equality "
@@ -144,12 +144,26 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
     j = int(np.argmax(np.abs(x)))
     if x[j] < 0:                     # deterministic sign for the eigenvector
         x = -x
+    # an eigenvector's scale is free and the constraint is exactly
+    # quadratic, so a closing rescale satisfies the unit norm to machine
+    # precision -- in the residual's own arithmetic, which can differ
+    # from the assembled B by O(eps * cond)
+    for _ in range(2):
+        rx = float(np.atleast_1d(np.asarray(REQ(jnp.asarray(x))))[norm_i])
+        q = rx / (-r0[norm_i]) + 1.0
+        if np.isfinite(q) and q > 0.0:
+            x = x / np.sqrt(q)
 
     resid = float(np.linalg.norm(Ap @ y - lam0 * (Bp @ y)))
-    rscale = float(np.linalg.norm(Ap @ y)) + 1e-300
+    # the backward error of the generalized eigenpair: resid relative to
+    # (|A| + |lambda| |B|) |y|, the standard yardstick -- a residual
+    # measured against |Ap y| alone collapses when the whitened vector
+    # is large with cancellation (condition ~1e12), failing exact pairs
+    rscale = ((float(np.linalg.norm(Ap)) + abs(lam0) * float(np.linalg.norm(Bp)))
+              * float(np.linalg.norm(y)) + 1e-300)
     gap = float(lam[1] - lam[0]) if lam.size > 1 else np.inf
     info = {
-        "converged": bool(np.isfinite(lam0) and resid <= 1e-8 * rscale),
+        "converged": bool(np.isfinite(lam0) and resid <= 1e-10 * rscale),
         "iterations": 1,
         "grad_norm": resid,
         "eigen": {"n": n, "free": int(Z.shape[1]), "linear": len(rows),

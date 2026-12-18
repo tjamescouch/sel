@@ -73,7 +73,7 @@ def check(p, out):
     # assembles the two quadratic forms and takes the lowest eigenpair
     # -- the global discrete optimum, no start, no iteration -- and it
     # must land where the iterative route landed
-    we = p.run("atom", via="eigen")
+    we = p.run("atom", via="eigen disc v: cheb(6, 6, 6) quad 20")
     assert we.converged and abs(float(we.objective) - e_atom) < 1e-7
     assert any("null norm directions" in c for c in we.caveats)
     print(f"eigen route: E = {float(we.objective):.8f}  (agrees to "
