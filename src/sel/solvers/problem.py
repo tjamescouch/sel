@@ -354,6 +354,62 @@ class Problem:
     nested_constrained: bool
 
 
+def _fun_start(ev, fn_obj, val, name, label):
+    """A function value given as a start for a function unknown
+    (start u: g on a via line, or run(start={"u": program.fn})): sample
+    it at the discretisation's Chebyshev-Gauss nodes and transform to
+    series coefficients, so a program can carry its own seed the way
+    elastica carries its data."""
+    import numpy as np
+
+    from ..values import ChebFn, ChebNFn
+
+    def nodes(n, a, b):
+        x = np.cos(np.pi * (np.arange(n) + 0.5) / n)
+        return 0.5 * (a + b) + 0.5 * (b - a) * x
+
+    def transform(vals):
+        # values at the Gauss nodes -> Chebyshev coefficients, axis 0
+        n = vals.shape[0]
+        k = np.arange(n)
+        C = np.cos(np.pi * np.outer(np.arange(n), k + 0.5) / n)
+        c = (2.0 / n) * np.tensordot(C, vals, axes=(1, 0))
+        c[0] *= 0.5
+        return c
+
+    def sample(grids):
+        mesh = np.meshgrid(*grids, indexing="ij")
+        try:                              # most seeds vectorise in one call
+            v = np.asarray(ev.value(val.call(ev, tuple(jnp.asarray(m) for m in mesh))))
+            if v.shape == mesh[0].shape:
+                return v
+        except Exception:
+            pass
+        out = np.empty(mesh[0].shape)
+        for idx in np.ndindex(*mesh[0].shape):
+            args = tuple(jnp.asarray(m[idx]) for m in mesh)
+            out[idx] = float(ev.value(val.call(ev, args)))
+        return out
+
+    if isinstance(fn_obj, ChebFn):
+        n = fn_obj.slot.shape[0]
+        c = transform(sample([nodes(n, fn_obj.a, fn_obj.b)]))
+        return c
+    if isinstance(fn_obj, ChebNFn):
+        if fn_obj.out is not None:
+            raise SelError(f"'{label}': a function start for the vector-valued "
+                           f"'{name}' is not supported; give its coefficients")
+        shape = fn_obj.slot.shape
+        vals = sample([nodes(n, a, b)
+                       for n, (a, b) in zip(shape, fn_obj.domains)])
+        c = vals
+        for ax in range(len(shape)):
+            c = np.moveaxis(transform(np.moveaxis(c, ax, 0)), 0, ax)
+        return c
+    raise SelError(f"'{label}': '{name}' is not a Chebyshev-discretised "
+                   "function; give its start as an array")
+
+
 def _set_start(ev, slot, name, val, label):
     import jax.numpy as jnp
     v = jnp.asarray(val, dtype=jnp.float64)
@@ -387,6 +443,8 @@ def apply_start(ev, groups: list, start: dict, label: str) -> dict:
             raise SelError(f"'{label}' has no variable '{key}' to start from; its variables are: "
                            + (", ".join(sorted(named)) or "only module parameters "
                               "(name those with their qualified names, e.g. attn0.Wq)"))
+        if g.kind == "fun" and hasattr(val, "call") and g.obj is not None:
+            val = _fun_start(ev, g.obj, val, g.name, label)
         _set_start(ev, g.slots[0], g.name, val, label)
     return deferred
 

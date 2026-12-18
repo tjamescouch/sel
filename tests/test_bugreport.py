@@ -663,3 +663,30 @@ catenoid via lbfgs(600) >> newton disc v: cheb(28) quad 64
     w2 = Program(src.replace("H = 1.5", "H = 1.0")).run("catenoid")
     assert w2.converged
     assert "under-resolved" not in (w2.note or "")
+
+
+def test_a_via_line_start_takes_a_defined_function():
+    """start u: g with g a defined function projects g onto u's Chebyshev
+    discretisation (1-D and tensor-product), so a program can carry its
+    own seed the way elastica carries its data. Before, this crashed
+    with float(Closure)."""
+    src = """
+g(x) = sin(pi x) + 0.3
+h = @[u: R -> R] int[x: 0..1] ((u'(x))^2 + 20 (u(x)^2 - 1)^2)
+  st int[x: 0..1] u(x)^2 = 0.5
+h via newton disc u: cheb(16) start u: g
+"""
+    w = Program(src).run("h")
+    assert w.converged, w.note
+
+    src2 = """
+g2(x, y) = sin(pi x) cos(pi y / 2)
+fit = @[u: (R, R) -> R] int[x: 0..1, y: 0..1] (u(x, y) - g2(x, y))^2
+fit via newton disc u: cheb(10, 10) quad 14 start u: g2
+"""
+    w2 = Program(src2).run("fit")
+    assert w2.converged
+    import numpy as np
+    u = w2.fn("u")
+    exact = np.sin(np.pi * 0.3) * np.cos(np.pi * 0.35)
+    assert abs(float(u(0.3, 0.7)) - exact) < 1e-6

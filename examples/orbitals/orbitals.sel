@@ -10,12 +10,19 @@
 
 V(x, y, z) = 0.5 (x^2 + y^2 + z^2)
 
+
+-- separable sketches of each shell (zero is a symmetric saddle): a
+-- Gaussian cloud, and the same cloud with the right angular factor
+gs3(x, y, z) = exp(-(x^2 + y^2 + z^2) / 2)
+gp3(x, y, z) = z gs3(x, y, z)
+gd3(x, y, z) = x y gs3(x, y, z)
+
 s1 = @[us: (R, R, R) -> R]
   int[x: -4..4, y: -4..4, z: -4..4]
     (0.5 (('[x] us(x, y, z))^2 + ('[y] us(x, y, z))^2 + ('[z] us(x, y, z))^2)
      + V(x, y, z) us(x, y, z)^2)
   st int[x: -4..4, y: -4..4, z: -4..4] us(x, y, z)^2 = 1
-s1 via newton disc us: cheb(16, 16, 16) quad 20
+s1 via newton disc us: cheb(16, 16, 16) quad 20 start us: gs3
 
 p2 = @[up: (R, R, R) -> R]
   int[x: -4..4, y: -4..4, z: -4..4]
@@ -23,7 +30,7 @@ p2 = @[up: (R, R, R) -> R]
      + V(x, y, z) up(x, y, z)^2)
   st int[x: -4..4, y: -4..4, z: -4..4] up(x, y, z)^2 = 1,
      int[x: -4..4, y: -4..4, z: -4..4] up(x, y, z) us(x, y, z) = 0
-p2 via newton disc up: cheb(16, 16, 16) quad 20
+p2 via newton disc up: cheb(16, 16, 16) quad 20 start up: gp3
 
 d3 = @[ud: (R, R, R) -> R]
   int[x: -4..4, y: -4..4, z: -4..4]
@@ -32,4 +39,4 @@ d3 = @[ud: (R, R, R) -> R]
   st int[x: -4..4, y: -4..4, z: -4..4] ud(x, y, z)^2 = 1,
      int[x: -4..4, y: -4..4, z: -4..4] ud(x, y, z) us(x, y, z) = 0,
      int[x: -4..4, y: -4..4, z: -4..4] ud(x, y, z) up(x, y, z) = 0
-d3 via newton disc ud: cheb(16, 16, 16) quad 20
+d3 via newton disc ud: cheb(16, 16, 16) quad 20 start ud: gd3

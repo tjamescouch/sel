@@ -32,7 +32,10 @@ def solve():
     t0 = time.time()
     out = {}
     for name, (Xt, Yt, Zt) in reference.TARGETS.items():
-        w = sel.Program(src, data=dict(Xt=Xt, Yt=Yt, Zt=Zt)).run("upsample")
+        # the targets are definitions in the program (coral is the
+        # default), so each solve replaces them rather than shadowing
+        w = sel.Program(src).edit(Xt=f"Xt = {Xt}", Yt=f"Yt = {Yt}",
+                                  Zt=f"Zt = {Zt}").run("upsample")
         print(w)
         out[name] = (w, spectrum(w))
     print(f"[{time.time() - t0:.1f} s for all three]")
