@@ -43,13 +43,19 @@ def test_the_ladder_window_finds_exactly_the_modes_in_it():
     # per-mode bounds, no tuned seeds. The full window is run.py's
     # ladder; this pins the inner four from the same recipe.
     import sys
-    sys.path.insert(0, str(here))
+    # seed sys.modules so run.py's `import reference` binds THIS
+    # example's module whatever ran earlier in the process
+    saved = sys.modules.get("reference")
+    sys.modules["reference"] = reference
     try:
         _rs = importlib.util.spec_from_file_location("blowup_run", here / "run.py")
         run_mod = importlib.util.module_from_spec(_rs)
         _rs.loader.exec_module(run_mod)
     finally:
-        sys.path.remove(str(here))
+        if saved is not None:
+            sys.modules["reference"] = saved
+        else:
+            sys.modules.pop("reference", None)
     lams, obj, found = run_mod.ladder(window=(-6.0, 4.0), step=0.5)
     refs = reference.all_modes(-6.0, 4.0)
     assert len(refs) == 4

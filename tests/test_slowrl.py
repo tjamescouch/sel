@@ -10,12 +10,24 @@ import pytest
 pytest.importorskip("jax")
 
 here = pathlib.Path(__file__).parent.parent / "examples" / "slowrl"
-_spec = importlib.util.spec_from_file_location("slowrl_run", here / "run.py")
-run_mod = importlib.util.module_from_spec(_spec)
-sys.path.insert(0, str(here))
-_spec.loader.exec_module(run_mod)
-sys.path.remove(str(here))
-reference = run_mod.reference
+# every example ships a `reference` module; seed sys.modules with THIS
+# example's while run.py imports, and restore after, so whichever
+# example test ran first in the process does not win (CI, rest bucket)
+_rspec = importlib.util.spec_from_file_location("slowrl_reference",
+                                                here / "reference.py")
+reference = importlib.util.module_from_spec(_rspec)
+_rspec.loader.exec_module(reference)
+_saved = sys.modules.get("reference")
+sys.modules["reference"] = reference
+try:
+    _spec = importlib.util.spec_from_file_location("slowrl_run", here / "run.py")
+    run_mod = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(run_mod)
+finally:
+    if _saved is not None:
+        sys.modules["reference"] = _saved
+    else:
+        sys.modules.pop("reference", None)
 
 
 def test_the_slow_pathway_bootstraps_in_four_rounds():
