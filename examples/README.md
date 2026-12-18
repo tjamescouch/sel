@@ -192,6 +192,25 @@ z3d via newton disc x3: cheb(88) quad 150 start x3: y3d
 ---
 
 <p align="center">
+  <a href="helium/README.md"><img src="helium/helium.png" width="860" alt="Left: one electron's radial density between the bare Z=2 and screened Z=27/16 hydrogenic curves; right: the exchange-symmetric pair density"></a><br>
+  <b><a href="helium/README.md">helium</a></b> — the first unsolvable atom, to six decimals: perimetric coordinates turn the three-body triangle into a box and cancel every Coulomb singularity, so the two-electron ground state is one smooth selection.<br>Check: repulsion-off yardstick lands on −Z² = −4 to 5e-8; E = −2.9037255 vs Pekeris −2.903724377 (1.1e-6) from 216 coefficients; ionization 24.5882 eV vs measured 24.5874 (the remainder is mass polarization + relativity + QED); exchange symmetry emerges to 5e-9 unimposed — and the witness refuses to certify the basis, by name, which is pinned as a check.
+</p>
+
+```math
+E=\min_\psi\int\Big(\tfrac12\big[r_1r_2r_{12}(\Psi_1^2+\Psi_2^2+2\Psi_u^2)+r_2(r_1^2-r_2^2+r_{12}^2)\Psi_1\Psi_u+r_1(r_2^2-r_1^2+r_{12}^2)\Psi_2\Psi_u\big]+\big(r_1r_2-Z\,r_{12}(r_1+r_2)\big)\psi^2\Big)\ \ \text{st}\ \int r_1r_2r_{12}\,\psi^2=1
+```
+
+```sel
+atom = @[v: (R, R, R) -> R]
+  int[x: 0.0..L, y: 0.0..L, z: 0.0..L] ( ...Hylleraas kinetic form...
+     + (r1c(y, z) * r2c(x, z) - Z * uc(x, y) * (r1c(y, z) + r2c(x, z))) * psi(v)(x, y, z)^2)
+  st int[x: 0.0..L, y: 0.0..L, z: 0.0..L] r1c(y, z) * r2c(x, z) * uc(x, y) * psi(v)(x, y, z)^2 = 1
+atom via lbfgs >> newton disc v: cheb(6, 6, 6) quad 18 start v: one
+```
+
+---
+
+<p align="center">
   <a href="h2plus/README.md"><img src="h2plus/h2plus.png" width="700" alt="The H2+ energy curve over proton separation with the joint minimum circled at R = 1.9972, E = -0.60263"></a><br>
   <b><a href="h2plus/README.md">h2plus</a></b> — the simplest molecule: the proton separation is an unknown of the same selection as the wavefunction, so one solve returns the bond, no scan.<br>Check: lands on the exact Born–Oppenheimer equilibrium (E to 2e-5, R to 3e-6 measured); bond 1.0569 Å, well depth 2.793 eV; the clamped curve's curvature gives 2322 cm⁻¹ vs the measured ω_e = 2321.7.
 </p>
