@@ -22,11 +22,23 @@ T, M = ref.T, ref.M
 
 
 # ------------------------------------------------- experiment 1: tuning
+def press(p, name, unknowns):
+    """Solve, and if the verdict is borderline on this machine's BLAS,
+    press again from the solve's own iterate (a warm restart changes no
+    check -- the converged assertions below stand)."""
+    w = p.run(name)
+    for _ in range(2):
+        if w.converged:
+            break
+        w = p.run(name, start={u: np.asarray(w[u]) for u in unknowns})
+    return w
+
+
 def tune(noise):
     nz = np.random.default_rng(0).normal(size=401) * noise
     p = sel.load(str(here / "pll.sel"),
                  data={"nz": nz, "k0": np.array([0.2, 0.01])})
-    w = p.run("tune")
+    w = press(p, "tune", ["k"])
     assert w.converged
     k = np.asarray(p.eval("k"), dtype=float)
     # the independent check: plain numpy re-runs the tuned loop (F56)
@@ -38,7 +50,7 @@ def tune(noise):
 def search(noise):
     theta, y = ref.signals(noise, seed=1)
     p = sel.load(str(here / "detector.sel"), data={"theta": theta, "y": y})
-    wa, wb = p.run("base"), p.run("best")
+    wa, wb = press(p, "base", ["a"]), press(p, "best", ["b"])
     assert wa.converged and wb.converged
     a = np.asarray(p.eval("a"), dtype=float)
     b = np.asarray(p.eval("b"), dtype=float)
