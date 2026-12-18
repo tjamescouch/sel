@@ -9,9 +9,9 @@ SPICE territory, each one selection, each checked against an independent
 solver -- and the fourth step marks, honestly, where the variational story
 ends.
 
-$$
+```math
 \min_{v}\ \tfrac12\sum_e g_e\,(B^{\mathrm r}v+s^{\mathrm r})_e^2+\sum_d\Big(I_sV_T\big(e^{u_d/V_T}-1\big)-I_s\,u_d\Big),\qquad u=B^{\mathrm d}v+s^{\mathrm d}\quad\text{(the co-content; its stationarity is KCL)}
-$$
+```
 
 ```
 python examples/circuit/run.py        # ~10 s; writes circuit.png

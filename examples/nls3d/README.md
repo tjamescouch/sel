@@ -5,9 +5,9 @@ The spherically symmetric cubic Nonlinear Schrödinger equation
 collapse in finite time, and near the singularity they take the self-similar
 form
 
-$$
+```math
 \min_{U}\ \int_0^{L}y^2\,\Big|U''+\tfrac{2}{y}U'-U+|U|^2U+i\,b\,(U+y\,U')\Big|^2dy\ +\ \text{tail conditions at }y=L,\qquad U=u+iw
-$$
+```
 
     psi(r, t) = (2b(T - t))^(-1/2 - i/(2b)) Q(r / sqrt(2b(T - t)))
 

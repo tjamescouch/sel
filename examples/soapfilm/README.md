@@ -3,9 +3,9 @@
 `soapfilm.sel` finds the surface of least area whose boundary is pinned to a
 wavy wire frame — the minimal-surface equation. The entire problem:
 
-$$
+```math
 \min_{v}\ \int_0^1\int_0^1 \sqrt{1 + u_x^2 + u_y^2}\;dx\,dy,\qquad u = g + x(1-x)\,y(1-y)\,v(x,y)
-$$
+```
 
 ```
 area = @[v: (R, R) -> R] int[x: 0..1, y: 0..1] sqrt(1 + dx(u)(x, y)^2 + dy(u)(x, y)^2)

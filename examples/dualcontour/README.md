@@ -7,9 +7,9 @@ vertex: the point that best lies on all the tangent planes where the
 surface crosses the cell's edges. That choice is a least-squares
 problem per cell, so the whole extraction is a single `argmin`:
 
-$$
+```math
 \min_{v}\ \sum_{\text{cells}}\sum_{e\,\in\,\text{hit edges}}\big(\nabla f(p_e)\cdot(v_c - p_e)\big)^2 + 10^{-3}\lVert v\rVert^2
-$$
+```
 
 ```
 surface = @[v: [n, n, n, 3]] sum(hit * (r - q)^2) + 0.001 * sum(v^2)

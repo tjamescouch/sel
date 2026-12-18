@@ -10,9 +10,9 @@ phases must meet inside. The minimum is a bridge — one phase connects
 its two edges through the centre, the other is cut in two — and a cold
 start lands on it with a positive-definite Hessian:
 
-$$
+```math
 \min_{v}\ \int_{-1}^{1}\int_{-1}^{1}\Big(\tfrac{\varepsilon^2}{2}|\nabla u|^2 + \tfrac14\,(u^2-1)^2\Big)\,dx\,dy,\qquad u = (x^2{-}y^2) + (1{-}x^2)(1{-}y^2)\,v
-$$
+```
 
 ```sel
 ac = @[v: (R, R) -> R]

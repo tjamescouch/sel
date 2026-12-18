@@ -4,9 +4,9 @@ A fan of K paths, each pinned at both ends, all minimising the energy of a
 metric `g_ab` in **one** selection — the index expression
 `g(mid)[a, b] v[a] v[b]` is the line element on paper:
 
-$$
+```math
 \min_{p}\ \sum_{k,t}v_{k,t}^{ \top}\,g(\bar p_{k,t})\,v_{k,t},\qquad v_{k,t}=p_{k,t+1}-p_{k,t},\quad g=I+\nabla h\,\nabla h^{ \top}\ \ \text{(the metric of the surface }z=h(x,y)\text{)}
-$$
+```
 
 ```
 geo = @[p: [K, T1, 2]] +[k] +[t] +[a] +[b] g(mid[k, t])[a, b] v[k, t, a] v[k, t, b]

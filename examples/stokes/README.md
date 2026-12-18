@@ -4,9 +4,9 @@
 exactly incompressible — Stokes flow — with the physics written as it is
 said: minimise the dissipation, subject to `div(u) = 0` *everywhere*.
 
-$$
+```math
 \min_{u}\ \int_0^1\int_0^1\Big(\tfrac12\,\lVert\nabla u\rVert^2 - f\cdot u\Big)\,dx\,dy\quad\text{s.t.}\quad \nabla\cdot u = 0
-$$
+```
 
 ```
 stokes = @[v: (R, R) -> R[2]]

@@ -6,17 +6,17 @@ objective is the physical integral, and the boundary conditions are the
 `x (1 - x)` bubble in the `where` block. Every solved curve is checked
 against its closed form (`reference.py`).
 
-$$
+```math
 \min_{y}\ \int_0^1\sqrt{\frac{1+y'^2}{2\,g\,y}}\,dx\qquad\text{(the brachistochrone: fastest descent)}
-$$
+```
 
-$$
+```math
 \min_{y}\ \int_0^1 y\,\sqrt{1+y'^2}\,dx\quad\text{s.t.}\quad\int_0^1\sqrt{1+y'^2}\,dx=L\qquad\text{(the hanging chain)}
-$$
+```
 
-$$
+```math
 \min_{y\ge 0}\ \int_0^1 n(y)\,\sqrt{1+y'^2}\,dx,\qquad n(h)=e^{\kappa h}\qquad\text{(Fermat: light through a graded medium)}
-$$
+```
 
 ```
 python examples/curves/run.py            # a few seconds; writes curves.png

@@ -14,9 +14,9 @@ The oscillator's plant is a coupled recurrence — two sequences updated
 together — which compiles to a single `lax.scan`; the inner argmin compiles
 to a Newton solve differentiable via `jax.lax.custom_root`.
 
-$$
+```math
 \min_{\lambda\ge 0}\ \big\|y_{\mathrm{va}}-X_{\mathrm{va}}\,w^*(\lambda)\big\|^2,\qquad w^*(\lambda)=\arg\min_{w}\ \|y_{\mathrm{tr}}-X_{\mathrm{tr}}\,w\|^2+\lambda\|w\|^2
-$$
+```
 
 ```
 python examples/bilevel/run.py           # writes bilevel.png

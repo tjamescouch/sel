@@ -5,9 +5,9 @@ converted from Hounsfield units to attenuation, virtually re-scanned (90
 views, 20,000 photons per ray), and reconstructed at 64x64 three ways.
 Research demo only, not for clinical use.
 
-$$
+```math
 \min_{x}\ \tfrac12\sum_{\text{rays}}w\,(Ax-p)^2+\tfrac{\lambda_2}{2}\|x\|^2\qquad\min_{x\ge 0}\ \tfrac12\sum_{\text{rays}}w\,(Ax-p)^2+\lambda_{\mathrm{TV}}\mathrm{TV}_\epsilon(x),\qquad p=-\log(I/I_0),\ \ w=I/I_0
-$$
+```
 
 ```
 pip install pydicom

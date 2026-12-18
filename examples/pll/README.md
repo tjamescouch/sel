@@ -17,9 +17,9 @@ proportional path of a PLL is online gradient descent on phase
 mismatch with `kp` as the learning rate -- tuning a PLL and tuning an
 optimizer are the same selection.
 
-$$
+```math
 \min_{c,\,q}\ \frac{1}{(T{+}1)M}\sum_{t,m}\big(1-\cos(\theta_{t,m}-\phi_{t,m})\big),\quad\phi_{t+1}=\phi_t+\omega_t+d_c(y_t-\phi_t),\ \omega_{t+1}=\omega_t+q\,d_c(y_t-\phi_t),\quad d_c(x)=\textstyle\sum_{k=1}^{4}c_k\sin kx
-$$
+```
 
 ```sh
 python run.py

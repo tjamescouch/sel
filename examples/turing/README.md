@@ -5,9 +5,9 @@ eats U and decays at rate `f + k`. The whole simulation is two coupled
 recurrences — the Laplacian is one matrix applied on each side — and runs
 as a single scan:
 
-$$
+```math
 u_t=D_u\Delta u-uv^2+f(1-u),\quad v_t=D_v\Delta v+uv^2-(f{+}k)v;\qquad\min_{f,k\ge0}\ \sum_{ij}\big(u^{f,k}-u\big)^2+\big(v^{f,k}-v\big)^2\ \ \text{at }t=T_0{+}W
-$$
+```
 
 ```
 U[t: 0..T] = U[t-1] + dt (Du (A U[t-1] + U[t-1] A) - U[t-1] * V[t-1]^2 + f (1 - U[t-1]))

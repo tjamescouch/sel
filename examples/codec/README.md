@@ -6,9 +6,9 @@ bit honestly. The ELBO is four lines: reparameterised draws are the
 runtime's fixed-noise sample average (`z = mu + sd * e` with `e` a data
 column), and `KL(N, N)` is the closed-form builtin.
 
-$$
+```math
 \min_{\theta,\phi}\ \mathbb E_{x,\,\varepsilon}\Big[\tfrac{1}{2\sigma^2}\big\|g_\theta(z)-x\big\|^2+\sum_i\mathrm{KL}\big(\mathcal N(\mu_i,\sigma_i)\,\big\|\,\mathcal N(0,1)\big)\Big],\qquad z=\mu_\phi(x)+\sigma_\phi(x)\,\varepsilon
-$$
+```
 
 ```
 python examples/codec/run.py                 # ~40 s on a laptop CPU; writes codec.png

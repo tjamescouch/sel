@@ -6,9 +6,9 @@
 edge is a Chebyshev series read at `tanh` of its input; the whole
 network and its training objective fit in a dozen lines:
 
-$$
+```math
 \min_{A,B}\ \frac{1}{600}\sum_r\big(\mathrm{net}(A,B,X_r) - y_r\big)^2 + 10^{-9}\big(\lVert A\rVert^2+\lVert B\rVert^2\big),\qquad \mathrm{net} = \ell_B\circ\ell_A,\ \ \ell_C(x)_o = \textstyle\sum_{i,m} C_{oim}\,T_m(\tanh x_i)
-$$
+```
 
 ```
 layer(C, x)[b, o] = C[o, i, m] * T[b, i, m]

@@ -4,9 +4,9 @@ Five variational image denoisers — **Tikhonov ($H^1$)**, **Laplacian ($H^2$)**
 **Isotropic Total Variation (ROF)**, **Huber-TV**, and **Robust $L_1$-TV** —
 on one shared 48×48 phantom, written in 30 lines of SEL.
 
-$$
+```math
 \min_{u}\ \tfrac12\|u-y\|^2+\lambda\,R(u),\quad R\in\big\{\|\nabla u\|^2,\ \|\Delta u\|^2,\ \textstyle\sum|\nabla u|,\ \sum h_\delta(|\nabla u|)\big\};\qquad\min_u\ \|u-y\|_1+\lambda\textstyle\sum|\nabla u|
-$$
+```
 
 ```
 python examples/denoise/run.py         # ~2.5 s; writes denoise.png

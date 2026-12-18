@@ -4,9 +4,9 @@ A trefoil knot carries a Gaussian tube of charge inside a grounded box. Its
 electrostatic potential solves the 3-D Poisson equation — stated, like
 everything in SEL, as the energy minimisation it is:
 
-$$
+```math
 \min_{u}\ \int_{[0,1]^3}\Big(\tfrac12|\nabla u|^2-\rho\,u\Big),\quad u|_{\partial}=0,\qquad\rho=\tfrac1M\sum_k e^{-\|x-c_k\|^2/2s^2}\ \ \text{(}c_k\text{ on a trefoil knot)}
-$$
+```
 
 ```
 field = @[w: (R, R, R) -> R]

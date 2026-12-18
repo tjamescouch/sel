@@ -12,9 +12,9 @@ Horn and Schunck's 1981 optical-flow energy, which `video.sel` states
 verbatim as a selection over two unknown fields -- brightness constancy as
 the data term, smoothness as the regularizer:
 
-$$
+```math
 \min_{u,v}\ \overline{\big(I_x\,u+I_y\,v-I_t\big)^2}+\lambda\,\Big(\overline{|\nabla u|^2}+\overline{|\nabla v|^2}\Big)\qquad\text{(Horn--Schunck optical flow)}
-$$
+```
 
 ```sel
 flow = @[u: [n, n], v: [n, n]]

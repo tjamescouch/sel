@@ -10,9 +10,9 @@ Cf and antiparallel Shockley diodes. Instead of time-stepping the circuit,
 the whole cycle is one selection — the KCL residual at the inverting node,
 squared and integrated over the period:
 
-$$
+```math
 \min_{u}\ \int_0^1\Big(\tfrac{v_{\mathrm{in}}-v_-}{R_{\mathrm{in}}}+\tfrac{v_{\mathrm{out}}-v_-}{R_f}+i_D(v_{\mathrm{out}}-v_-)+C_f\tfrac{d}{dt}(v_{\mathrm{out}}-v_-)\Big)^2dt\ \ \text{s.t.}\ u(0)=u(1),\qquad v_-=\tfrac{u}{A},\ v_{\mathrm{out}}=-V_{\mathrm{rail}}\tanh\tfrac{u}{V_{\mathrm{rail}}}
-$$
+```
 
 ```sel
 overdrive = @[u: R -> R]

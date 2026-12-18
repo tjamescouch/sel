@@ -5,9 +5,9 @@
 **One DDPM denoiser in pure sel, used two ways.** The network is a
 residual MLP whose whole definition is:
 
-$$
+```math
 \min_{\theta}\ \mathbb E_{(x_t,\,t),\,\varepsilon}\ \tfrac{1}{D}\big\|\varepsilon_\theta(x_t,t)-\varepsilon\big\|^2
-$$
+```
 
 ```
 lin(n, m) ? W[m, n], b[m] = \x. W x + b

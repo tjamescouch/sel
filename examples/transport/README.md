@@ -4,9 +4,9 @@ Two clouds of points — the glyphs `@` and `λ`, the language's own argmin and
 lambda — and the entropic transport plan between them, found by maximising
 the dual over one potential per point:
 
-$$
+```math
 \max_{f,\,g}\ f^{ \top}a+g^{ \top}b-\epsilon\sum_{i,j}a_i\,b_j\,e^{(f_i+g_j-c_{ij})/\epsilon},\qquad c_{ij}=\|X_i-Y_j\|^2\quad\text{(entropic optimal transport, dual)}
-$$
+```
 
 ```
 cost[i, j] = ||X[i] - Y[j]||^2

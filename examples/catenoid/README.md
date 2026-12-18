@@ -8,9 +8,9 @@ revolution of least area between them. The radius profile is written
 1 on both rings whatever v does, so the boundary conditions cost
 nothing.
 
-$$
+```math
 \min_{v}\ \int_{-1}^{1} 2\pi\,r\,\sqrt{(H/2)^2 + r'^2}\,dt,\qquad r = e^{-\mathrm{softplus}(v)\,(1-t^2)}
-$$
+```
 
 ```sel
 catenoid = @[v: R -> R]
