@@ -799,6 +799,24 @@ class Witness:
     residuals: list = field(default_factory=list)  # equation evidence: one (rms, scale, satisfied,
                                                    # domain) per integral-of-squared-residuals term
                                                    # in the objective; [] when none qualify
+    caveats: list = field(default_factory=list)    # machine-readable reasons the NUMBER may be
+                                                   # wrong even though the gradient test passed:
+                                                   # "under-resolved quadrature", "unresolved
+                                                   # basis for 'u'", "edge of the search grid", ...
+                                                   # Each has a sentence in the note.
+
+    @property
+    def certified(self):
+        """The verdict the notes support: converged AND free of every
+        caveat that says the number itself may be wrong (an unresolved
+        basis, an under-resolved integral, a grid edge, a non-smooth
+        objective under a gradient method, a zero start that never
+        moved).  A research session's finding was that the notes
+        outrank the boolean -- `converged` passed at wrong answers the
+        notes flagged, so this derives the boolean from the notes.
+        Stochastic solves (converged None: a budget, not a test) are
+        never certified; judge them by their measured objective."""
+        return self.converged is True and not self.caveats
 
     def __getitem__(self, name):
         return self.values[name]

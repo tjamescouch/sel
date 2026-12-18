@@ -646,6 +646,9 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     note = ("best point of a grid search, then refined locally" if method == "grid"
             else curv_note if verdict is not None
             else "local search; convexity is not checked, so this may be a local optimum")
+    caveats: list = []          # the notes that outrank the boolean, as slugs:
+    # every append below marks a reason the NUMBER may be wrong even when the
+    # gradient test passed, and Witness.certified refuses while any is present
     if distinct is not None and distinct > 1:
         note += (f"; the {len(starts)} starts reached {distinct} distinct solutions, "
                  "so the solution is not unique -- the reported one is the best found")
@@ -667,7 +670,9 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         note += ("; the zero start is a stationary point and the solver never left it -- when "
                  "unknowns multiply each other (U V) this is usually a saddle, not an optimum; "
                  "try seeds 0..9 or an explicit start (start x: v0 on the strategy line)")
+        caveats.append("the zero start never moved")
     if info.get("requad"):
+        caveats.append("under-resolved quadrature")
         a, b = info["requad"]
         if np.isfinite(b):
             note += (f"; the integral is under-resolved: the objective is {a:.6g} with the "
@@ -693,9 +698,11 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
                for a2 in range(start, c.ndim)):
             note += (f"; the Chebyshev series for '{g.name}' is not resolved (its trailing "
                      f"coefficients are not small) -- raise disc {g.name}: cheb(...) and quad N")
+            caveats.append(f"unresolved basis for '{g.name}'")
     if "edge" in info:
         note += (f"; the best value is at the edge of the search grid ({info['edge']:g}), "
                  "so the optimum may lie outside it -- widen the grid with via grid(...)")
+        caveats.append("edge of the search grid")
     steppy = sorted(set(kinks) & {"floor", "mod", "sign"})
     if steppy and method in GRADIENT_METHODS | {"lsq"}:
         note += (f"; the objective is piecewise constant in places ({', '.join(steppy)}), "
@@ -707,6 +714,12 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     inner_red = node.body
     while isinstance(inner_red, Let):
         inner_red = inner_red.body
+    if steppy and method in GRADIENT_METHODS | {"lsq"}:
+        caveats.append("piecewise-constant objective under a gradient method")
+    elif kinks and method in GRADIENT_METHODS | {"lsq"}:
+        caveats.append("non-smooth objective under a gradient method")
+    if info.get("inner_mismatch"):
+        caveats.append("inner solve mismatch")
     if (isinstance(inner_red, N.Binder) and inner_red.kind in ("min", "max")
             and inner_red.kind != {"argmin": "min", "min": "min",
                                    "argmax": "max", "max": "max"}[node.kind]):
@@ -767,7 +780,8 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
                    iterations=info["iterations"], converged=info["converged"],
                    grad_norm=info.get("grad_norm"), starts=starts if len(starts) > 1 else [],
                    note=note, inner=inner, distinct=distinct, scope=(ev, env3),
-                   reason=reason, curvature=curvature, residuals=residuals)
+                   reason=reason, curvature=curvature, residuals=residuals,
+                   caveats=caveats)
 
 
 def solve_differentiable(ev, sel: Selection):
