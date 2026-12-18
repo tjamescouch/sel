@@ -13,9 +13,11 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12"]
         # one process per group bounds each job's memory to its heaviest
-        # module; `rest` runs by exclusion, so a new test file is always
-        # covered without editing this list
-        group: [rest, runtime, pde, nd, training, ift]
+        # module; the two rest halves run by exclusion and an alphabetic
+        # split, so a new test file is always covered, in exactly one
+        # half, without editing this list (rest had grown to ~58 min
+        # against the 60-minute timeout)
+        group: [resta, restz, runtime, pde, nd, training, ift]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -36,8 +38,18 @@ jobs:
             nd)       t="$nd" ;;
             training) t="$training" ;;
             ift)      t="$ift" ;;
-            rest)
-              t="tests"
-              for f in $runtime $pde $nd $training $ift; do t="$t --ignore=$f"; done ;;
+            resta|restz)
+              t=""
+              for f in tests/test_*.py; do
+                case " $runtime $pde $nd $training $ift " in
+                  *" $f "*) continue ;;
+                esac
+                stem=$(basename "$f"); stem=${stem#test_}
+                case "${stem%%.py}" in
+                  [a-l]*) half=resta ;;
+                  *)      half=restz ;;
+                esac
+                if [ "$half" = "${{ matrix.group }}" ]; then t="$t $f"; fi
+              done ;;
           esac
-          pytest -m "not network and not slow" -q $t
+          pytest -m "not network and not slow" -q --durations=20 $t
