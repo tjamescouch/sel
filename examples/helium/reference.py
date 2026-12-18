@@ -16,6 +16,18 @@ M_ALPHA_OVER_ME = 7294.29954142  # CODATA 2018
 
 R_MEAN_PEKERIS = 0.9295          # <r> per electron, a0 (Pekeris), ~4 digits
 
+# the hydrogen negative ion: bound ONLY through correlation (two
+# independent electrons around one proton give -0.5, unbound)
+E_H_MINUS = -0.527751            # Pekeris 1962, nonrel, infinite mass
+EA_EV_MEASURED = 0.754195        # electron affinity of H, measured (eV)
+M_P_OVER_ME = 1836.15267343      # CODATA 2018
+
+
+def affinity_ev(e_anion):
+    """A = E(H) - E(H-) in eV with the proton's reduced-mass factor."""
+    mu = 1.0 / (1.0 + 1.0 / M_P_OVER_ME)
+    return (-0.5 - e_anion) * EH_EV * mu
+
 
 def ionization_ev(e_atom):
     """chi = (E(He+) - E(He)) in eV, scaled by the reduced mass: the

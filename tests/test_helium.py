@@ -25,7 +25,9 @@ def test_helium_to_six_decimals_with_an_honest_refusal():
     w = p.run("atom")
     assert w.converged and w.violation < 1e-8
     e = float(w.objective)
-    assert abs(e - reference.E_PEKERIS) < 5e-6
+    # above Pekeris, as a true variational bound must be (a smaller
+    # box dipped below, which no bound can)
+    assert 0.0 < e - reference.E_PEKERIS < 5e-6
     chi = reference.ionization_ev(e)
     assert abs(chi - reference.ION_EV_MEASURED) < 1e-3
 
@@ -43,3 +45,16 @@ def test_helium_to_six_decimals_with_an_honest_refusal():
     assert float(np.max(np.abs(D - D.T)) / np.max(D)) < 1e-3
     _, r_mean = reference.radial_moments(r, D)
     assert abs(r_mean - reference.R_MEAN_PEKERIS) / reference.R_MEAN_PEKERIS < 0.015
+
+
+def test_hydrogen_anion_bound_through_correlation():
+    # same energy density, Zq = 1: two independent electrons cannot
+    # bind H- (-0.5 with one at infinity); the selection finds it
+    # bound, and the bound is variational -- between exact and -0.5
+    p = sel.load(here / "helium.sel")
+    w = p.run("anion")
+    assert w.converged and w.violation < 1e-8
+    e = float(w.objective)
+    assert reference.E_H_MINUS < e < -0.5
+    ea = reference.affinity_ev(e)
+    assert abs(ea - reference.EA_EV_MEASURED) < 3e-3
