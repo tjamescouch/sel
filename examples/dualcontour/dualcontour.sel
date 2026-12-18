@@ -5,6 +5,8 @@
 --
 -- Contributed from a live run (2026-12-17).
 
+-- math: \min_{v}\ \sum_{\text{cells}}\sum_{e\,\in\,\text{hit edges}}\big(\nabla f(p_e)\cdot(v_c - p_e)\big)^2 + 10^{-3}\lVert v\rVert^2
+
 f(x, y, z) = max(max(max(abs(x), abs(y)), abs(z)) - 0.8, 0.95 - sqrt(x^2 + y^2 + z^2 + 1e-12))     -- cube minus ball
 n = 22
 L = 1.13

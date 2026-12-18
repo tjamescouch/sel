@@ -12,6 +12,8 @@
 -- j by exp(-score/t), so adding 1e9 to every future position's score removes
 -- it exactly.
 
+-- math: \min_{\Theta}\ \mathbb{E}_{(x,y)\sim D_{\mathrm{tr}}}\ \mathrm{xent}\big(\mathrm{model}_\Theta(x),\,y\big)
+
 C   = text("markov2.txt")
 V   = vocab(C)
 L   = 12

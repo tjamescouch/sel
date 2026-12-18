@@ -12,6 +12,8 @@
 -- Gaussian states) and a double well, whose lowest pair splits only by
 -- tunnelling through the barrier.
 
+-- math: \min_{u_0}\ \int_{-6}^{6}\Big(\tfrac12\,u_0'(x)^2 + \tfrac12 x^2\,u_0(x)^2\Big)\,dx\quad\text{s.t.}\quad \int_{-6}^{6} u_0^2 = 1
+
 Vh(x) = 0.5 x^2
 Vw(x) = (x^2 - 4)^2 / 8
 dpsi(u) = \x. '[x] u(x)

@@ -12,6 +12,8 @@
 -- Data: Xt, Yt, Zt, the target tristimulus integrals. The defaults
 -- are the coral target; run.py re-solves with each target's values.
 
+-- math: \min_{R}\ \int_0^1 R'(t)^2\,dt\quad\text{s.t.}\quad \int \bar x R = X,\ \int \bar y R = Y,\ \int \bar z R = Z,\quad 0 \le R \le 1
+
 Xt = 0.18
 Yt = 0.11
 Zt = 0.04

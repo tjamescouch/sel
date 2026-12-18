@@ -8,6 +8,8 @@
 -- th0 below is a working default, so the program runs as pasted;
 -- run.py replaces it (p.edit) to solve the whole family of starts.
 
+-- math: \min_{\theta}\ \int_0^{20}\big(\theta''(t) + c\,\theta'(t) + \sin\theta(t)\big)^2\,dt,\qquad \theta(0)=\theta_0,\ \ \theta'(0)=0
+
 c   = 0.25
 th0 = 2.4
 

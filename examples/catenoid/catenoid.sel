@@ -11,6 +11,8 @@
 -- quadrature nodes, and the witness says so -- not converged, with the
 -- under-resolved-integral note naming the quadrature.
 
+-- math: \min_{v}\ \int_{-1}^{1} 2\pi\,r\,\sqrt{(H/2)^2 + r'^2}\,dt,\qquad r = e^{-\mathrm{softplus}(v)\,(1-t^2)}
+
 H = 1.0
 
 catenoid = @[v: R -> R]

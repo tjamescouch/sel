@@ -12,6 +12,8 @@
 -- is derived by hand, and run.py checks the solved field against the same
 -- closed form in numpy.
 
+-- math: \min_{u}\ \int_0^1\int_0^1\Big(\tfrac12\,\lVert\nabla u\rVert^2 - f\cdot u\Big)\,dx\,dy\quad\text{s.t.}\quad \nabla\cdot u = 0
+
 xi(t) = t (1 - t)
 psi(x, y) = xi(x)^2 xi(y)^2 sin(2 pi x)
 us1 = dy(psi)

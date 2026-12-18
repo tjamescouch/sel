@@ -1,6 +1,8 @@
 -- Hello, world: a next-character model of Shakespeare.
 -- The corpus downloads once (to ~/.cache/sel) and is cached.
 
+-- math: \min_{W}\ \mathbb{E}_{(c,\,c')\sim D_{\mathrm{tr}}}\ \mathrm{xent}\big(W_{c},\,c'\big)
+
 C     = corpus("tinyshakespeare")         -- 1.1M characters, 65 distinct
 V     = vocab(C)
 D     = windows(C, 1)                      -- (x, y): each character and the one after it

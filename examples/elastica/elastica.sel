@@ -9,6 +9,8 @@
 -- buckled branch -- no seed needed. Below pi^2 the straight rod really is
 -- the minimum, and it stays.
 
+-- math: \min_{\theta}\ \int_0^1\Big(\tfrac12\,\theta'(s)^2 + \lambda\cos\theta(s)\Big)\,ds\qquad \text{s.t.}\ \int_0^1 \sin\theta(s)\,ds = 0
+
 lam = 10.5
 
 elastica = @[th: R -> R]
