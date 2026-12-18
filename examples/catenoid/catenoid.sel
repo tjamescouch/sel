@@ -4,9 +4,12 @@
 -- strictly positive everywhere, and exactly 1 on both rings, whatever v
 -- does -- the boundary conditions cost nothing.
 --
--- Below the existence limit H_c ~ 1.3255 this converges to the catenoid,
--- r = c cosh(z / c), and the area matches the closed form. Past H_c no
--- smooth film exists: the true optimum is the Goldschmidt two-disk
+-- Below the existence limit H_c ~ 1.3255 the minimum is the catenoid,
+-- r = c cosh(z / c), and the area matches the closed form. A cold start
+-- converges up to about H = 1.30; the last sliver before H_c needs
+-- continuation, each solve seeded from the one before, which is how
+-- run.py's sweep reaches 1.31 (review F70). Past H_c no smooth film
+-- exists: the true optimum is the Goldschmidt two-disk
 -- solution, the optimizer squeezes boundary layers between the
 -- quadrature nodes, and the witness says so -- not converged, with the
 -- under-resolved-integral note naming the quadrature.

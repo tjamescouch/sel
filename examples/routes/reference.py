@@ -1,8 +1,10 @@
 """Independent check for the routes: minimize the weighted-length
 functional on a completely different discretization -- a piecewise-linear
-path on a uniform grid, segment costs by the midpoint rule, scipy's
-L-BFGS-B -- seeded from each class's own base path. It never sees SEL's
-answer, its basis, or its quadrature.
+path on a uniform grid, segment costs by a 5-point trapezoid along each
+segment, scipy's L-BFGS-B. best_route is seeded from each class's own
+base path and never sees SEL's answer, its basis, or its quadrature;
+polish deliberately starts from a path you hand it (run.py hands it
+SEL's), to measure how far descent moves from there.
 """
 import numpy as np
 from scipy.optimize import minimize

@@ -3,9 +3,10 @@
 -- is the same in all four selections; what differs is the base path the
 -- unknown bends: over all three hills, under all three, or weaving
 -- between them. Each base path is a homotopy class's representative and
--- the cold start flows from it. Three classes are stable and give three
+-- the cold start flows from it. In this basis three classes hold and give three
 -- distinct local minima; the fourth (north-south-north) is not -- smooth
--- descent slides out of it, and run.py measures that instead of hiding it.
+-- descent slides out of it in the cheb(28) basis -- the piecewise-linear
+-- reference holds the class -- and run.py measures both instead of hiding them.
 
 -- math: \min_{h}\ \int_0^1\big(w_\ell + V(x, y(x))\big)\sqrt{1 + y'(x)^2}\,dx,\qquad y = (\text{seed}(x) + h(x))\,x(1-x)
 

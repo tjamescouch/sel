@@ -16,7 +16,7 @@ from ..values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, F
                      Selection, Slot, SlotRef, Thunk, Uninit, Witness)
 from .plan import FREE_METHODS, GRADIENT_METHODS, Plan, SADDLE_METHODS, STOCHASTIC, describe, strategy_plan
 from .problem import Group, apply_start, box_bounds, call_bodies, declare, is_quadratic, is_saddle, nonsmooth_parts, setup
-from .methods import NEWTON_DENSE_MAX, _DEPTH, maybe_jit, constrained, derivative_free, grad_converged, lbfgs
+from .methods import NEWTON_DENSE_MAX, _DEPTH, maybe_jit, bounds_saddle_check, constrained, derivative_free, grad_converged, lbfgs
 from .rules import make_rule_solver, rule_apply, rule_arity
 
 
@@ -450,8 +450,14 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
             xs, _ = ravel_pytree([jnp.asarray(v, dtype=jnp.float64) for v in vals])
         if bounds is not None:
             # every constraint is a simple box bound: let L-BFGS-B project
+            blist = list(zip(bounds[0], bounds[1]))
             xb = jnp.clip(jnp.asarray(xs, dtype=jnp.float64), bounds[0], bounds[1])
-            x, info = lbfgs(F, xb, *plan.args, bounds=list(zip(bounds[0], bounds[1])))
+            x, info = lbfgs(F, xb, *plan.args, bounds=blist)
+            if info.get("converged") and int(jnp.asarray(x).size) <= 256:
+                # the projected gradient test cannot see curvature (F65)
+                x, info = bounds_saddle_check(
+                    F, lambda z: lbfgs(F, z, *plan.args, bounds=blist),
+                    x, info, bounds[0], bounds[1])
             eq, ineq = Rval(x)
             info["violation"] = float(max(jnp.max(jnp.abs(eq), initial=0.0),
                                           jnp.max(ineq, initial=0.0), 0.0))

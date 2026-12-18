@@ -33,8 +33,45 @@ def maybe_jit(f):
 
 # ---------------------------------------------------------------- constrained optimisation
 
+def bounds_saddle_check(F, resolve, x, info, lo, hi, retries: int = 3):
+    """A solve held only by simple bounds goes straight to L-BFGS-B, whose
+    projected gradient test cannot see curvature -- a saddle on the free
+    coordinates passes it (review F65, F63). Check the Hessian with the
+    active bounds held as equalities; nudge along a negative direction and
+    re-solve (`resolve`), and refuse if the saddle survives the retries."""
+    try:
+        lo = jnp.asarray(lo, dtype=jnp.float64)
+        hi = jnp.asarray(hi, dtype=jnp.float64)
+        for _ in range(retries):
+            xs = jnp.asarray(x, dtype=jnp.float64)
+            tol = 1e-6 * (1.0 + jnp.abs(xs))
+            idx = jnp.where((xs > lo + tol) & (xs < hi - tol))[0]
+            if idx.size == 0:
+                return x, info
+            H = jax.hessian(lambda z: F(z))(xs)
+            Hff = H[idx][:, idx]
+            evals, evecs = jnp.linalg.eigh(Hff)
+            low = float(evals[0])
+            if low >= -1e-8 * max(1.0, float(jnp.max(jnp.abs(evals)))):
+                return x, info
+            v = jnp.zeros_like(xs).at[idx].set(evecs[:, 0])
+            step = 1e-2 * (1.0 + float(jnp.max(jnp.abs(xs))))
+            x2, i2 = resolve(jnp.clip(xs + step * v, lo, hi))
+            if float(F(x2)) < float(F(xs)):
+                x, info = x2, i2
+                if not info.get("converged"):
+                    return x, info
+            else:
+                break
+        info["converged"] = False
+        info["stop"] = "a saddle: negative curvature on the free coordinates"
+    except Exception:
+        pass
+    return x, info
+
+
 def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: int = 0,
-                warmup=None, decay=None, inner=None, bounds=None, _saddle_retry: bool = False):
+                warmup=None, decay=None, inner=None, bounds=None, _saddle_retry: int = 0):
     """Augmented Lagrangian around a smooth inner solver (`inner` overrides the
     named one: a step rule built by make_rule_solver). `bounds` (lo, hi arrays)
     are the problem's simple-bound constraints: the inner L-BFGS-B enforces
@@ -51,6 +88,12 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
         fun = (lambda z, k: F(z, key=k)) if keyed else (lambda z: F(z))
         x, info = inner(fun, x0, *args, **extra)
         info["violation"] = 0.0
+        if (bounds is not None and not keyed and info.get("converged")
+                and int(jnp.asarray(x).size) <= 256):
+            x, info = bounds_saddle_check(
+                F, lambda z: inner(fun, z, *args, **extra), x, info,
+                bounds[0], bounds[1])
+            info["violation"] = 0.0
         return x, info
 
     def penalty(val, eq, ineq, lam, mu, rho):
@@ -178,11 +221,16 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
             total += polish["iterations"]
         eq, ineq = Rval(x)
         viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
-        if rescaled and viol > PRECISION.viol_tol:
+        for _restore in range(3):
+            if viol <= PRECISION.viol_tol:
+                break
             # the polish rounds chased stationarity across a long descent and
             # let feasibility drift: restore it with escalating-rho multiplier
             # rounds at the settled scale, then take one last mild polish for
-            # the verdict's gradient
+            # the verdict's gradient. The mild polish can itself drift
+            # feasibility past the tolerance, so the pair repeats until the
+            # verdict's point is feasible (review F64; both paths, not only
+            # the rescaled one)
             rho2, prev2 = 10.0, viol
             for _ in range(12):
                 x, polish = inner(L, x, *args,
@@ -202,37 +250,53 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
                               params=(lam, mu, jnp.asarray(10.0), jnp.asarray(scale)),
                               compiled=compiled, **extra)
             eq, ineq = Rval(x)
+            viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
         if rescaled:
             # the inner solves ran per-unit, but the verdict and the reported
             # gradient are in the problem's own units: the unscaled Lagrangian
             # gradient is the scaled one divided by the scale (SEL-16: judging
             # the scaled problem lets almost any point pass from a far start)
             gn = polish["grad_norm"] / scale
-            viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
             polish["grad_norm"] = gn
-            polish["converged"] = grad_converged(gn, float(F(x))) and viol <= PRECISION.viol_tol
-            if polish["converged"]:
-                polish.pop("stop", None)
-        elif not polish["converged"]:
+            grad_ok = grad_converged(gn, float(F(x)))
+        else:
             # the inner method may hold itself to a stricter bar (newton's
             # deep tolerance); the witness's verdict is the standard one
-            polish["converged"] = grad_converged(polish["grad_norm"], float(F(x)))
-            if polish["converged"]:
-                polish.pop("stop", None)
+            grad_ok = polish["converged"] or \
+                grad_converged(polish["grad_norm"], float(F(x)))
+        viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
+        # feasibility is part of the verdict on BOTH paths (review F64):
+        # a gradient-stationary point with a violation above tolerance is
+        # not a solution, and the stop reason says so
+        polish["converged"] = grad_ok and viol <= PRECISION.viol_tol
+        if polish["converged"]:
+            polish.pop("stop", None)
+        elif grad_ok:
+            polish["stop"] = (f"constraint violation {viol:.2g} above the "
+                              f"tolerance {PRECISION.viol_tol:.0e}")
         info = polish
         info["iterations"] = total + polish["iterations"]
         viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
         info["violation"] = max(viol, 0.0)
+    if not keyed and info.get("converged"):
+        # a diverging solve can pass the relative gradient test: at
+        # |f| ~ 1e308 any gradient is small in proportion (review F67).
+        # The runaway test newton applies covers every constrained verdict.
+        fx = float(F(x))
+        xn = float(jnp.max(jnp.abs(jnp.asarray(x))))
+        if not np.isfinite(fx) or abs(fx) >= 1e12 or xn >= 1e6:
+            info["converged"] = False
+            info["stop"] = "the iterates ran away"
     if viol > PRECISION.viol_tol and rho >= 1e6:
         # the violation stayed bounded away from zero while the penalty ran up
         info["infeasible"] = True
         info["converged"] = False
-    if (not keyed and not _saddle_retry and info.get("converged")
+    if (not keyed and info.get("converged")
             and int(jnp.asarray(x).size) > 256):
         # the saddle check below is skipped on large problems: be honest
         # about what that leaves unchecked (review F50)
         info["saddle_unchecked"] = True
-    if (not keyed and not _saddle_retry and info.get("converged")
+    if (not keyed and info.get("converged")
             and int(jnp.asarray(x).size) <= 256):
         # F50, widened by the exploration report (17 Dec 2026, elastica):
         # a constrained STATIONARY point that is a saddle of the
@@ -277,12 +341,19 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
                 evals, evecs = jnp.linalg.eigh(N @ H @ N.T)
                 low = float(evals[0])
                 if low < -1e-8 * max(1.0, float(jnp.max(jnp.abs(evals)))):
-                    v = N.T @ evecs[:, 0]
-                    step = 1e-2 * (1.0 + float(jnp.max(jnp.abs(xs))))
-                    return constrained(method, F, RES, Rval, xs + step * v, args,
-                                       keyed=keyed, seed=seed, warmup=warmup,
-                                       decay=decay, inner=inner_fn, bounds=bounds,
-                                       _saddle_retry=True)
+                    if _saddle_retry < 3:
+                        # the retried solve runs the same check (review
+                        # F65): a repeat that lands on another saddle is
+                        # nudged again, and the last one is refused below
+                        v = N.T @ evecs[:, 0]
+                        step = 1e-2 * (1.0 + float(jnp.max(jnp.abs(xs))))
+                        return constrained(method, F, RES, Rval, xs + step * v, args,
+                                           keyed=keyed, seed=seed, warmup=warmup,
+                                           decay=decay, inner=inner_fn, bounds=bounds,
+                                           _saddle_retry=_saddle_retry + 1)
+                    info["converged"] = False
+                    info["stop"] = ("a saddle: negative curvature along the "
+                                    "constraints survived the retries")
         except Exception:
             pass
     return x, info

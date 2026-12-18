@@ -44,6 +44,21 @@ def solve():
     return w, wm, cold, seeded
 
 
+def wall_cut(w):
+    """The two bridges are exactly degenerate, and rounding decides which
+    one a cold start reaches -- so the wall is on the y-cut for one and
+    the x-cut for the other (review F68). Return the cut that actually
+    crosses zero in the window, with its axis label."""
+    s = np.linspace(-1.0, 1.0, 2001)
+    u = w.fn("u", grid=True)
+    for vals, label in ((np.asarray(u(np.zeros_like(s), s)), "$u(0, y)$"),
+                        (np.asarray(u(s, np.zeros_like(s))), "$u(x, 0)$")):
+        i = np.where((s > 0.5) & (s < 0.95))[0]
+        if np.min(vals[i]) < 0.0 < np.max(vals[i]):
+            return s, vals, i, label
+    raise AssertionError("neither axis cut crosses zero: no wall found")
+
+
 # ---------------------------------------------------------------- check
 
 def check(w, wm, cold, seeded):
@@ -55,9 +70,7 @@ def check(w, wm, cold, seeded):
     assert "positive definite" in (w.note or "")
     # the wall's slope matches the 1D profile tanh(d / (sqrt(2) eps)):
     # slope 1 / (sqrt(2) eps) at the crossing, within 10 percent
-    ys = np.linspace(-1.0, 1.0, 2001)
-    cut = np.asarray(w.fn("u", grid=True)(np.zeros_like(ys), ys))
-    i = np.where((ys > 0.5) & (ys < 0.95))[0]
+    ys, cut, i, _ = wall_cut(w)
     j = i[np.argmin(np.abs(cut[i]))]
     slope = abs((cut[j + 1] - cut[j - 1]) / (ys[j + 1] - ys[j - 1]))
     theory = 1.0 / (np.sqrt(2.0) * EPS)
@@ -93,18 +106,17 @@ def draw(w, wm):
         ax.set_title(title, fontsize=10)
     fig.colorbar(im, ax=ax2, fraction=0.046)
 
-    ys = np.linspace(-1.0, 1.0, 2001)
-    cut = np.asarray(w.fn("u", grid=True)(np.zeros_like(ys), ys))
-    i = np.where((ys > 0.5) & (ys < 0.95))[0]
+    ys, cut, i, cut_label = wall_cut(w)
     j = i[np.argmin(np.abs(cut[i]))]
     y0 = ys[j]
-    ax3.plot(ys, cut, lw=2, label="$u(0, y)$")
+    ax3.plot(ys, cut, lw=2, label=cut_label)
     win = np.abs(ys - y0) < 0.3
-    ax3.plot(ys[win], np.tanh((y0 - ys[win]) / (np.sqrt(2) * EPS)), "--",
+    sgn = np.sign(cut[j - 1] - cut[j + 1])      # the twin's wall is mirrored
+    ax3.plot(ys[win], np.tanh(sgn * (y0 - ys[win]) / (np.sqrt(2) * EPS)), "--",
              color="tab:red", lw=1.6,
              label="1D theory: $\\tanh\\frac{d}{\\sqrt{2}\\,\\varepsilon}$")
     ax3.set_title("the wall, against the 1D profile", fontsize=10)
-    ax3.set_xlabel("$y$")
+    ax3.set_xlabel("position along the cut")
     ax3.legend(fontsize=8)
     fig.tight_layout()
     fig.savefig(here / "allencahn.png", dpi=150)

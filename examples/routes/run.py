@@ -70,11 +70,16 @@ def check(rows):
     assert lobes(rows["weave_sns"]["ys"]) == 3
     assert rows["south"]["J"] < rows["north"]["J"] < rows["weave_sns"]["J"]
     assert rows["north"]["ys"].max() > 0 and rows["south"]["ys"].min() < 0
-    # the N-S-N class is unstable, and both methods agree: SEL's descent
-    # leaves it (two lobes, not three), and the independent descent
-    # started from SEL's point slides much further still
+    # the N-S-N story, both sides (review F69): SEL's descent leaves the
+    # class in the cheb(28) basis (two lobes, not three), but the class
+    # itself HOLDS -- the reference's own descent from the N-S-N seed
+    # keeps three lobes -- so the escape belongs to the basis, not the
+    # class. SEL's escaped point is not a reference optimum either.
     nsn = rows["weave_nsn"]
     assert lobes(nsn["ys"]) == 2
+    xr, yr = reference.best_route("weave_nsn")
+    assert lobes(yr) == 3, lobes(yr)
+    print(f"reference holds N-S-N: 3 lobes, cost {reference.cost(xr, yr):.3f}")
     xp, yp = reference.polish(XS, nsn["ys"])
     assert reference.cost(XS, nsn["ys"]) - reference.cost(xp, yp) > 0.1
     print("all checks passed")

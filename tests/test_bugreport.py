@@ -690,3 +690,84 @@ fit via newton disc u: cheb(10, 10) quad 14 start u: g2
     u = w2.fn("u")
     exact = np.sin(np.pi * 0.3) * np.cos(np.pi * 0.35)
     assert abs(float(u(0.3, 0.7)) - exact) < 1e-6
+
+
+def test_a_two_variable_function_start_survives_juxtaposition():
+    """F71: the projection used to evaluate the seed on the whole node
+    grid at once, and on a square grid sel reads g(x, y) = x y as a
+    MATRIX product -- right shape, wrong values, silently. The objective
+    here is multimodal on purpose: the start is the exact answer, so a
+    correct projection certifies at zero and a corrupted one cannot."""
+    src = """
+g(x, y) = x y
+fit = @[u: (R, R) -> R] int[x: 0..1, y: 0..1]
+  ((u(x, y) - x*y)^2 * ((u(x, y) - 3)^2 + 0.1))
+fit via newton disc u: cheb(8, 8) quad 12 start u: g
+"""
+    w = Program(src).run("fit")
+    assert w.converged, w.note
+    assert float(w.objective) < 1e-10
+    u = w.fn("u")
+    assert abs(float(u(0.3, 0.7)) - 0.21) < 1e-6
+
+
+def test_a_nested_reduction_trap_is_caught_through_every_factor_shape():
+    """F62: the factor in front of a swallowed reduction can be written
+    with *, by juxtaposition, or as a power; all three are the same trap
+    and all three must be the same error. An additive the writer closed
+    with ')' is explicit grouping, not a trap, whichever operator sits
+    outside the parens."""
+    import pytest
+    trap = r"ends in a reduction that reaches across"
+    for factor in ("1.0 ", "1.0*", "2.0^"):
+        src = (f"a = @[w: [1]] +[i: 0..2] {factor}_[j: 0..1] "
+               "(w[0]-3-j)^2 + 10.0*w[0]^2\na via newton")
+        with pytest.raises(Exception, match=trap):
+            Program(src).run("a")
+    # explicit parens keep the trailing term inside, on purpose
+    for src, want in [
+        ("a = @[w: [1]] +[i: 0..2] 2*(_[j: 0..1] (w[0]-3-j)^2 + 1.0)\n"
+         "a via newton", 6.0),
+        ("a = @[w: [1]] (+[i: 0..2] (_[j: 0..1] (w[0]-3-j)^2 + 1.0))/2\n"
+         "a via newton", 1.5),
+    ]:
+        w = Program(src).run("a")
+        assert abs(float(w.objective) - want) < 1e-8, (src, float(w.objective))
+
+
+def test_a_constrained_saddle_is_refused_even_behind_a_bound_or_retry():
+    """F65: a solve held only by a simple bound goes straight to L-BFGS-B,
+    whose projected gradient test cannot see curvature; and the nudged
+    retry after a detected saddle used to skip the check itself. Both
+    must land on the true minimum, not report the saddle as converged."""
+    w = Program("e = @[x:[2]] x[0]^2 - x[1]^2 + 0.3*x[1]^4 st x[1] <= 5.0\n"
+                "e via lbfgs").run("e")
+    assert w.converged, w.note
+    assert abs(float(w.objective) + 0.8333333) < 1e-4
+    src = ("e = @[x:[3]] x[0]^2 - x[1]^2 + 0.3*x[1]^4 - 0.5*x[2]^2 "
+           "+ 0.3*x[2]^4 st x[0]+x[1] <= 5.0\ne via {m}")
+    for m in ("newton", "lbfgs"):
+        w = Program(src.format(m=m)).run("e")
+        assert w.converged, (m, w.note)
+        assert abs(float(w.objective) + 1.0416667) < 1e-4, (m, float(w.objective))
+
+
+def test_an_unbounded_constrained_solve_is_not_converged():
+    """F67: the relative gradient test calls any gradient small once |f|
+    has run off to 1e308; the runaway test guards every constrained
+    verdict now, as it always did for newton."""
+    w = Program("e = @[x:[2]] x[0]^2 - x[1]^2 st x[0] = 0.0\n"
+                "e via lbfgs start x: [0.0, 0.5]").run("e")
+    assert not w.converged
+    assert "unbounded" in (w.note or "") or "ran away" in (w.note or "")
+
+
+def test_a_converged_constrained_verdict_is_feasible():
+    """F64: converged means feasible too -- the violation tolerance is
+    applied on both verdict paths, and feasibility is restored after the
+    polish rather than silently waived."""
+    w = Program("e = @[x:[2]] 0-(x[0]^2+x[1]^2) st x[0]+x[1] <= 2.0, "
+                "x[0]-x[1] = 0.0\ne via lbfgs start x: [0.5, 0.5]").run("e")
+    assert w.converged, w.note
+    assert float(w.violation) <= 1e-6
+    assert abs(float(w.objective) + 2.0) < 1e-3

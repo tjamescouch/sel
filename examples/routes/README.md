@@ -1,6 +1,6 @@
 # Four seeds, three stable routes: each survivor is confirmed by an independent descent that gains less than 5e-3 on it
 
-![the terrain, three stable routes, and the seed that slid out of its class](routes.png)
+![the terrain, three stable routes, and the seed whose SEL solve slides out of its class](routes.png)
 
 A path y(x) from (0, 0) to (1, 0) pays its length, weighted by a
 terrain of three Gaussian hills. One functional, four selections: the
@@ -18,10 +18,12 @@ north via lbfgs(400) >> newton disc h: cheb(28) quad 240
 
 Three classes hold and give three distinct local minima — south is the
 best, a full route structure from four cold solves of one program. The
-fourth seed (north–south–north) does not hold: smooth descent slides
-out of the class, over the first hill and into the southern lane. The
-example measures that instead of hiding it, and the independent
-reference agrees the class is unstable.
+fourth seed (north–south–north) does not hold *in this basis*: SEL's
+descent slides out of the class, over the first hill and into the
+southern lane. That is a statement about cheb(28), not about the class
+— the independent piecewise-linear reference, descending from the same
+seed, holds all three lobes — and the example measures both instead of
+hiding either.
 
 ## What is checked
 
@@ -36,10 +38,12 @@ reference agrees the class is unstable.
 - The three stable routes have the right shapes (1, 1, and 3 lobes)
   and the right order: south < north < weave, with south the best
   found.
-- The N–S–N seed's answer has two lobes, not three — the class escape
-  is pinned, not narrated — and the independent descent started from
-  that point slides much further still (> 0.1), so both methods agree
-  the class is unstable.
+- The N–S–N seed's SEL answer has two lobes, not three — the basis
+  escape is pinned, not narrated. The reference's own descent from the
+  same seed keeps three lobes: the class holds on the piecewise-linear
+  discretization, so the escape belongs to the basis. And the reference
+  polish started from SEL's escaped point still moves far (> 0.1):
+  that point is not an optimum of the reference either.
 
 `tests/test_routes.py` runs the south and N–S–N columns in CI.
 

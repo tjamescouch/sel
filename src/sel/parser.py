@@ -619,8 +619,17 @@ class Parser:
                 return True
             if isinstance(e, N.Neg):
                 e = e.expr
-            elif isinstance(e, N.BinOp) and e.op in ("*", "/"):
+            elif isinstance(e, N.BinOp) and e.op in ("*", "/", "^", "**"):
+                # a greedy binder can only be the trailing factor; walk
+                # through powers too (a^_[j] ...), review F62
                 e = e.left if isinstance(e.right, N.Num) else e.right
+            elif isinstance(e, N.App):
+                # juxtaposition multiplies like '*': 1.0 _[j] ... (F62)
+                e = e.arg
+            elif isinstance(e, N.Binder):
+                # a derivative or E whose own body ends in the greedy
+                # binder: '[x] _[j] ... + c (F62)
+                e = e.body
             else:
                 return False
         return False
@@ -658,6 +667,12 @@ class Parser:
             # the same trap one level down (review F58). Remember which
             # bodies a greedy binder swallowed, so the enclosing
             # reduction can refuse.
+            # ... unless the swallowed additive is closed by a ')' the
+            # writer put there: then the grouping is explicit, the
+            # trailing term is inside on purpose, and the enclosing
+            # reduction has nothing to refuse (review F62)
+            if self.peek().is_op(")"):
+                return
             if len(terms) >= 2:
                 self._greedy_bodies.add(id(body))
             elif terms and self._ends_in_greedy_additive(terms[0]):

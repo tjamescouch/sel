@@ -3,9 +3,12 @@
 Spin a Bose-Einstein condensate fast enough and it cannot stay smooth: the
 rotating-frame Gross-Pitaevskii energy is lowered by quantised vortices --
 isolated zeros of $|\psi|^2$ around which the phase winds by exactly
-$2\pi$ -- arranged into a lattice. The seed places them: this run imprints
-one central vortex and a ring of seven, and the minimiser relaxes that
-layout to its energy minimum. The count is the seed's choice, not the
+$2\pi$ -- arranged into a lattice. The seed places them, and the program
+carries its own: over the 7th roots of unity the ring product telescopes,
+$\prod_k (z - R\omega^k) = z^7 - R^7$, so one central winding plus a ring
+of seven is the polynomial $z^8 - R^7 z$ under a Gaussian envelope --
+plain arithmetic in `bec.sel`, and the minimiser relaxes that layout to
+its energy minimum. The count is the seed's choice, not the
 objective's -- other seeds converge to nine cores at a slightly higher
 energy -- but the state itself holds up: an independent Fourier solve from
 ten layouts found nothing below this seven-around-one (F46).
@@ -51,10 +54,12 @@ Everything the captions claim is re-measured outside the solver:
 
 The seed matters and is honest about it: $u = v = 0$ is a stationary saddle
 and a rotationally symmetric start has no way to choose vortex positions, so
-`run.py` imprints a cloud carrying one central core and a ring of seven,
-each with a $2\pi$ winding. The energy decides what survives: the solve is
+`bec.sel`'s own start (`su`, `sv`: $z^8 - R^7 z$ under an envelope, $R = 2.3$)
+imprints one central core and a ring of seven, each with a $2\pi$ winding
+(F73). The energy decides what survives: the solve is
 free to move, merge or expel them, and the final positions, the ring
 radius and the energy are the minimiser's own at $\Omega = 0.88$, $g = 80$.
-lbfgs stalls at line-search limits on this landscape; `solve()` restarts
-it from the stalled iterate (clearing the stale curvature memory) until
-the gradient test passes.
+lbfgs stalls at line-search limits on this landscape; the program's
+strategy is `lbfgs >> lbfgs >> lbfgs` (each stage restarts from the last
+iterate, clearing the stale curvature memory), and `solve()` keeps a
+restart loop as a belt for platforms where three stages are not enough.

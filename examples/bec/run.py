@@ -1,7 +1,8 @@
 """A rotating Bose-Einstein condensate: bec.sel minimises the rotating-frame
-Gross-Pitaevskii energy over a complex order parameter. The seed places the
-eight vortices (one central, a ring of seven) and the solve relaxes them to
-the energy minimum; a different seed can converge to a different count (F46).
+Gross-Pitaevskii energy over a complex order parameter. The program carries
+its own seed (z^8 - 2.3^7 z under an envelope: eight quantised windings, one
+central and a ring of seven) and the solve relaxes them to the energy
+minimum; a different seed can converge to a different count (F46, F73).
 The checks re-measure everything independently: the L2 norm and the energy by
 trapezoid rule, and the topological winding of the phase around every core.
 
@@ -23,28 +24,12 @@ RING = [(0.0, 0.0)] + [(2.3 * np.cos(2 * np.pi * k / 7),
                         2.3 * np.sin(2 * np.pi * k / 7)) for k in range(7)]
 
 
-def setup():
-    # a vortex-imprinted seed: a broad cloud carrying one central core
-    # and a ring of seven, each with a 2 pi phase winding. The energy
-    # decides what survives; a structureless seed leaves lbfgs in a
-    # shallow basin it cannot leave
-    def psi(x, y):
-        amp = 0.32 * np.exp(-(x**2 + y**2) / 9.0)
-        ph = np.zeros_like(x)
-        for cx, cy in RING:
-            ph = ph + np.arctan2(y - cy, x - cx)
-            amp = amp * np.tanh(2.0 * np.sqrt((x - cx)**2 + (y - cy)**2))
-        return amp, ph
-
-    u0 = reference.cheb_coeffs(lambda x, y: psi(x, y)[0] * np.cos(psi(x, y)[1]), DEG)
-    v0 = reference.cheb_coeffs(lambda x, y: psi(x, y)[0] * np.sin(psi(x, y)[1]), DEG)
-    return u0, v0
-
-
-def solve(u0, v0):
-    p = sel.load(here / "bec.sel", data={"omega": OMEGA, "g": G})
+def solve():
+    # the seed is the program's own (su, sv in bec.sel): eight quantised
+    # windings as the polynomial z^8 - 2.3^7 z under a Gaussian envelope
+    p = sel.load(here / "bec.sel")
     t0 = time.time()
-    w = p.run("bec", start={"u": u0, "v": v0})
+    w = p.run("bec")
     # lbfgs stalls at line-search limits on this landscape; a restart
     # from the stalled iterate clears the stale curvature memory, and
     # the third restart reaches a true stationary point
@@ -168,8 +153,7 @@ if __name__ == "__main__":
     a = argparse.ArgumentParser()
     a.add_argument("--no-plot", action="store_true")
     o = a.parse_args()
-    u0, v0 = setup()
-    w = solve(u0, v0)
+    w = solve()
     U, V, cores = check(w)
     if not o.no_plot:
         draw(w, U, V, cores)

@@ -378,13 +378,10 @@ def _fun_start(ev, fn_obj, val, name, label):
         return c
 
     def sample(grids):
+        # point by point, always: the function was written for scalars,
+        # and feeding it whole grids re-reads juxtaposition as a matrix
+        # product -- right shape, wrong values, silently (F71)
         mesh = np.meshgrid(*grids, indexing="ij")
-        try:                              # most seeds vectorise in one call
-            v = np.asarray(ev.value(val.call(ev, tuple(jnp.asarray(m) for m in mesh))))
-            if v.shape == mesh[0].shape:
-                return v
-        except Exception:
-            pass
         out = np.empty(mesh[0].shape)
         for idx in np.ndindex(*mesh[0].shape):
             args = tuple(jnp.asarray(m[idx]) for m in mesh)
