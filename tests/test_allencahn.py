@@ -10,7 +10,7 @@ pytest.importorskip("jax")
 
 import sel  # noqa: E402
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "allencahn"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "allencahn"
 SRC = (EX / "allencahn.sel").read_text()
 
 

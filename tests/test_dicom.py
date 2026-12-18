@@ -1,9 +1,9 @@
-"""examples/dicom: the ct program, unchanged, on a real DICOM slice. The
+"""examples/files/dicom: the ct program, unchanged, on a real DICOM slice. The
 slice is virtually re-scanned (no inverse crime: the sinogram comes from
 sub-sampled line integrals of the full-resolution image, not the projector
 being inverted) and each route is held to the same NumPy/SciPy references
 as the ct example, resized to this grid. Small grid here for speed; the
-example's defaults (64x64, 90 views) run in examples/dicom/run.py."""
+example's defaults (64x64, 90 views) run in examples/files/dicom/run.py."""
 import importlib.util
 import pathlib
 
@@ -13,7 +13,7 @@ import pytest
 pytest.importorskip("jax")
 pytest.importorskip("pydicom")
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "dicom"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "dicom"
 
 
 def load(name):

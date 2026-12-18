@@ -9,7 +9,7 @@ import pytest
 
 pytest.importorskip("jax")
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "vortex"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "vortex"
 _spec = importlib.util.spec_from_file_location("vortex_reference", here / "reference.py")
 reference = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(reference)

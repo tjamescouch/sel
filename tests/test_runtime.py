@@ -354,7 +354,7 @@ def test_grpo_surrogate_gradient_is_the_policy_gradient():
     # surrogate and the NumPy reference read, because separate draw sites are
     # independent streams now (SEL-5) -- the surrogate's internal draw can no
     # longer be reconstructed from a second draw with the same arguments
-    src = (Path(__file__).parent.parent / "examples" / "grpo" / "grpo.sel").read_text() + """
+    src = (Path(__file__).parent.parent / "examples" / "files" / "grpo" / "grpo.sel").read_text() + """
 s3   = draw(pi(Wold, 3), G)
 surh(W) = +[g] min(rho[g] A[g], clip(rho[g], 1 - e, 1 + e) A[g]) / G
   where R[g]   = r[3, s3[g]]

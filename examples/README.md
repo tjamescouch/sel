@@ -30,8 +30,8 @@ python examples/files/make_images.py        # regenerate every picture and verif
 ## Physics and PDEs
 
 <p align="center">
-  <a href="vortex/README.md"><img src="vortex/vortex.png" width="860" alt="Three 3D Navier-Stokes Burgers-Rott vortex regimes: inward-spiraling, axially-stretching streamlines, teal to orange with core speed"></a><br>
-  <b><a href="vortex/README.md">vortex</a></b> — the Burgers–Rott vortex family of the 3D Navier–Stokes equations, at three viscosities.<br>Check: each circulation profile matches the exact closed form.
+  <a href="files/vortex/README.md"><img src="files/vortex/vortex.png" width="860" alt="Three 3D Navier-Stokes Burgers-Rott vortex regimes: inward-spiraling, axially-stretching streamlines, teal to orange with core speed"></a><br>
+  <b><a href="files/vortex/README.md">vortex</a></b> — the Burgers–Rott vortex family of the 3D Navier–Stokes equations, at three viscosities.<br>Check: each circulation profile matches the exact closed form.
 </p>
 
 ```math
@@ -51,8 +51,8 @@ stretched via newton disc v: cheb(16) quad 32
 ---
 
 <p align="center">
-  <a href="turing/README.md"><img src="turing/turing.png" width="760" alt="Gray-Scott Turing patterns forming over time in three regimes"></a><br>
-  <b><a href="turing/README.md">turing</a></b> — Gray–Scott reaction–diffusion: two coupled recurrences, 3,500 steps as one scan.<br>Check: the scan matches a numpy loop to 4e-15, and the feed/kill rates are recovered to ten digits by differentiating through the rollout.
+  <a href="files/turing/README.md"><img src="files/turing/turing.png" width="760" alt="Gray-Scott Turing patterns forming over time in three regimes"></a><br>
+  <b><a href="files/turing/README.md">turing</a></b> — Gray–Scott reaction–diffusion: two coupled recurrences, 3,500 steps as one scan.<br>Check: the scan matches a numpy loop to 4e-15, and the feed/kill rates are recovered to ten digits by differentiating through the rollout.
 </p>
 
 ```math
@@ -67,8 +67,8 @@ V[t: 0..T] = V[t-1] + dt (Dv (A V[t-1] + V[t-1] A) + U[t-1] * V[t-1]^2 - (f + k)
 ---
 
 <p align="center">
-  <a href="orbitals/README.md"><img src="orbitals/orbitals.png" width="860" alt="The 1s, 2p and 3d electron clouds of an artificial atom"></a><br>
-  <b><a href="orbitals/README.md">orbitals</a></b> — the s, p and d shells of an artificial atom, each a selection over a function of three variables.<br>Check: the energies match the closed forms to ~2e-5; the clouds are draws from each solved orbital's own |ψ|².
+  <a href="files/orbitals/README.md"><img src="files/orbitals/orbitals.png" width="860" alt="The 1s, 2p and 3d electron clouds of an artificial atom"></a><br>
+  <b><a href="files/orbitals/README.md">orbitals</a></b> — the s, p and d shells of an artificial atom, each a selection over a function of three variables.<br>Check: the energies match the closed forms to ~2e-5; the clouds are draws from each solved orbital's own |ψ|².
 </p>
 
 ```math
@@ -87,8 +87,8 @@ s1 via newton disc us: cheb(16, 16, 16) quad 20
 ---
 
 <p align="center">
-  <a href="maxwell/README.md"><img src="maxwell/maxwell.png" width="820" alt="The light cone of a radiating dipole, and its E and B fields"></a><br>
-  <b><a href="maxwell/README.md">maxwell</a></b> — Maxwell's equations in tensor form: the field of a radiating dipole as one spacetime least-squares selection.<br>Check: the light cone is found, not imposed, and an independent FDTD solve is 1e-3 away.
+  <a href="files/maxwell/README.md"><img src="files/maxwell/maxwell.png" width="820" alt="The light cone of a radiating dipole, and its E and B fields"></a><br>
+  <b><a href="files/maxwell/README.md">maxwell</a></b> — Maxwell's equations in tensor form: the field of a radiating dipole as one spacetime least-squares selection.<br>Check: the light cone is found, not imposed, and an independent FDTD solve is 1e-3 away.
 </p>
 
 ```math
@@ -106,8 +106,8 @@ em via newton disc p: cheb(12, 16, 16) disc q: cheb(12, 16, 16) disc r: cheb(12,
 ---
 
 <p align="center">
-  <a href="choreo/README.md"><img src="choreo/choreo.png" width="520" alt="The figure-eight"></a><br>
-  <b><a href="choreo/README.md">choreo</a></b> — three bodies, one curve: the figure-eight as a strict local minimum of the action, seed-selected.<br>Fourier coefficients as unknowns; Newton, integrated without sel, keeps the bodies on the curve to 2e-6.
+  <a href="files/choreo/README.md"><img src="files/choreo/choreo.png" width="520" alt="The figure-eight"></a><br>
+  <b><a href="files/choreo/README.md">choreo</a></b> — three bodies, one curve: the figure-eight as a strict local minimum of the action, seed-selected.<br>Fourier coefficients as unknowns; Newton, integrated without sel, keeps the bodies on the curve to 2e-6.
 </p>
 
 ```math
@@ -125,8 +125,8 @@ orbit via lbfgs
 ---
 
 <p align="center">
-  <a href="soapfilm/README.md"><img src="soapfilm/soapfilm.png" width="520" alt="The soap film"></a><br>
-  <b><a href="soapfilm/README.md">soapfilm</a></b> — the minimal surface pinned to a wavy wire.<br>The whole problem is three lines:
+  <a href="files/soapfilm/README.md"><img src="files/soapfilm/soapfilm.png" width="520" alt="The soap film"></a><br>
+  <b><a href="files/soapfilm/README.md">soapfilm</a></b> — the minimal surface pinned to a wavy wire.<br>The whole problem is three lines:
 </p>
 
 ```math
@@ -142,8 +142,8 @@ area via lbfgs disc v: cheb(14, 12)
 ---
 
 <p align="center">
-  <a href="schrodinger/README.md"><img src="schrodinger/schrodinger.png" width="860" alt="Schrödinger eigenstates in a harmonic and a double well"></a><br>
-  <b><a href="schrodinger/README.md">schrodinger</a></b> — eigenstates as selections: argmin ⟨ψ|H|ψ⟩ st ‖ψ‖ = 1, excited states by one more constraint.<br>Check: harmonic well exact to 4e-12; the double-well tunnelling pair matches an independent eigensolver.
+  <a href="files/schrodinger/README.md"><img src="files/schrodinger/schrodinger.png" width="860" alt="Schrödinger eigenstates in a harmonic and a double well"></a><br>
+  <b><a href="files/schrodinger/README.md">schrodinger</a></b> — eigenstates as selections: argmin ⟨ψ|H|ψ⟩ st ‖ψ‖ = 1, excited states by one more constraint.<br>Check: harmonic well exact to 4e-12; the double-well tunnelling pair matches an independent eigensolver.
 </p>
 
 ```math
@@ -162,8 +162,8 @@ h2 via newton disc u2: cheb(48)
 ---
 
 <p align="center">
-  <a href="hydrogen/README.md"><img src="hydrogen/hydrogen.png" width="860" alt="Left: the 1s and 2s radial densities of hydrogen with the derived constants; right: the response density in a field, a dipole, polarizability 9/2 exactly"></a><br>
-  <b><a href="hydrogen/README.md">hydrogen</a></b> — the real atom: solve the radial functional, then read off the experiments by unit conversion alone.<br>Check: ionization 13.5983 eV (measured 13.5984), Lyman-α 121.568 nm (121.567), the 21 cm line 1420.5 MHz (1420.4) from the solved density at the proton — and 1418.8 without the electron's anomalous moment, so the line sees QED; polarizability 9/2 a₀³ to 2e-5.
+  <a href="files/hydrogen/README.md"><img src="files/hydrogen/hydrogen.png" width="860" alt="Left: the 1s and 2s radial densities of hydrogen with the derived constants; right: the response density in a field, a dipole, polarizability 9/2 exactly"></a><br>
+  <b><a href="files/hydrogen/README.md">hydrogen</a></b> — the real atom: solve the radial functional, then read off the experiments by unit conversion alone.<br>Check: ionization 13.5983 eV (measured 13.5984), Lyman-α 121.568 nm (121.567), the 21 cm line 1420.5 MHz (1420.4) from the solved density at the proton — and 1418.8 without the electron's anomalous moment, so the line sees QED; polarizability 9/2 a₀³ to 2e-5.
 </p>
 
 ```math
@@ -179,8 +179,8 @@ h1s via newton disc w1: cheb(56) quad 96 start w1: sk1
 ---
 
 <p align="center">
-  <a href="aufbau/README.md"><img src="aufbau/aufbau.png" width="860" alt="Left: level diagram, Coulomb shells degenerate in l and a screened nucleus splitting them with 4s diving below 3d; right: the solved 3d and 4f orbital clouds"></a><br>
-  <b><a href="aufbau/README.md">aufbau</a></b> — the shells, and why 4s fills before 3d: one selection per (n, l), orthogonal to the states below; screening breaks the Coulomb degeneracy by penetration.<br>Check: eight Coulomb states land on −1/(2n²) (degenerate to 1e-7); every screened level matches a Richardson-extrapolated FD eigensolver; E(3s)&lt;E(3p)&lt;E(3d) and E(4s)&lt;E(3d) — the aufbau inversion — with every witness certified.
+  <a href="files/aufbau/README.md"><img src="files/aufbau/aufbau.png" width="860" alt="Left: level diagram, Coulomb shells degenerate in l and a screened nucleus splitting them with 4s diving below 3d; right: the solved 3d and 4f orbital clouds"></a><br>
+  <b><a href="files/aufbau/README.md">aufbau</a></b> — the shells, and why 4s fills before 3d: one selection per (n, l), orthogonal to the states below; screening breaks the Coulomb degeneracy by penetration.<br>Check: eight Coulomb states land on −1/(2n²) (degenerate to 1e-7); every screened level matches a Richardson-extrapolated FD eigensolver; E(3s)&lt;E(3p)&lt;E(3d) and E(4s)&lt;E(3d) — the aufbau inversion — with every witness certified.
 </p>
 
 ```math
@@ -196,8 +196,8 @@ z3d via newton disc x3: cheb(88) quad 150 start x3: y3d
 ---
 
 <p align="center">
-  <a href="helium/README.md"><img src="helium/helium.png" width="860" alt="Left: one electron's radial density between the bare Z=2 and screened Z=27/16 hydrogenic curves; middle: the exchange-symmetric pair density; right: the hydrogen negative ion's diffuse halo"></a><br>
-  <b><a href="helium/README.md">helium</a></b> — the first unsolvable atom, to six decimals: perimetric coordinates turn the three-body triangle into a box and cancel every Coulomb singularity, so the two-electron ground state is one smooth selection — and the same energy density at Z = 1 binds the hydrogen negative ion, which exists through correlation alone.<br>Check: repulsion-off yardstick lands on −Z² = −4 to 1e-6; E = −2.9037217 vs Pekeris −2.903724377, 2.7e-6 ABOVE it — the test asserts the sign, a variational bound sits above exact; ionization 24.5881 eV vs measured 24.5874 (the remainder is mass polarization + relativity + QED); E(H⁻) = −0.527644 between exact −0.527751 and the −0.5 of two independent electrons, affinity 0.7518 eV vs measured 0.7542; exchange symmetry emerges unimposed — and the witness refuses to certify the basis, by name, which is pinned as a check.
+  <a href="files/helium/README.md"><img src="files/helium/helium.png" width="860" alt="Left: one electron's radial density between the bare Z=2 and screened Z=27/16 hydrogenic curves; middle: the exchange-symmetric pair density; right: the hydrogen negative ion's diffuse halo"></a><br>
+  <b><a href="files/helium/README.md">helium</a></b> — the first unsolvable atom, to six decimals: perimetric coordinates turn the three-body triangle into a box and cancel every Coulomb singularity, so the two-electron ground state is one smooth selection — and the same energy density at Z = 1 binds the hydrogen negative ion, which exists through correlation alone.<br>Check: repulsion-off yardstick lands on −Z² = −4 to 1e-6; E = −2.9037217 vs Pekeris −2.903724377, 2.7e-6 ABOVE it — the test asserts the sign, a variational bound sits above exact; ionization 24.5881 eV vs measured 24.5874 (the remainder is mass polarization + relativity + QED); E(H⁻) = −0.527644 between exact −0.527751 and the −0.5 of two independent electrons, affinity 0.7518 eV vs measured 0.7542; exchange symmetry emerges unimposed — and the witness refuses to certify the basis, by name, which is pinned as a check.
 </p>
 
 ```math
@@ -219,8 +219,8 @@ anion via lbfgs >> newton disc va: cheb(6, 6, 6) quad 24 start va: one
 ---
 
 <p align="center">
-  <a href="h2plus/README.md"><img src="h2plus/h2plus.png" width="700" alt="The H2+ energy curve over proton separation with the joint minimum circled at R = 1.9972, E = -0.60263"></a><br>
-  <b><a href="h2plus/README.md">h2plus</a></b> — the simplest molecule: the proton separation is an unknown of the same selection as the wavefunction, so one solve returns the bond, no scan.<br>Check: lands on the exact Born–Oppenheimer equilibrium (E to 2e-5, R to 3e-6 measured); bond 1.0569 Å, well depth 2.793 eV; the clamped curve's curvature gives 2322 cm⁻¹ vs the measured ω_e = 2321.7.
+  <a href="files/h2plus/README.md"><img src="files/h2plus/h2plus.png" width="700" alt="The H2+ energy curve over proton separation with the joint minimum circled at R = 1.9972, E = -0.60263"></a><br>
+  <b><a href="files/h2plus/README.md">h2plus</a></b> — the simplest molecule: the proton separation is an unknown of the same selection as the wavefunction, so one solve returns the bond, no scan.<br>Check: lands on the exact Born–Oppenheimer equilibrium (E to 2e-5, R to 3e-6 measured); bond 1.0569 Å, well depth 2.793 eV; the clamped curve's curvature gives 2322 cm⁻¹ vs the measured ω_e = 2321.7.
 </p>
 
 ```math
@@ -236,8 +236,8 @@ bond via newton disc v: cheb(14, 10) quad 40 start v: one start Rb: 2.5
 ---
 
 <p align="center">
-  <a href="qbounce/README.md"><img src="qbounce/qbounce.png" width="700" alt="The three lowest bouncing states of a neutron on a mirror under gravity, drawn in micrometres against the classical turning line"></a><br>
-  <b><a href="qbounce/README.md">qbounce</a></b> — a neutron bouncing on a mirror under gravity: quantum states tens of micrometres tall, the system the ILL experiment measured.<br>Check: the eigenvalues equal Airy zeros / 2^⅓ to ten digits; the CODATA conversion puts the ground state at 13.7 µm and 1.41 peV.
+  <a href="files/qbounce/README.md"><img src="files/qbounce/qbounce.png" width="700" alt="The three lowest bouncing states of a neutron on a mirror under gravity, drawn in micrometres against the classical turning line"></a><br>
+  <b><a href="files/qbounce/README.md">qbounce</a></b> — a neutron bouncing on a mirror under gravity: quantum states tens of micrometres tall, the system the ILL experiment measured.<br>Check: the eigenvalues equal Airy zeros / 2^⅓ to ten digits; the CODATA conversion puts the ground state at 13.7 µm and 1.41 peV.
 </p>
 
 ```math
@@ -254,8 +254,8 @@ n2 via newton disc a2: cheb(48) quad 80 start a2: b2s
 ---
 
 <p align="center">
-  <a href="bell/README.md"><img src="bell/bell.png" width="820" alt="Uniform vs centre-loaded string: mass densities, solved eigenmodes, and the pluck spectra stretching from the harmonic 1:2:3 to the bell-like 1:2.30:3.58"></a><br>
-  <b><a href="bell/README.md">bell</a></b> — the bead-loaded string: three eigenmodes by deflation, the witness objective is ½ω², and the solved spectrum is synthesised into sound (<a href="bell/bell.wav">bell.wav</a>).<br>Check: frequencies match a finite-difference Sturm–Liouville solve to 1e-4, the uniform string lands on 1:2:3 to 1e-6, the loaded one on the inharmonic 1:2.3049:3.5818, and the note's FFT peaks sit at f₀ times those ratios.
+  <a href="files/bell/README.md"><img src="files/bell/bell.png" width="820" alt="Uniform vs centre-loaded string: mass densities, solved eigenmodes, and the pluck spectra stretching from the harmonic 1:2:3 to the bell-like 1:2.30:3.58"></a><br>
+  <b><a href="files/bell/README.md">bell</a></b> — the bead-loaded string: three eigenmodes by deflation, the witness objective is ½ω², and the solved spectrum is synthesised into sound (<a href="files/bell/bell.wav">bell.wav</a>).<br>Check: frequencies match a finite-difference Sturm–Liouville solve to 1e-4, the uniform string lands on 1:2:3 to 1e-6, the loaded one on the inharmonic 1:2.3049:3.5818, and the note's FFT peaks sit at f₀ times those ratios.
 </p>
 
 ```math
@@ -272,8 +272,8 @@ m2 via newton disc v2: cheb(28) quad 40
 ---
 
 <p align="center">
-  <a href="blowup/README.md"><img src="blowup/blowup.png" width="860" alt="Three discrete self-similar blow-up modes and eigenvalues, the finite-time collapse, and the space-time singularity cone"></a><br>
-  <b><a href="blowup/README.md">blowup</a></b> — finite-time blow-up of u<sub>t</sub> = u<sub>xx</sub> + u³: profile and quantized eigenvalue solved jointly.<br>Check: every mode matches RK45 shooting (the bell to 7e-13).
+  <a href="files/blowup/README.md"><img src="files/blowup/blowup.png" width="860" alt="Three discrete self-similar blow-up modes and eigenvalues, the finite-time collapse, and the space-time singularity cone"></a><br>
+  <b><a href="files/blowup/README.md">blowup</a></b> — finite-time blow-up of u<sub>t</sub> = u<sub>xx</sub> + u³: profile and quantized eigenvalue solved jointly.<br>Check: every mode matches RK45 shooting (the bell to 7e-13).
 </p>
 
 ```math
@@ -293,8 +293,8 @@ mode0 via newton disc v: cheb(20) quad 40 start lam: -0.4
 ---
 
 <p align="center">
-  <a href="nls3d/README.md"><img src="nls3d/nls3d.png" width="860" alt="Three branches of the 3D NLS self-similar collapse profile with their nonlinear eigenvalues, and the physical-space wave collapse"></a><br>
-  <b><a href="nls3d/README.md">nls3d</a></b> — 3D supercritical NLS collapse: the complex profile and both nonlinear eigenvalues in one selection, three branches from three starts.<br>Check: each branch is confirmed by independent RK45 shooting (to 2.8e-8).
+  <a href="files/nls3d/README.md"><img src="files/nls3d/nls3d.png" width="860" alt="Three branches of the 3D NLS self-similar collapse profile with their nonlinear eigenvalues, and the physical-space wave collapse"></a><br>
+  <b><a href="files/nls3d/README.md">nls3d</a></b> — 3D supercritical NLS collapse: the complex profile and both nonlinear eigenvalues in one selection, three branches from three starts.<br>Check: each branch is confirmed by independent RK45 shooting (to 2.8e-8).
 </p>
 
 ```math
@@ -312,8 +312,8 @@ nls3d_far via lbfgs >> newton disc f: cheb(22) disc g: cheb(22) quad 48 start A:
 ---
 
 <p align="center">
-  <a href="stokes/README.md"><img src="stokes/stokes.png" width="520" alt="Stokes flow"></a><br>
-  <b><a href="stokes/README.md">stokes</a></b> — least dissipation <code>st div(u) = 0</code>: a constraint on a continuum.<br>Check: exact to 2e-9.
+  <a href="files/stokes/README.md"><img src="files/stokes/stokes.png" width="520" alt="Stokes flow"></a><br>
+  <b><a href="files/stokes/README.md">stokes</a></b> — least dissipation <code>st div(u) = 0</code>: a constraint on a continuum.<br>Check: exact to 2e-9.
 </p>
 
 ```math
@@ -332,8 +332,8 @@ stokes via newton disc v: cheb(14, 12)
 ---
 
 <p align="center">
-  <a href="trefoil/README.md"><img src="trefoil/trefoil.png" width="520" alt="The charged trefoil"></a><br>
-  <b><a href="trefoil/README.md">trefoil</a></b> — the potential of a charged knot: 3-D Poisson as an energy argmin.<br>Check: a DST spectral solve.
+  <a href="files/trefoil/README.md"><img src="files/trefoil/trefoil.png" width="520" alt="The charged trefoil"></a><br>
+  <b><a href="files/trefoil/README.md">trefoil</a></b> — the potential of a charged knot: 3-D Poisson as an energy argmin.<br>Check: a DST spectral solve.
 </p>
 
 ```math
@@ -352,8 +352,8 @@ field via newton disc w: cheb(12, 12, 12) quad 32
 ---
 
 <p align="center">
-  <a href="pendulum/README.md"><img src="pendulum/pendulum.png" width="520" alt="Pendulum phase portrait"></a><br>
-  <b><a href="pendulum/README.md">pendulum</a></b> — an ODE as an argmin.<br>Check: RK45 dots on every curve.
+  <a href="files/pendulum/README.md"><img src="files/pendulum/pendulum.png" width="520" alt="Pendulum phase portrait"></a><br>
+  <b><a href="files/pendulum/README.md">pendulum</a></b> — an ODE as an argmin.<br>Check: RK45 dots on every curve.
 </p>
 
 ```math
@@ -369,8 +369,8 @@ swing via lsq disc th: cheb(48)
 ## Imaging
 
 <p align="center">
-  <a href="ct/README.md"><img src="ct/ct.png" width="640" alt="Phantom, sinogram, and four CT reconstructions: backprojection, FBP, ridge, and nonnegative TV"></a><br>
-  <b><a href="ct/README.md">ct</a></b> — computed tomography: Beer–Lambert, the Radon transform, filtered backprojection, and the argmin that replaces it.<br>Check: every route matches an independent NumPy/SciPy reference, and nonnegative TV halves the RMSE.
+  <a href="files/ct/README.md"><img src="files/ct/ct.png" width="640" alt="Phantom, sinogram, and four CT reconstructions: backprojection, FBP, ridge, and nonnegative TV"></a><br>
+  <b><a href="files/ct/README.md">ct</a></b> — computed tomography: Beer–Lambert, the Radon transform, filtered backprojection, and the argmin that replaces it.<br>Check: every route matches an independent NumPy/SciPy reference, and nonnegative TV halves the RMSE.
 </p>
 
 ```math
@@ -385,8 +385,8 @@ tvct  = @[x: [m, m] >= 0] fid(x) + ltv tv(x)
 ---
 
 <p align="center">
-  <a href="dicom/README.md"><img src="dicom/dicom.png" width="640" alt="A real DICOM CT slice and three reconstructions of it, shown in a wide and a soft-tissue window"></a><br>
-  <b><a href="dicom/README.md">dicom</a></b> — the ct program, byte for byte, on a real DICOM slice, virtually re-scanned with Poisson noise (research demo, not clinical).<br>Check: FBP and ridge match the references to 1e-10, TV matches scipy and reads 36 HU against FBP's 61.
+  <a href="files/dicom/README.md"><img src="files/dicom/dicom.png" width="640" alt="A real DICOM CT slice and three reconstructions of it, shown in a wide and a soft-tissue window"></a><br>
+  <b><a href="files/dicom/README.md">dicom</a></b> — the ct program, byte for byte, on a real DICOM slice, virtually re-scanned with Poisson noise (research demo, not clinical).<br>Check: FBP and ridge match the references to 1e-10, TV matches scipy and reads 36 HU against FBP's 61.
 </p>
 
 ```math
@@ -402,8 +402,8 @@ tvct  via lbfgs
 ---
 
 <p align="center">
-  <a href="xray/README.md"><img src="xray/xray.png" width="860" alt="Left: a 120 kVp X-ray spectrum and two recoveries that agree on the continuum but disagree strongly about the tungsten K lines; right: 23 transmission readings and the fit with the first half-value layer marked"></a><br>
-  <b><a href="xray/README.md">xray</a></b> — X-ray spectrometry by attenuation: recover a 120 kVp tube spectrum from 23 transmission readings (NIST attenuation tables), and check what the data does <i>not</i> determine.<br>Check: at two smoothing weights the fits both sit inside the 0.3% noise and both recover HVL₁/HVL₂ and mean energy to 0.5%/1%/0.5% — while the recovered K-line share swings 0.32 → 0.06 (truth 0.10): beam quality is identifiable, the lines are not, and the spread is pinned in the test.
+  <a href="files/xray/README.md"><img src="files/xray/xray.png" width="860" alt="Left: a 120 kVp X-ray spectrum and two recoveries that agree on the continuum but disagree strongly about the tungsten K lines; right: 23 transmission readings and the fit with the first half-value layer marked"></a><br>
+  <b><a href="files/xray/README.md">xray</a></b> — X-ray spectrometry by attenuation: recover a 120 kVp tube spectrum from 23 transmission readings (NIST attenuation tables), and check what the data does <i>not</i> determine.<br>Check: at two smoothing weights the fits both sit inside the 0.3% noise and both recover HVL₁/HVL₂ and mean energy to 0.5%/1%/0.5% — while the recovered K-line share swings 0.32 → 0.06 (truth 0.10): beam quality is identifiable, the lines are not, and the spread is pinned in the test.
 </p>
 
 ```math
@@ -423,8 +423,8 @@ fit = @[p: [K], b: R]
 ---
 
 <p align="center">
-  <a href="denoise/README.md"><img src="denoise/denoise.png" width="860" alt="Five variational denoisers on one phantom: Tikhonov blurs, Laplacian rings, TV staircases, Huber-TV smooths, L1-TV shrugs off impulses"></a><br>
-  <b><a href="denoise/README.md">denoise</a></b> — the denoising family, one line apart; L1 fidelity shrugs off the impulses that pockmark every L2 method.<br>Check: the quadratic two match exact DCT closed forms, the nonlinear three match scipy.
+  <a href="files/denoise/README.md"><img src="files/denoise/denoise.png" width="860" alt="Five variational denoisers on one phantom: Tikhonov blurs, Laplacian rings, TV staircases, Huber-TV smooths, L1-TV shrugs off impulses"></a><br>
+  <b><a href="files/denoise/README.md">denoise</a></b> — the denoising family, one line apart; L1 fidelity shrugs off the impulses that pockmark every L2 method.<br>Check: the quadratic two match exact DCT closed forms, the nonlinear three match scipy.
 </p>
 
 ```math
@@ -440,8 +440,8 @@ l1_tv    = @[u: [N, N]] fid1(u) + lam_l1 * sum(sqrt(g2(u) + eps))
 ---
 
 <p align="center">
-  <a href="color/README.md"><img src="color/color.png" width="860" alt="The three color-matching lobes, and three reconstructed reflectance spectra sitting on their closed-form smoothest metamers"></a><br>
-  <b><a href="color/README.md">color</a></b> — spectral upsampling for rendering: the smoothest reflectance in [0, 1] whose three tristimulus integrals land on a target color.<br>Check: each spectrum matches the closed-form QP (R'' spanned by the lobes) to ~4e-6, energy to six decimals.
+  <a href="files/color/README.md"><img src="files/color/color.png" width="860" alt="The three color-matching lobes, and three reconstructed reflectance spectra sitting on their closed-form smoothest metamers"></a><br>
+  <b><a href="files/color/README.md">color</a></b> — spectral upsampling for rendering: the smoothest reflectance in [0, 1] whose three tristimulus integrals land on a target color.<br>Check: each spectrum matches the closed-form QP (R'' spanned by the lobes) to ~4e-6, energy to six decimals.
 </p>
 
 ```math
@@ -463,8 +463,8 @@ upsample via newton disc R: cheb(24) quad 40
 ## Geometry and motion
 
 <p align="center">
-  <a href="schwarz/README.md"><img src="schwarz/schwarz.png" width="860" alt="Schwarz P and Neovius triply periodic minimal surfaces found by minimising extracted area"></a><br>
-  <b><a href="schwarz/README.md">schwarz</a></b> — differentiable marching tetrahedra, no lookup table: minimise the area of the extracted surface and triply periodic minimal surfaces come out; two starts find Schwarz P and Neovius.<br>Check: an explicit welded triangulation agrees on the area, P lands on the published 2.345103, and the Euler characteristics give the published genera 3 and 9.
+  <a href="files/schwarz/README.md"><img src="files/schwarz/schwarz.png" width="860" alt="Schwarz P and Neovius triply periodic minimal surfaces found by minimising extracted area"></a><br>
+  <b><a href="files/schwarz/README.md">schwarz</a></b> — differentiable marching tetrahedra, no lookup table: minimise the area of the extracted surface and triply periodic minimal surfaces come out; two starts find Schwarz P and Neovius.<br>Check: an explicit welded triangulation agrees on the area, P lands on the published 2.345103, and the Euler characteristics give the published genera 3 and 9.
 </p>
 
 ```math
@@ -480,8 +480,8 @@ schwarz via lbfgs(200) start a: a0
 ---
 
 <p align="center">
-  <a href="dualcontour/README.md"><img src="dualcontour/dualcontour.png" width="520" alt="Dual contouring of a cube minus a ball, one vertex per cell"></a><br>
-  <b><a href="dualcontour/README.md">dualcontour</a></b> — an isosurface as one argmin: every cell's vertex is the least-squares point of its crossing-edge tangent planes (dual contouring).<br>Check: every vertex sits on the field's zero set, and the edge-degeneracy sliders are counted, not hidden.
+  <a href="files/dualcontour/README.md"><img src="files/dualcontour/dualcontour.png" width="520" alt="Dual contouring of a cube minus a ball, one vertex per cell"></a><br>
+  <b><a href="files/dualcontour/README.md">dualcontour</a></b> — an isosurface as one argmin: every cell's vertex is the least-squares point of its crossing-edge tangent planes (dual contouring).<br>Check: every vertex sits on the field's zero set, and the edge-degeneracy sliders are counted, not hidden.
 </p>
 
 ```math
@@ -497,8 +497,8 @@ surface via lbfgs(300)
 ---
 
 <p align="center">
-  <a href="transport/README.md"><img src="transport/transport.png" width="860" alt="Displacement interpolation carrying @ into lambda"></a><br>
-  <b><a href="transport/README.md">transport</a></b> — entropic optimal transport by its concave dual: 4,000 duals against a 3.96-million-entry kernel in ~2 s.<br>Check: matches a log-domain Sinkhorn fixed point entrywise.
+  <a href="files/transport/README.md"><img src="files/transport/transport.png" width="860" alt="Displacement interpolation carrying @ into lambda"></a><br>
+  <b><a href="files/transport/README.md">transport</a></b> — entropic optimal transport by its concave dual: 4,000 duals against a 3.96-million-entry kernel in ~2 s.<br>Check: matches a log-domain Sinkhorn fixed point entrywise.
 </p>
 
 ```math
@@ -513,8 +513,8 @@ plan = @+[f: [n], g: [m]] f . a + g . b
 ---
 
 <p align="center">
-  <a href="elastica/README.md"><img src="elastica/elastica.png" width="860" alt="The elastica pitchfork, buckled rod shapes, and the energy split at pi squared"></a><br>
-  <b><a href="elastica/README.md">elastica</a></b> — Euler buckling as a constrained selection: above &lambda;<sub>c</sub> = &pi;&sup2; the straight rod is a constrained saddle, and a cold start walks down to the buckled branch.<br>Check: the exact elliptic pitchfork &radic;&lambda; = 2K(sin &theta;<sub>m</sub>/2), and the closed-form Jacobi profile to 2e-9.
+  <a href="files/elastica/README.md"><img src="files/elastica/elastica.png" width="860" alt="The elastica pitchfork, buckled rod shapes, and the energy split at pi squared"></a><br>
+  <b><a href="files/elastica/README.md">elastica</a></b> — Euler buckling as a constrained selection: above &lambda;<sub>c</sub> = &pi;&sup2; the straight rod is a constrained saddle, and a cold start walks down to the buckled branch.<br>Check: the exact elliptic pitchfork &radic;&lambda; = 2K(sin &theta;<sub>m</sub>/2), and the closed-form Jacobi profile to 2e-9.
 </p>
 
 ```math
@@ -532,8 +532,8 @@ elastica via newton disc th: cheb(20) quad 48
 ---
 
 <p align="center">
-  <a href="catenoid/README.md"><img src="catenoid/catenoid.png" width="860" alt="Catenoid area against the Goldschmidt landmarks, and the necking cross-sections"></a><br>
-  <b><a href="catenoid/README.md">catenoid</a></b> — the soap film between two rings, swept across the Goldschmidt exchange to the existence limit; past it the witness refuses the aliased number and names the quadrature.<br>Check: the closed-form area and profile to 1e-4, H<sub>c</sub> = 1.3255, H<sub>g</sub> = 1.0554.
+  <a href="files/catenoid/README.md"><img src="files/catenoid/catenoid.png" width="860" alt="Catenoid area against the Goldschmidt landmarks, and the necking cross-sections"></a><br>
+  <b><a href="files/catenoid/README.md">catenoid</a></b> — the soap film between two rings, swept across the Goldschmidt exchange to the existence limit; past it the witness refuses the aliased number and names the quadrature.<br>Check: the closed-form area and profile to 1e-4, H<sub>c</sub> = 1.3255, H<sub>g</sub> = 1.0554.
 </p>
 
 ```math
@@ -551,8 +551,8 @@ catenoid via lbfgs(600) >> newton disc v: cheb(28) quad 64
 ---
 
 <p align="center">
-  <a href="allencahn/README.md"><img src="allencahn/allencahn.png" width="860" alt="The frustrated Allen-Cahn bridge, its conjugate twin, and the wall against the 1D tanh profile"></a><br>
-  <b><a href="allencahn/README.md">allencahn</a></b> — two phases forced to meet: the bridge is certified positive-definite, and the bare double well's u = 0 saddle is refused by name.<br>Check: the conjugate program agrees to 1e-12, and the wall matches the 1D tanh profile within 10%.
+  <a href="files/allencahn/README.md"><img src="files/allencahn/allencahn.png" width="860" alt="The frustrated Allen-Cahn bridge, its conjugate twin, and the wall against the 1D tanh profile"></a><br>
+  <b><a href="files/allencahn/README.md">allencahn</a></b> — two phases forced to meet: the bridge is certified positive-definite, and the bare double well's u = 0 saddle is refused by name.<br>Check: the conjugate program agrees to 1e-12, and the wall matches the 1D tanh profile within 10%.
 </p>
 
 ```math
@@ -572,8 +572,8 @@ ac via lbfgs(500) >> newton disc v: cheb(18, 18) quad 28
 ---
 
 <p align="center">
-  <a href="routes/README.md"><img src="routes/routes.png" width="860" alt="Three stable routes around three hills, and the seed that slid out of its class"></a><br>
-  <b><a href="routes/README.md">routes</a></b> — homotopy classes as starts: one functional, four seeded selections, three stable routes.<br>Check: an independent descent gains less than 6e-3 on each survivor, and the unstable class's escape is pinned, not narrated.
+  <a href="files/routes/README.md"><img src="files/routes/routes.png" width="860" alt="Three stable routes around three hills, and the seed that slid out of its class"></a><br>
+  <b><a href="files/routes/README.md">routes</a></b> — homotopy classes as starts: one functional, four seeded selections, three stable routes.<br>Check: an independent descent gains less than 6e-3 on each survivor, and the unstable class's escape is pinned, not narrated.
 </p>
 
 ```math
@@ -591,8 +591,8 @@ north via lbfgs(400) >> newton disc h: cheb(28) quad 240
 ---
 
 <p align="center">
-  <a href="geodesic/README.md"><img src="geodesic/geodesic.png" width="860" alt="Geodesics lensed around a hill, and hyperbolic geodesics on their exact circles"></a><br>
-  <b><a href="geodesic/README.md">geodesic</a></b> — the metric tensor is the program: a fan of 24 geodesics as one selection; swap one line and the same fan does hyperbolic geometry.<br>Check: scipy's geodesic-ODE solve to 3e-5, and the half-plane's exact circles.
+  <a href="files/geodesic/README.md"><img src="files/geodesic/geodesic.png" width="860" alt="Geodesics lensed around a hill, and hyperbolic geodesics on their exact circles"></a><br>
+  <b><a href="files/geodesic/README.md">geodesic</a></b> — the metric tensor is the program: a fan of 24 geodesics as one selection; swap one line and the same fan does hyperbolic geometry.<br>Check: scipy's geodesic-ODE solve to 3e-5, and the half-plane's exact circles.
 </p>
 
 ```math
@@ -610,8 +610,8 @@ geo via lbfgs
 ---
 
 <p align="center">
-  <a href="paths/README.md"><img src="paths/paths.png" width="860" alt="Terrain with two walls, the cost-to-goal field from one argmax, and the cells A* and Dijkstra settle"></a><br>
-  <b><a href="paths/README.md">paths</a></b> — pathfinding as a selection: the cost-to-goal field is one argmax (the LP dual of shortest path), and A*, Dijkstra and a Bellman recurrence are fast ways of reaching it.<br>Check: the recurrence, Dijkstra, scipy's LP solver and A* all agree to 0.0; the argmax lands 5e-5 away.
+  <a href="files/paths/README.md"><img src="files/paths/paths.png" width="860" alt="Terrain with two walls, the cost-to-goal field from one argmax, and the cells A* and Dijkstra settle"></a><br>
+  <b><a href="files/paths/README.md">paths</a></b> — pathfinding as a selection: the cost-to-goal field is one argmax (the LP dual of shortest path), and A*, Dijkstra and a Bellman recurrence are fast ways of reaching it.<br>Check: the recurrence, Dijkstra, scipy's LP solver and A* all agree to 0.0; the argmax lands 5e-5 away.
 </p>
 
 ```math
@@ -627,8 +627,8 @@ field = @+[u: [n, n]] mean(u - u[gi, gj])       -- the same field as one argmax
 ---
 
 <p align="center">
-  <a href="tsp/README.md"><img src="tsp/tsp.png" width="860" alt="The elastic ring annealing onto 40 cities, the tour it reads off beside 2-opt's, and a small instance where it misses the brute-force optimum"></a><br>
-  <b><a href="tsp/README.md">tsp</a></b> — the travelling salesman by annealed elastic net: a continuous relaxation of a combinatorial problem, warm-started through 25 shrinking temperatures.<br>Check: 0.4% from 2-opt's best of 20 on 40 cities; against brute force on ten 8-city instances it finds 4 exact optima and misses by up to 20% — the relaxation is not exact, and the captions say so.
+  <a href="files/tsp/README.md"><img src="files/tsp/tsp.png" width="860" alt="The elastic ring annealing onto 40 cities, the tour it reads off beside 2-opt's, and a small instance where it misses the brute-force optimum"></a><br>
+  <b><a href="files/tsp/README.md">tsp</a></b> — the travelling salesman by annealed elastic net: a continuous relaxation of a combinatorial problem, warm-started through 25 shrinking temperatures.<br>Check: 0.4% from 2-opt's best of 20 on 40 cities; against brute force on ten 8-city instances it finds 4 exact optima and misses by up to 20% — the relaxation is not exact, and the captions say so.
 </p>
 
 ```math
@@ -644,8 +644,8 @@ net = @[y: [M, 2]] b * mean(seg) - a * mean(att)
 ---
 
 <p align="center">
-  <a href="curves/README.md"><img src="curves/curves.png" width="860" alt="Catenary against a cosh, the Fermat ray pinned to the road, and the brachistochrone against the cycloid"></a><br>
-  <b><a href="curves/README.md">curves</a></b> — three variational classics, each one argmin over a function unknown.<br>Check: the chain matches the catenary to 1e-8, the bead rides the exact cycloid.
+  <a href="files/curves/README.md"><img src="files/curves/curves.png" width="860" alt="Catenary against a cosh, the Fermat ray pinned to the road, and the brachistochrone against the cycloid"></a><br>
+  <b><a href="files/curves/README.md">curves</a></b> — three variational classics, each one argmin over a function unknown.<br>Check: the chain matches the catenary to 1e-8, the bead rides the exact cycloid.
 </p>
 
 ```math
@@ -670,8 +670,8 @@ time via newton disc v: cheb(12) quad 64
 ---
 
 <p align="center">
-  <a href="nosecone/README.md"><img src="nosecone/nosecone.png" width="840" alt="Newton's minimal-resistance nose cone: the solved body of revolution with its flat nose disk, cross-sections against the exact 1685 curve, and drag bars where the solve ties the exact answer"></a><br>
-  <b><a href="nosecone/README.md">nosecone</a></b> — the oldest problem in the calculus of variations, with the famous flat-nose shoulder solved as a scalar unknown so the kink is a domain edge, not a feature a polynomial must bend around.<br>Check: drag 0.239558 matches scipy quadrature on Newton's exact parametric curve to 1e-4, the flat-nose radius lands on r0 = 0.2037, the profile hugs the exact curve within 2.4e-6, and the 45° shoulder slope emerges rather than being imposed.
+  <a href="files/nosecone/README.md"><img src="files/nosecone/nosecone.png" width="840" alt="Newton's minimal-resistance nose cone: the solved body of revolution with its flat nose disk, cross-sections against the exact 1685 curve, and drag bars where the solve ties the exact answer"></a><br>
+  <b><a href="files/nosecone/README.md">nosecone</a></b> — the oldest problem in the calculus of variations, with the famous flat-nose shoulder solved as a scalar unknown so the kink is a domain edge, not a feature a polynomial must bend around.<br>Check: drag 0.239558 matches scipy quadrature on Newton's exact parametric curve to 1e-4, the flat-nose radius lands on r0 = 0.2037, the profile hugs the exact curve within 2.4e-6, and the 45° shoulder slope emerges rather than being imposed.
 </p>
 
 ```math
@@ -692,8 +692,8 @@ cone via lbfgs(800) >> newton disc q: cheb(64) quad 200
 ---
 
 <p align="center">
-  <a href="swarm/README.md"><img src="swarm/swarm.png" width="760" alt="The swarm crossing: a vortex of 24 collision-constrained trajectories"></a><br>
-  <b><a href="swarm/README.md">swarm</a></b> — 24 agents crossing a ring under 15,732 pairwise separation constraints; the crossing becomes a vortex.<br>Check: the closest pair rides exactly on dmin, and scipy's SLSQP agrees to nine digits on a small instance.
+  <a href="files/swarm/README.md"><img src="files/swarm/swarm.png" width="760" alt="The swarm crossing: a vortex of 24 collision-constrained trajectories"></a><br>
+  <b><a href="files/swarm/README.md">swarm</a></b> — 24 agents crossing a ring under 15,732 pairwise separation constraints; the crossing becomes a vortex.<br>Check: the closest pair rides exactly on dmin, and scipy's SLSQP agrees to nine digits on a small instance.
 </p>
 
 ```math
@@ -711,8 +711,8 @@ traj = @[p: [T1, N, 2]] ((+[t] +[i] +[d] (p[t+1, i, d] - p[t, i, d])^2)
 ## Finance and stochastics
 
 <p align="center">
-  <a href="merton/README.md"><img src="merton/merton.png" width="640" alt="Merton's problem three ways: wealth fan under the learned policy, allocation and consumption against the closed form, and the value function"></a><br>
-  <b><a href="merton/README.md">merton</a></b> — one stochastic control problem solved in path space, by the HJB equation, and in closed form.<br>Check: the verification theorem says the three must agree, and they do.
+  <a href="files/merton/README.md"><img src="files/merton/merton.png" width="640" alt="Merton's problem three ways: wealth fan under the learned policy, allocation and consumption against the closed form, and the value function"></a><br>
+  <b><a href="files/merton/README.md">merton</a></b> — one stochastic control problem solved in path space, by the HJB equation, and in closed form.<br>Check: the verification theorem says the three must agree, and they do.
 </p>
 
 ```math
@@ -733,8 +733,8 @@ hjb via adam(0.003, 20000) disc h: cheb(6, 6) disc pc: cheb(4, 4) disc qc: cheb(
 ---
 
 <p align="center">
-  <a href="wiener/README.md"><img src="wiener/wiener.png" width="860" alt="GBM candles and paths, the learned hedge against Black-Scholes delta, the hedged P&L collapse, and the Kelly point"></a><br>
-  <b><a href="wiener/README.md">wiener</a></b> — selections under a Wiener process: a variance-optimal hedge rediscovers Black–Scholes from sampled paths alone.<br>Check: the Kelly bet lands on Merton's closed form, and the learned delta matches Black–Scholes.
+  <a href="files/wiener/README.md"><img src="files/wiener/wiener.png" width="860" alt="GBM candles and paths, the learned hedge against Black-Scholes delta, the hedged P&L collapse, and the Kelly point"></a><br>
+  <b><a href="files/wiener/README.md">wiener</a></b> — selections under a Wiener process: a variance-optimal hedge rediscovers Black–Scholes from sampled paths alone.<br>Check: the Kelly bet lands on Merton's closed form, and the learned delta matches Black–Scholes.
 </p>
 
 ```math
@@ -753,8 +753,8 @@ hedge via lbfgs disc h: cheb(8, 8) samples 2048
 ---
 
 <p align="center">
-  <a href="frontier/README.md"><img src="frontier/frontier.png" width="860" alt="The efficient frontier, long-only frontier, capital market line and tangency portfolio, with the long-only transition map"></a><br>
-  <b><a href="frontier/README.md">frontier</a></b> — Markowitz portfolio selection: the frontier traced by one sweep of constrained argmins.<br>Check: every portfolio matches its closed form (KKT, two-fund, tangency), and the long-only mandate matches scipy.
+  <a href="files/frontier/README.md"><img src="files/frontier/frontier.png" width="860" alt="The efficient frontier, long-only frontier, capital market line and tangency portfolio, with the long-only transition map"></a><br>
+  <b><a href="files/frontier/README.md">frontier</a></b> — Markowitz portfolio selection: the frontier traced by one sweep of constrained argmins.<br>Check: every portfolio matches its closed form (KKT, two-fund, tangency), and the long-only mandate matches scipy.
 </p>
 
 ```math
@@ -774,8 +774,8 @@ sharpe via lbfgs
 ## Learning
 
 <p align="center">
-  <a href="kan/README.md"><img src="kan/kan.png" width="860" alt="The three learned KAN edges overlapping sin(pi x), y squared, and an exponential"></a><br>
-  <b><a href="kan/README.md">kan</a></b> — a 27-parameter Kolmogorov–Arnold network recovers every part of exp(sin(pi x) + y²) as a readable curve.<br>Check: a sel-free forward pass generalises to 2e-6, and each learned edge matches its formula part with R² > 0.99.
+  <a href="files/kan/README.md"><img src="files/kan/kan.png" width="860" alt="The three learned KAN edges overlapping sin(pi x), y squared, and an exponential"></a><br>
+  <b><a href="files/kan/README.md">kan</a></b> — a 27-parameter Kolmogorov–Arnold network recovers every part of exp(sin(pi x) + y²) as a readable curve.<br>Check: a sel-free forward pass generalises to 2e-6, and each learned edge matches its formula part with R² > 0.99.
 </p>
 
 ```math
@@ -795,8 +795,8 @@ kan via lbfgs(8000) start A: A0, B: B0
 ---
 
 <p align="center">
-  <a href="diffusion/README.md"><img src="diffusion/diffusion.png" width="860" alt="Reverse diffusion trajectories resolving noise into the four conditioned sprite classes"></a><br>
-  <b><a href="diffusion/README.md">diffusion</a></b> — class-conditional DDPM from a 10-line residual MLP, trained twice: 8×8 pixels, and 32×32 images carried by 64 DCT coefficients.<br>Check: 32/32 samples drawn from pure noise classify as the class they were conditioned on, in both spaces.
+  <a href="files/diffusion/README.md"><img src="files/diffusion/diffusion.png" width="860" alt="Reverse diffusion trajectories resolving noise into the four conditioned sprite classes"></a><br>
+  <b><a href="files/diffusion/README.md">diffusion</a></b> — class-conditional DDPM from a 10-line residual MLP, trained twice: 8×8 pixels, and 32×32 images carried by 64 DCT coefficients.<br>Check: 32/32 samples drawn from pure noise classify as the class they were conditioned on, in both spaces.
 </p>
 
 ```math
@@ -816,8 +816,8 @@ fit via adam(0.003, 2000) batch 128
 ---
 
 <p align="center">
-  <a href="stories/README.md"><img src="stories/stories.png" width="860" alt="Held-out loss falling past the n-gram yardsticks, and the same story prompt continued at each checkpoint"></a><br>
-  <b><a href="stories/README.md">stories</a></b> — a transformer learns English in minutes: 1.4M parameters on TinyStories, trained as one argmin.<br>Check: the solved model equals an independent numpy forward pass to 1e-12 and beats every n-gram yardstick.
+  <a href="files/stories/README.md"><img src="files/stories/stories.png" width="860" alt="Held-out loss falling past the n-gram yardsticks, and the same story prompt continued at each checkpoint"></a><br>
+  <b><a href="files/stories/README.md">stories</a></b> — a transformer learns English in minutes: 1.4M parameters on TinyStories, trained as one argmin.<br>Check: the solved model equals an independent numpy forward pass to 1e-12 and beats every n-gram yardstick.
 </p>
 
 ```math
@@ -835,8 +835,8 @@ fit via adam(0.001, 350) batch 64 measure 1024
 ---
 
 <p align="center">
-  <a href="modern/README.md"><img src="modern/modern.png" width="760" alt="Per-head held-out attention with one head locked on j = i-1, and the held-out loss between the bigram bound and the order-2 oracle"></a><br>
-  <b><a href="modern/README.md">modern</a></b> — a modern Transformer block: tied embeddings, RoPE, grouped-query attention; one head locks onto exactly j = i−1 (the query itself carries the other half of the order-2 rule).<br>Check: a numpy forward pass agrees to 1e-15, and the rotary scores come out Toeplitz.
+  <a href="files/modern/README.md"><img src="files/modern/modern.png" width="760" alt="Per-head held-out attention with one head locked on j = i-1, and the held-out loss between the bigram bound and the order-2 oracle"></a><br>
+  <b><a href="files/modern/README.md">modern</a></b> — a modern Transformer block: tied embeddings, RoPE, grouped-query attention; one head locks onto exactly j = i−1 (the query itself carries the other half of the order-2 rule).<br>Check: a numpy forward pass agrees to 1e-15, and the rotary scores come out Toeplitz.
 </p>
 
 ```math
@@ -854,8 +854,8 @@ fit via adam(0.01, 500) batch 32
 ---
 
 <p align="center">
-  <a href="video/README.md"><img src="video/video.png" width="860" alt="Estimated flow over the clip, prediction error maps, flow error against ground truth, and the rate accounting bars"></a><br>
-  <b><a href="video/README.md">video</a></b> — next-frame prediction, the codec example's sequel: Horn and Schunck's 1981 optical-flow energy stated verbatim as a selection over two unknown fields, on a synthetic clip whose true motion is known exactly.<br>Check: SEL matches an independent CG solve to 2.5e-4 px, the flow recovers the true pan to 0.13 px, prediction is worth 19 dB — and the accounting shows dense motion costing more than it saves, while block motion brings the clip to 35% of all-intra.
+  <a href="files/video/README.md"><img src="files/video/video.png" width="860" alt="Estimated flow over the clip, prediction error maps, flow error against ground truth, and the rate accounting bars"></a><br>
+  <b><a href="files/video/README.md">video</a></b> — next-frame prediction, the codec example's sequel: Horn and Schunck's 1981 optical-flow energy stated verbatim as a selection over two unknown fields, on a synthetic clip whose true motion is known exactly.<br>Check: SEL matches an independent CG solve to 2.5e-4 px, the flow recovers the true pan to 0.13 px, prediction is worth 19 dB — and the accounting shows dense motion costing more than it saves, while block motion brings the clip to 35% of all-intra.
 </p>
 
 ```math
@@ -873,8 +873,8 @@ flow = @[u: [n, n], v: [n, n]]
 ---
 
 <p align="center">
-  <a href="circuit/README.md"><img src="circuit/circuit.png" width="860" alt="Ladder resistance converging to the golden-ratio conjugate, the bridge's diode operating points on Shockley's curve, the rectifier transient against Radau, and the tunnel diode's two co-content wells"></a><br>
-  <b><a href="circuit/README.md">circuit</a></b> — four steps into SPICE territory, each one selection: Maxwell's minimum-heat theorem for a resistor ladder, a diode bridge solved as a convex co-content argmin, the rectifier's whole .TRAN as a single function unknown, and a tunnel diode marking where bistability ends the variational story.<br>Check: ladder == nodal solve == continued fraction (1e-10, heading for the golden-ratio conjugate); bridge |KCL| = 6e-11 with scipy's Newton pinned failing from a start the convex argmin shrugs off; rectifier vs stiff Radau 2.1e-3; both tunnel wells on the load line's roots.
+  <a href="files/circuit/README.md"><img src="files/circuit/circuit.png" width="860" alt="Ladder resistance converging to the golden-ratio conjugate, the bridge's diode operating points on Shockley's curve, the rectifier transient against Radau, and the tunnel diode's two co-content wells"></a><br>
+  <b><a href="files/circuit/README.md">circuit</a></b> — four steps into SPICE territory, each one selection: Maxwell's minimum-heat theorem for a resistor ladder, a diode bridge solved as a convex co-content argmin, the rectifier's whole .TRAN as a single function unknown, and a tunnel diode marking where bistability ends the variational story.<br>Check: ladder == nodal solve == continued fraction (1e-10, heading for the golden-ratio conjugate); bridge |KCL| = 6e-11 with scipy's Newton pinned failing from a start the convex argmin shrugs off; rectifier vs stiff Radau 2.1e-3; both tunnel wells on the load line's roots.
 </p>
 
 ```math
@@ -889,8 +889,8 @@ bridge = @[v: [nf]] 0.5 * sum(gr * (Br v + sr)^2)
 ---
 
 <p align="center">
-  <a href="tline/README.md"><img src="tline/tline.png" width="860" alt="Coax potential from the argmin, the lossy standing wave on its closed form, the single-stub walk to the Smith chart's center, and the broadband match above Fano's floor"></a><br>
-  <b><a href="tline/README.md">tline</a></b> — the argmins hiding in the telegrapher's equations: the coax's Z0 as a ratio of two energy argmins (Dirichlet and its magnetostatic dual), the lossy line's steady state as one least-squares selection, single-stub matching walked on an actual Smith chart to its center, and broadband matching as a minimax selection pressed against Fano's integral limit.<br>Check: C and L on the log closed forms (2.2e-9 / 6.7e-11) with LC = mu eps; Z_in on the tanh transformation and the standing wave on the two-wave form (2.2e-16 / 4.2e-16); the stub argmin on the Smith chart's own solution at |Gamma| = 6e-32; the minimax equal to 60-start Nelder-Mead (3.4e-9), above Fano's floor, within the integral budget.
+  <a href="files/tline/README.md"><img src="files/tline/tline.png" width="860" alt="Coax potential from the argmin, the lossy standing wave on its closed form, the single-stub walk to the Smith chart's center, and the broadband match above Fano's floor"></a><br>
+  <b><a href="files/tline/README.md">tline</a></b> — the argmins hiding in the telegrapher's equations: the coax's Z0 as a ratio of two energy argmins (Dirichlet and its magnetostatic dual), the lossy line's steady state as one least-squares selection, single-stub matching walked on an actual Smith chart to its center, and broadband matching as a minimax selection pressed against Fano's integral limit.<br>Check: C and L on the log closed forms (2.2e-9 / 6.7e-11) with LC = mu eps; Z_in on the tanh transformation and the standing wave on the two-wave form (2.2e-16 / 4.2e-16); the stub argmin on the Smith chart's own solution at |Gamma| = 6e-32; the minimax equal to 60-start Nelder-Mead (3.4e-9), above Fano's floor, within the integral budget.
 </p>
 
 ```math
@@ -907,8 +907,8 @@ match = @[d: R, ls: R]
 ---
 
 <p align="center">
-  <a href="overdrive/README.md"><img src="overdrive/overdrive.png" width="840" alt="Op-amp diode soft-clipper at three drive levels: output waveforms, virtual-ground error and diode conduction, hysteresis loops, and the odd-only harmonic spectrum"></a><br>
-  <b><a href="overdrive/README.md">overdrive</a></b> — a Tube Screamer-style op-amp diode clipper, the whole cycle as one KCL least-squares selection with a periodicity constraint, rendered to a playable note (<a href="overdrive/overdrive.wav">overdrive.wav</a>).<br>Check: the waveform matches scipy's integration of the same ODE to its periodic steady state (~2e-5), the clean gain lands on the RC closed form to 1%, THD climbs 9.4% → 17.9% with drive, and every even harmonic sits at the −100 dB floor.
+  <a href="files/overdrive/README.md"><img src="files/overdrive/overdrive.png" width="840" alt="Op-amp diode soft-clipper at three drive levels: output waveforms, virtual-ground error and diode conduction, hysteresis loops, and the odd-only harmonic spectrum"></a><br>
+  <b><a href="files/overdrive/README.md">overdrive</a></b> — a Tube Screamer-style op-amp diode clipper, the whole cycle as one KCL least-squares selection with a periodicity constraint, rendered to a playable note (<a href="files/overdrive/overdrive.wav">overdrive.wav</a>).<br>Check: the waveform matches scipy's integration of the same ODE to its periodic steady state (~2e-5), the clean gain lands on the RC closed form to 1%, THD climbs 9.4% → 17.9% with drive, and every even harmonic sits at the −100 dB floor.
 </p>
 
 ```math
@@ -934,8 +934,8 @@ overdrive via lbfgs(600) >> newton disc u: cheb(128) quad 320
 ---
 
 <p align="center">
-  <a href="schmitt/README.md"><img src="schmitt/schmitt.png" width="840" alt="Plain NOT gate vs Schmitt trigger on one slow noisy ramp: the plain gate chatters through the threshold while positive feedback snaps once, and the transfer curves show the bounce loops against a single hysteresis loop"></a><br>
-  <b><a href="schmitt/README.md">schmitt</a></b> — a plain inverting gate and a Schmitt trigger on the same slow noisy ramp, both gate ODEs solved whole; the bistable trigger needs a staged solve, seeded with the memoryless gate's solution, to escape a wrong-switch-time local minimum.<br>Check: both waveforms match scipy's integration within 0.05 V, the plain gate's transitions carry >1.5 V of excess travel vs <0.05 V for the trigger, and the trigger switches exactly at its own VT+ = 2.01 V and VT− = 1.29 V.
+  <a href="files/schmitt/README.md"><img src="files/schmitt/schmitt.png" width="840" alt="Plain NOT gate vs Schmitt trigger on one slow noisy ramp: the plain gate chatters through the threshold while positive feedback snaps once, and the transfer curves show the bounce loops against a single hysteresis loop"></a><br>
+  <b><a href="files/schmitt/README.md">schmitt</a></b> — a plain inverting gate and a Schmitt trigger on the same slow noisy ramp, both gate ODEs solved whole; the bistable trigger needs a staged solve, seeded with the memoryless gate's solution, to escape a wrong-switch-time local minimum.<br>Check: both waveforms match scipy's integration within 0.05 V, the plain gate's transitions carry >1.5 V of excess travel vs <0.05 V for the trigger, and the trigger switches exactly at its own VT+ = 2.01 V and VT− = 1.29 V.
 </p>
 
 ```math
@@ -957,8 +957,8 @@ schmitt = @[h: R -> R] gate_res(h, beta_s)
 ---
 
 <p align="center">
-  <a href="pll/README.md"><img src="pll/pll.png" width="860" alt="The found phase detectors at three noise levels against the textbook sin and the theory curve -p'/p: as the noise grows, the selected harmonics bend away from sin and onto the theory curve, with the held-out win growing to 6.6%"></a><br>
-  <b><a href="pll/README.md">pll</a></b> — a phase-locked loop twice over: the loop gains tuned by differentiating through the whole loop, lock-in included; then the textbook sin detector replaced by four free harmonics across 128 drifting loops, and the calculus bends them onto -p'/p, the optimal detector for the wrapped noise density -- a formula the program is never given.<br>Check: an independent numpy re-simulation re-measures every reported objective to 1e-9, the tuned gains fall as the noise rises, the found detector never loses to sin held out on 30 fresh batches (+1.8% at noise 0.6, +6.6% at 1.0), and it correlates with the theory curve at r > 0.98 where the data constrains it.
+  <a href="files/pll/README.md"><img src="files/pll/pll.png" width="860" alt="The found phase detectors at three noise levels against the textbook sin and the theory curve -p'/p: as the noise grows, the selected harmonics bend away from sin and onto the theory curve, with the held-out win growing to 6.6%"></a><br>
+  <b><a href="files/pll/README.md">pll</a></b> — a phase-locked loop twice over: the loop gains tuned by differentiating through the whole loop, lock-in included; then the textbook sin detector replaced by four free harmonics across 128 drifting loops, and the calculus bends them onto -p'/p, the optimal detector for the wrapped noise density -- a formula the program is never given.<br>Check: an independent numpy re-simulation re-measures every reported objective to 1e-9, the tuned gains fall as the noise rises, the found detector never loses to sin held out on 30 fresh batches (+1.8% at noise 0.6, +6.6% at 1.0), and it correlates with the theory curve at r > 0.98 where the data constrains it.
 </p>
 
 ```math
@@ -979,8 +979,8 @@ best via adam(0.003, 200) >> lbfgs start b: [a[0], 0.0, 0.0, 0.0, a[1]]
 ---
 
 <p align="center">
-  <a href="lqr/README.md"><img src="lqr/lqr.png" width="860" alt="The LQR trajectory settling to the origin, and the argmin's control sequence lying exactly on the Riccati dynamic-programming solution"></a><br>
-  <b><a href="lqr/README.md">lqr</a></b> — finite-horizon optimal control as one argmin: a double integrator driven to the origin, the trajectory defined by the recurrence so every candidate control sequence is dynamically feasible (single shooting), against the backward Riccati recursion run independently.<br>Check: controls, trajectory and objective match dynamic programming to 8.7e-14 / 1.1e-14 / 2.8e-14; the strictly convex quadratic solves in newton's first step, Hessian certified positive definite.
+  <a href="files/lqr/README.md"><img src="files/lqr/lqr.png" width="860" alt="The LQR trajectory settling to the origin, and the argmin's control sequence lying exactly on the Riccati dynamic-programming solution"></a><br>
+  <b><a href="files/lqr/README.md">lqr</a></b> — finite-horizon optimal control as one argmin: a double integrator driven to the origin, the trajectory defined by the recurrence so every candidate control sequence is dynamically feasible (single shooting), against the backward Riccati recursion run independently.<br>Check: controls, trajectory and objective match dynamic programming to 8.7e-14 / 1.1e-14 / 2.8e-14; the strictly convex quadratic solves in newton's first step, Hessian certified positive definite.
 </p>
 
 ```math
@@ -996,8 +996,8 @@ lqr = @[u: [H, 1]]
 ---
 
 <p align="center">
-  <a href="bec/README.md"><img src="bec/bec.png" width="860" alt="Condensate density with eight vortex cores, superfluid current streamlines circulating around each, and the phase field's 2-pi pinwheels"></a><br>
-  <b><a href="bec/README.md">bec</a></b> — a rotating Bose-Einstein condensate: the Gross-Pitaevskii energy over a complex order parameter, with a continuum norm constraint: the seed places eight quantised vortices — one central, seven in a ring — and the minimiser relaxes them; no lower state was found from ten independent layouts.<br>Check: the norm and energy re-measured by trapezoid rule, the walls carry no density (the check that catches a truncating box), and the phase circulation around every core is +1.0000 exactly.
+  <a href="files/bec/README.md"><img src="files/bec/bec.png" width="860" alt="Condensate density with eight vortex cores, superfluid current streamlines circulating around each, and the phase field's 2-pi pinwheels"></a><br>
+  <b><a href="files/bec/README.md">bec</a></b> — a rotating Bose-Einstein condensate: the Gross-Pitaevskii energy over a complex order parameter, with a continuum norm constraint: the seed places eight quantised vortices — one central, seven in a ring — and the minimiser relaxes them; no lower state was found from ten independent layouts.<br>Check: the norm and energy re-measured by trapezoid rule, the walls carry no density (the check that catches a truncating box), and the phase circulation around every core is +1.0000 exactly.
 </p>
 
 ```math
@@ -1021,8 +1021,8 @@ bec via lbfgs disc u: cheb(34, 34), v: cheb(34, 34) quad 50
 ---
 
 <p align="center">
-  <a href="codec/README.md"><img src="codec/codec.png" width="860" alt="Grace Hopper's portrait, the VAE codec's reconstruction, and PCA at the same bit budget, with detail crops"></a><br>
-  <b><a href="codec/README.md">codec</a></b> — a VAE trained on one image's own 32x32 patches, shipped decoder and all: the four-line ELBO uses the runtime's reparameterised draws and closed-form KL.<br>Check: the shipped numpy decoder matches SEL's forward pass to 2e-15, and the VAE beats PCA at the same bit budget by 1.0 dB — while the README's accounting keeps the losses: JPEG wins at every size tried, PCA wins on smooth photographic content, and bit allocation wins nothing because the KL already whitened the latents.
+  <a href="files/codec/README.md"><img src="files/codec/codec.png" width="860" alt="Grace Hopper's portrait, the VAE codec's reconstruction, and PCA at the same bit budget, with detail crops"></a><br>
+  <b><a href="files/codec/README.md">codec</a></b> — a VAE trained on one image's own 32x32 patches, shipped decoder and all: the four-line ELBO uses the runtime's reparameterised draws and closed-form KL.<br>Check: the shipped numpy decoder matches SEL's forward pass to 2e-15, and the VAE beats PCA at the same bit budget by 1.0 dB — while the README's accounting keeps the losses: JPEG wins at every size tried, PCA wins on smooth photographic content, and bit allocation wins nothing because the KL already whitened the latents.
 </p>
 
 ```math
@@ -1040,8 +1040,8 @@ elbo = @ E[(x, e) ~ Dtr] (sum((g(z) - x)^2) / (2 s2) + +[i: 0..K-1] KL(N(mu[i], 
 ---
 
 <p align="center">
-  <a href="transformer/README.md"><img src="transformer/transformer.png" width="520" alt="The trained attention map"></a><br>
-  <b><a href="transformer/README.md">transformer</a></b> — a causal LM in 30 lines; attention finds the one position that matters.<br>Check: beats the bigram bound without beating the oracle (the mask does not leak).
+  <a href="files/transformer/README.md"><img src="files/transformer/transformer.png" width="520" alt="The trained attention map"></a><br>
+  <b><a href="files/transformer/README.md">transformer</a></b> — a causal LM in 30 lines; attention finds the one position that matters.<br>Check: beats the bigram bound without beating the oracle (the mask does not leak).
 </p>
 
 ```math
@@ -1058,8 +1058,8 @@ fit via adam(0.01, 500) batch 32
 ---
 
 <p align="center">
-  <a href="router/README.md"><img src="router/router.png" width="860" alt="Left: the routing distribution over blocks per query position, exactly one-hot, on the block holding the far source at most positions. Right: held-out loss bars for routing, dense and pooled attention against the chance and oracle lines."></a><br>
-  <b><a href="router/README.md">router</a></b> — attention that routes: a pooled block summary picks WHERE to look, exact attention does the reading; top-1 at inference, so a query reads W + K + B positions, not L.<br>Check: beats mean-pooled blocks on 3/3 seeds; the per-position loss sits at the oracle exactly where the router picks the right block and near chance where it misses; forcing top-1 routing changes the loss by 0.00000; a numpy replica matches the solved model to 1e-15.
+  <a href="files/router/README.md"><img src="files/router/router.png" width="860" alt="Left: the routing distribution over blocks per query position, exactly one-hot, on the block holding the far source at most positions. Right: held-out loss bars for routing, dense and pooled attention against the chance and oracle lines."></a><br>
+  <b><a href="files/router/README.md">router</a></b> — attention that routes: a pooled block summary picks WHERE to look, exact attention does the reading; top-1 at inference, so a query reads W + K + B positions, not L.<br>Check: beats mean-pooled blocks on 3/3 seeds; the per-position loss sits at the oracle exactly where the router picks the right block and near chance where it misses; forcing top-1 routing changes the loss by 0.00000; a numpy replica matches the solved model to 1e-15.
 </p>
 
 ```math
@@ -1075,8 +1075,8 @@ y[i] = xs[i] + yf[i] + yc[i]
 ---
 
 <p align="center">
-  <a href="slowrl/README.md"><img src="slowrl/slowrl.png" width="860" alt="Left: held-out loss per round falling from chance to 0.834 with the reward spread flat for two rounds then exploding exactly when the loss dives. Right: the final routing policy tracking the blocks that hold the far source."></a><br>
-  <b><a href="slowrl/README.md">slowrl</a></b> — a slow pathway: the routing table is data, no gradient flows through it; GRPO moves it on the model's own prediction loss while adam trains the predictor underneath.<br>Check: the group's rewards are flat until the fast pathway makes routing consequential (spread ×1352 at round 2), loss falls from chance 1.388 to 0.834, and the frozen-predictor reward evals match a numpy replica to 1e-15.
+  <a href="files/slowrl/README.md"><img src="files/slowrl/slowrl.png" width="860" alt="Left: held-out loss per round falling from chance to 0.834 with the reward spread flat for two rounds then exploding exactly when the loss dives. Right: the final routing policy tracking the blocks that hold the far source."></a><br>
+  <b><a href="files/slowrl/README.md">slowrl</a></b> — a slow pathway: the routing table is data, no gradient flows through it; GRPO moves it on the model's own prediction loss while adam trains the predictor underneath.<br>Check: the group's rewards are flat until the fast pathway makes routing consequential (spread ×1352 at round 2), loss falls from chance 1.388 to 0.834, and the frozen-predictor reward evals match a numpy replica to 1e-15.
 </p>
 
 ```math
@@ -1092,8 +1092,8 @@ y[i] = xs[i] + yf[i] + yc[i]
 ---
 
 <p align="center">
-  <a href="grpo/README.md"><img src="grpo/grpo.png" width="760" alt="GRPO learning curves and final policy"></a><br>
-  <b><a href="grpo/README.md">grpo</a></b> — GRPO in 25 lines; the flat rows where the policy never finds the answer are the sparse-reward story.<br>Check: the surrogate's gradient matches the policy-gradient formula to 1e-12.
+  <a href="files/grpo/README.md"><img src="files/grpo/grpo.png" width="760" alt="GRPO learning curves and final policy"></a><br>
+  <b><a href="files/grpo/README.md">grpo</a></b> — GRPO in 25 lines; the flat rows where the policy never finds the answer are the sparse-reward story.<br>Check: the surrogate's gradient matches the policy-gradient formula to 1e-12.
 </p>
 
 ```math
@@ -1112,8 +1112,8 @@ curve[k]  = score(th[k])
 ---
 
 <p align="center">
-  <a href="zoo/README.md"><img src="zoo/zoo.png" width="760" alt="The post-training zoo frontier"></a><br>
-  <b><a href="zoo/README.md">zoo</a></b> — nine post-training methods: eight share one reward-vs-KL frontier, reference-free SimPO sits below it.<br>Check: every preference loss matches an independent scipy optimisation.
+  <a href="files/zoo/README.md"><img src="files/zoo/zoo.png" width="760" alt="The post-training zoo frontier"></a><br>
+  <b><a href="files/zoo/README.md">zoo</a></b> — nine post-training methods: eight share one reward-vs-KL frontier, reference-free SimPO sits below it.<br>Check: every preference loss matches an independent scipy optimisation.
 </p>
 
 ```math
@@ -1130,8 +1130,8 @@ curveRF[k] = score(thRF[k])
 ---
 
 <p align="center">
-  <a href="hello/README.md"><img src="hello/hello.png" width="520" alt="The bigram transition matrix"></a><br>
-  <b><a href="hello/README.md">hello</a></b> — the first program: a bigram of Shakespeare, and what it learned.
+  <a href="files/hello/README.md"><img src="files/hello/hello.png" width="520" alt="The bigram transition matrix"></a><br>
+  <b><a href="files/hello/README.md">hello</a></b> — the first program: a bigram of Shakespeare, and what it learned.
 </p>
 
 ```math
@@ -1150,8 +1150,8 @@ fit   via adam(0.003, 4000) batch 256
 ## Solvers and machinery
 
 <p align="center">
-  <a href="optimizers/README.md"><img src="optimizers/optimizers.png" width="520" alt="Step rules on the Rosenbrock valley"></a><br>
-  <b><a href="optimizers/README.md">optimizers</a></b> — optimizers written in SEL (<code>via rule(step)</code>), raced down the Rosenbrock valley.<br>Check: the SEL sgd rule reproduces <code>via sgd</code> exactly.
+  <a href="files/optimizers/README.md"><img src="files/optimizers/optimizers.png" width="520" alt="Step rules on the Rosenbrock valley"></a><br>
+  <b><a href="files/optimizers/README.md">optimizers</a></b> — optimizers written in SEL (<code>via rule(step)</code>), raced down the Rosenbrock valley.<br>Check: the SEL sgd rule reproduces <code>via sgd</code> exactly.
 </p>
 
 ```math
@@ -1170,8 +1170,8 @@ fit via rule(mom) steps 500 start p: p0
 ---
 
 <p align="center">
-  <a href="bilevel/README.md"><img src="bilevel/bilevel.png" width="640" alt="Hyperparameter tuned through an inner solve"></a><br>
-  <b><a href="bilevel/README.md">bilevel</a></b> — differentiating <i>through</i> a solver: the ridge penalty tuned by gradient, not a grid.<br>Check: closed forms throughout, and scipy's scalar search lands on the same λ.
+  <a href="files/bilevel/README.md"><img src="files/bilevel/bilevel.png" width="640" alt="Hyperparameter tuned through an inner solve"></a><br>
+  <b><a href="files/bilevel/README.md">bilevel</a></b> — differentiating <i>through</i> a solver: the ridge penalty tuned by gradient, not a grid.<br>Check: closed forms throughout, and scipy's scalar search lands on the same λ.
 </p>
 
 ```math

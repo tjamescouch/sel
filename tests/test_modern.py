@@ -1,4 +1,4 @@
-"""examples/modern: tied embeddings, rotary positions and grouped-query
+"""examples/files/modern: tied embeddings, rotary positions and grouped-query
 attention — held to a plain-numpy forward pass, RoPE's relative-position
 property, and the order-2 corpus's information-theoretic bounds."""
 import importlib.util
@@ -14,7 +14,7 @@ pytest.importorskip("jax")
 
 import sel  # noqa: E402
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "modern"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "modern"
 _spec = importlib.util.spec_from_file_location("modern_reference", EX / "reference.py")
 reference = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(reference)

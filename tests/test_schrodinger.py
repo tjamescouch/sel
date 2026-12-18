@@ -15,7 +15,7 @@ pytest.importorskip("jax")
 
 import sel  # noqa: E402
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "schrodinger"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "schrodinger"
 
 
 def test_published_solution_usable_inside_st():

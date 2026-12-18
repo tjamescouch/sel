@@ -1,4 +1,4 @@
-"""examples/video: Horn-Schunck flow as a selection, and the P-frame
+"""examples/files/video: Horn-Schunck flow as a selection, and the P-frame
 accounting. The tests run a smaller clip (96x96, 6 frames, 2 refinement
 rounds) and hold the example to its claims: SEL matches an independent CG
 solution of the same quadratic, the refined flow recovers the known true
@@ -14,7 +14,7 @@ import pytest
 pytest.importorskip("jax")
 pytest.importorskip("matplotlib")
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "video"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "video"
 for name, mod in (("video_reference", "reference.py"),):
     _spec = importlib.util.spec_from_file_location(name, here / mod)
     reference = importlib.util.module_from_spec(_spec)

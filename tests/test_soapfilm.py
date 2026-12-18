@@ -1,6 +1,6 @@
 """The soap-film example: the SEL solution of the minimal-surface problem
 agrees with the independent finite-difference minimisation
-(examples/soapfilm/reference.py) on a smaller grid."""
+(examples/files/soapfilm/reference.py) on a smaller grid."""
 import importlib.util
 import pathlib
 
@@ -11,7 +11,7 @@ jax = pytest.importorskip("jax")
 
 import sel  # noqa: E402
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "soapfilm"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "soapfilm"
 
 _spec = importlib.util.spec_from_file_location("soapfilm_reference", EX / "reference.py")
 reference = importlib.util.module_from_spec(_spec)

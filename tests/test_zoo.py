@@ -14,7 +14,7 @@ from scipy.special import logsumexp  # noqa: E402
 
 import sel  # noqa: E402
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "zoo"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "zoo"
 
 
 @pytest.fixture(scope="module")

@@ -12,7 +12,7 @@ import pytest
 jax = pytest.importorskip("jax")
 pytest.importorskip("scipy")
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "bell"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "bell"
 
 
 def _load(name, path):

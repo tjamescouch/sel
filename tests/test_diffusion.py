@@ -1,5 +1,5 @@
 """The diffusion example: the sel-trained denoiser, sampled by the
-sel-free reverse loop (examples/diffusion/reference.py), produces the
+sel-free reverse loop (examples/files/diffusion/reference.py), produces the
 class it is conditioned on."""
 import importlib.util
 import pathlib
@@ -11,7 +11,7 @@ jax = pytest.importorskip("jax")
 
 import sel  # noqa: E402
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "diffusion"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "diffusion"
 
 _spec = importlib.util.spec_from_file_location("diffusion_reference", EX / "reference.py")
 reference = importlib.util.module_from_spec(_spec)

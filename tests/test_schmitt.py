@@ -10,7 +10,7 @@ import pytest
 jax = pytest.importorskip("jax")
 pytest.importorskip("scipy")
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "schmitt"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "schmitt"
 
 
 def test_the_trigger_snaps_once_and_the_plain_gate_bounces():

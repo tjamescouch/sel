@@ -11,7 +11,7 @@ pytest.importorskip("jax")
 
 import sel  # noqa: E402
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "catenoid"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "catenoid"
 _spec = importlib.util.spec_from_file_location("catenoid_reference", EX / "reference.py")
 reference = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(reference)

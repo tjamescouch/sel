@@ -1,5 +1,5 @@
 """The optimal-transport example: the SEL dual solve agrees with the
-independent log-domain Sinkhorn reference (examples/transport/reference.py),
+independent log-domain Sinkhorn reference (examples/files/transport/reference.py),
 here on a small instance."""
 import importlib.util
 import pathlib
@@ -11,7 +11,7 @@ pytest.importorskip("jax")
 
 import sel  # noqa: E402
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "transport"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "transport"
 EPS = 0.02
 
 _spec = importlib.util.spec_from_file_location("transport_reference", EX / "reference.py")

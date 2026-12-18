@@ -1,4 +1,4 @@
-"""examples/tline: transmission lines four ways. The coax's C and L each
+"""examples/files/tline: transmission lines four ways. The coax's C and L each
 from their own argmin against the log closed forms (and their product on
 the TEM duality LC = mu eps); the lossy telegrapher steady state against
 the tanh impedance transformation and the exact two-wave profile; the
@@ -13,7 +13,7 @@ import pytest
 
 pytest.importorskip("jax")
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "tline"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "tline"
 _spec = importlib.util.spec_from_file_location("tline_reference",
                                                here / "reference.py")
 reference = importlib.util.module_from_spec(_spec)

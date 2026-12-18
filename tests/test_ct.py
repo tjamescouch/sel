@@ -1,4 +1,4 @@
-"""examples/ct: computed tomography — Beer-Lambert, the Radon transform,
+"""examples/files/ct: computed tomography — Beer-Lambert, the Radon transform,
 filtered backprojection and the argmin that replaces it. Every route is held
 to an independent NumPy/SciPy reference, and the sinogram comes from the
 closed-form ellipse line integrals, not the projector being inverted."""
@@ -10,7 +10,7 @@ import pytest
 
 pytest.importorskip("jax")
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "ct"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "ct"
 _spec = importlib.util.spec_from_file_location("ct_reference", here / "reference.py")
 reference = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(reference)

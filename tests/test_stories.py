@@ -1,5 +1,5 @@
 """The stories example: the solved transformer agrees logit for logit with
-the independent numpy forward pass (examples/stories/reference.py), and the
+the independent numpy forward pass (examples/files/stories/reference.py), and the
 shared normalisation and n-gram yardsticks behave as stated. Runs on
 synthetic tokens so no corpus download is needed."""
 import importlib.util
@@ -12,7 +12,7 @@ pytest.importorskip("jax")
 
 import sel  # noqa: E402
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "stories"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "stories"
 
 _spec = importlib.util.spec_from_file_location("stories_reference", EX / "reference.py")
 reference = importlib.util.module_from_spec(_spec)

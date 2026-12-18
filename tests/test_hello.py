@@ -18,7 +18,7 @@ import sel.evaluator  # noqa: E402
 from sel import Program, SelError, load  # noqa: E402
 from sel.compiler import compile_file  # noqa: E402
 
-HELLO = Path(__file__).parent.parent / "examples" / "hello"
+HELLO = Path(__file__).parent.parent / "examples" / "files" / "hello"
 
 
 def markov(n=30000, seed=0):

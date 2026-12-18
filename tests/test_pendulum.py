@@ -11,7 +11,7 @@ from scipy.integrate import solve_ivp  # noqa: E402
 
 import sel  # noqa: E402
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "pendulum"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "pendulum"
 
 
 def test_pendulum_matches_rk45_from_near_the_saddle():

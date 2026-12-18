@@ -10,7 +10,7 @@ import pytest
 
 pytest.importorskip("jax")
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "denoise"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "denoise"
 _spec = importlib.util.spec_from_file_location("denoise_reference", here / "reference.py")
 reference = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(reference)

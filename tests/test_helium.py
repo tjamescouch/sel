@@ -9,7 +9,7 @@ import pytest
 
 pytest.importorskip("jax")
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "helium"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "helium"
 _spec = importlib.util.spec_from_file_location("helium_reference", here / "reference.py")
 reference = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(reference)

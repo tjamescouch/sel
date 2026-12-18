@@ -1,6 +1,6 @@
 """The dual-contouring example: the argmin's vertices sit on the surface
 of the field, measured entirely by the sel-free reference
-(examples/dualcontour/reference.py)."""
+(examples/files/dualcontour/reference.py)."""
 import importlib.util
 import pathlib
 
@@ -11,7 +11,7 @@ jax = pytest.importorskip("jax")
 
 import sel  # noqa: E402
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "dualcontour"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "dualcontour"
 
 _spec = importlib.util.spec_from_file_location("dualcontour_reference", EX / "reference.py")
 reference = importlib.util.module_from_spec(_spec)

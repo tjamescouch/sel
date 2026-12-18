@@ -1,4 +1,4 @@
-"""Merton's problem three ways (examples/merton): the path-space policy and
+"""Merton's problem three ways (examples/files/merton): the path-space policy and
 the HJB system must both land on the closed form, and on each other."""
 import importlib.util
 import pathlib
@@ -8,7 +8,7 @@ import pytest
 
 import sel
 
-HERE = pathlib.Path(__file__).parent.parent / "examples" / "merton"
+HERE = pathlib.Path(__file__).parent.parent / "examples" / "files" / "merton"
 
 spec = importlib.util.spec_from_file_location("merton_reference", HERE / "reference.py")
 reference = importlib.util.module_from_spec(spec)

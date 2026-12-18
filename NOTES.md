@@ -9,7 +9,7 @@ implementation settled.
 
 SPICE Newton-iterates Kirchhoff and keeps rescue heuristics for when Newton
 fails; circuit theory has had the variational answer since before the
-simulator existed. examples/circuit walks four steps in: Maxwell 1873 (a
+simulator existed. examples/files/circuit walks four steps in: Maxwell 1873 (a
 linear network's potentials minimise dissipated heat -- the ladder agrees
 with the nodal solve to 0.0 and rides the continued fraction to the
 golden-ratio conjugate), Millar 1951 (a diode bridge's co-content is
@@ -177,9 +177,9 @@ a discrete distribution (a policy); the samples are fixed within a step and
 fresh across steps and prompts. `std` and `var` are built in. Where blocks
 take one definition per line.
 
-`examples/grpo/` has GRPO in 25 lines, a harness that runs variants (Dr. GRPO,
+`examples/files/grpo/` has GRPO in 25 lines, a harness that runs variants (Dr. GRPO,
 clip-higher, RLOO, KL, group size, an exact-expectation oracle) as one-line
-edits, and the results: see `examples/grpo/README.md`. `examples/zoo/` extends
+edits, and the results: see `examples/files/grpo/README.md`. `examples/files/zoo/` extends
 this to nine methods across both the preference and policy-gradient families.
 
 ### v0.5: two-variable function unknowns (PDEs)
@@ -192,7 +192,7 @@ conditions need no constraints: write `u(x, y) = g(x, y) + x (1 - x) y (1 - y) v
 and the boundary values are exact by construction. Poisson on the unit
 square solves in one Newton step and matches the exact solution to 2e-4
 with an 8x8 surface (`tests/test_pde.py`). The flagship is
-`examples/soapfilm/`: the minimal-surface equation -- a nonlinear PDE -- in
+`examples/files/soapfilm/`: the minimal-surface equation -- a nonlinear PDE -- in
 three lines, cross-checked against a finite-difference solve.
 Not compiled (function unknowns become stubs, as in 1-D).
 
@@ -500,7 +500,7 @@ pricing an objective in natural units -- now just works.
 
 ### v0.9: bounds through the augmented Lagrangian, and an honest AL verdict
 
-Writing the Markowitz example (`examples/frontier/`) surfaced two witness
+Writing the Markowitz example (`examples/files/frontier/`) surfaced two witness
 problems on constrained solves, both fixed:
 
 * **Simple bounds now pass through the AL to L-BFGS-B.** `@[w: [N] >= 0]`
@@ -526,7 +526,7 @@ The example also reconfirmed the house rule from the zoo rounds: write
 objectives in units where they are O(1) -- returns as decimals, not
 percent -- because the convergence tolerance is relative to 1 + |f|.
 
-### v0.9: examples/curves -- three variational classics, by Grok
+### v0.9: examples/files/curves -- three variational classics, by Grok
 
 Three calculus-of-variations programs written by Grok against the public
 repo, folded in under the example convention with closed-form checks: the
@@ -541,7 +541,7 @@ vanish exactly at that threshold). A reviewing lesson recorded for free:
 the first check of the brachistochrone compared against the wrong cycloid
 branch and declared the solver 19% too fast; the solver was right.
 
-### v0.9: examples/denoise -- the denoising family, one line apart
+### v0.9: examples/files/denoise -- the denoising family, one line apart
 
 Contributed whole: five variational image denoisers (Tikhonov H1, Laplacian
 H2, isotropic TV/ROF, Huber-TV, robust L1-TV) on one 48x48 phantom, each a
@@ -553,7 +553,7 @@ nonlinear ones match an independent pure-NumPy/SciPy L-BFGS-B solve to
 the L1-fidelity book takes 6x less impulse damage than the L2 one.
 tests/test_denoise.py holds the compact versions.
 
-### v0.9: examples/vortex -- an exact 3D Navier-Stokes family
+### v0.9: examples/files/vortex -- an exact 3D Navier-Stokes family
 
 Contributed whole: the Burgers-Rott stretched vortex, the classic exact
 solution of the full 3D incompressible Navier-Stokes equations, at three
@@ -629,7 +629,7 @@ different answers. The fixes, by that theme:
 Computed indices under vmap (the tail of SEL-14) still clamp, JAX gather
 semantics; the guide documents it now. That is the one deliberate remainder.
 
-### v0.9: examples/wiener -- stochastic calculus as selection
+### v0.9: examples/files/wiener -- stochastic calculus as selection
 
 The Wiener process fits the language with nothing added: noise is a drawn
 vector (`E[z ~ N(zs, 1)]` -- the zeros vector shapes the draw, since shape
@@ -647,7 +647,7 @@ refuses to certify the kinked payoff and says to check the solution
 directly -- `check()` does, against reference.py and an out-of-sample
 numpy book whose risk the hedge collapses sevenfold.
 
-### v0.9: examples/merton -- one control problem, three routes, one answer
+### v0.9: examples/files/merton -- one control problem, three routes, one answer
 
 Merton's consumption-portfolio problem is the first example where two sel
 programs check *each other*, with the closed form as referee. `policy.sel`
@@ -675,7 +675,7 @@ is identified only where the paths go: the checks quantify agreement on
 the visited tube (10-90% wealth quantiles), because asserting anything
 off-tube would be testing extrapolation the objective never saw.
 
-### v0.9: examples/blowup -- a singularity's shape, found by selection
+### v0.9: examples/files/blowup -- a singularity's shape, found by selection
 
 Finite-time blow-up of u_t = u_xx + u^3: near the singularity the solution
 is self-similar, u = (T-t)^(-lam) F(x/sqrt(T-t)), and the profile F with
@@ -693,7 +693,7 @@ entangled path -- 15x the time and 10x the memory on report3's Dirichlet
 energy (a 26 GB allocation that OOM'd CI). Closures now fingerprint
 structurally: by syntax node, and recursively by what they capture.
 
-### v0.9: examples/nls3d -- two nonlinear eigenvalues at once
+### v0.9: examples/files/nls3d -- two nonlinear eigenvalues at once
 
 The 3D supercritical cubic NLS collapses in finite time, and the profile it
 collapses onto is complex: Q(y) = u + i w with a phase that winds at the
@@ -713,7 +713,7 @@ report NOT converged; the max-iteration exit now applies the same standard
 judgement as the line-search exits, measured at the point actually
 returned.
 
-### v0.9: examples/ct -- the inversion as an edit away from the closed form
+### v0.9: examples/files/ct -- the inversion as an edit away from the closed form
 
 Computed tomography in one file: Beer-Lambert turns photon counts into line
 integrals, the Radon transform is a pointwise 4-tensor (`A[v, t, i, j]`
@@ -756,7 +756,7 @@ eight punched cores, superfluid current circulating around each, and a
 ### v0.9: next-frame prediction -- the video example
 
 James's bedtime prompt: "ponder next frame prediction, and video
-encoders." The pondering became examples/video, because the codec round
+encoders." The pondering became examples/files/video, because the codec round
 left the exact right question: the decoder tax that killed the one-image
 VAE amortizes over a clip's many frames, and temporal prediction is where
 video codecs actually win. The motion estimate is itself a selection --
@@ -782,7 +782,7 @@ the residual -- the README names both limits.
 
 James asked whether the codec's losses were fundamental to VAEs or just
 our engineering. Measuring the two cheapest missing pieces answered more
-than expected, so they are folded into examples/codec with checks. An
+than expected, so they are folded into examples/files/codec with checks. An
 ideal-entropy-coder bound (empirical symbol entropies) cuts the latent
 rate 37-38% at identical quality on both images -- reported as a bound
 because JPEG's measured files include their Huffman stage, so raw-bit
@@ -811,7 +811,7 @@ patches of one big image. It can, in four lines of ELBO: the
 reparameterised z = mu + sd * e uses the runtime's fixed-noise sample
 average (the noise is just a data column paired with each patch), KL(N, N)
 is the closed-form builtin, and adam trains the ~200k-parameter
-encoder/decoder in 20 s. examples/codec counts every bit the codec would
+encoder/decoder in 20 s. examples/files/codec counts every bit the codec would
 ship -- quantised latents, 8-bit DC per patch, and the fp16 decoder
 weights, since a codec tuned to one image ships its model. The measured
 story, on matplotlib's bundled 512x600 Grace Hopper portrait: against PCA
@@ -859,7 +859,7 @@ reports how many and asserts the final stage converged.
 ### v0.9: pathfinding is an optimization problem -- the paths example
 
 James asked, going to bed, whether A* and pathfinding are optimization
-problems. examples/paths answers literally: on a weighted 4-neighbour
+problems. examples/files/paths answers literally: on a weighted 4-neighbour
 grid, the cost-to-goal field is computed twice in SEL -- as a Bellman
 value-iteration recurrence (`V[k] = min(V[k-1], c + near(V[k-1]))`, a
 closed form like ct's fbp, clamped indices making border cells their own
@@ -881,7 +881,7 @@ it deserves its own example with its own honesty story.
 
 ### v0.9: a real slice -- the dicom example
 
-examples/dicom runs [examples/ct](examples/ct/README.md)'s program, byte for byte,
+examples/files/dicom runs [examples/files/ct](examples/files/ct/README.md)'s program, byte for byte,
 on a real DICOM CT image (James's dicom_ct.py, restructured into the
 setup/solve/check/draw convention): the slice is converted from Hounsfield
 units to attenuation, virtually re-scanned with sub-sampled line integrals
@@ -1013,7 +1013,7 @@ definition builds exactly once per pass: the loss evaluation fell 53 s to
 9 s and the 500-step training run to 8.7 s (about 40x), with the loss and
 the trained objective matching the slow path to the last digit.
 
-With that, `examples/modern` graduates from a parked `.sel` file to a full
+With that, `examples/files/modern` graduates from a parked `.sel` file to a full
 example: a numpy float64 forward pass written from the formulas reproduces
 the held-out loss to 1e-15; the parameter list proves the embedding is tied
 (no unembedding matrix); on a constant input every head's pre-mask score

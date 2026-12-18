@@ -45,7 +45,7 @@ def test_compile_with_scalar_data(tmp_path):
 
 
 def test_run_the_transformer_example_end_to_end():
-    ex = pathlib.Path(__file__).resolve().parent.parent / "examples" / "transformer"
+    ex = pathlib.Path(__file__).resolve().parent.parent / "examples" / "files" / "transformer"
     if not (ex / "markov2.txt").exists():       # generate, don't skip (F40)
         r = subprocess.run([sys.executable, str(ex / "make_data.py")],
                            capture_output=True, text=True, timeout=600, cwd=ex)

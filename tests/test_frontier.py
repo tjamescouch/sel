@@ -10,7 +10,7 @@ import pytest
 
 pytest.importorskip("jax")
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "frontier"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "frontier"
 _spec = importlib.util.spec_from_file_location("frontier_reference", here / "reference.py")
 reference = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(reference)

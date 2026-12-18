@@ -1,8 +1,8 @@
-"""examples/tsp: the travelling salesman by annealed elastic net. The
+"""examples/files/tsp: the travelling salesman by annealed elastic net. The
 relaxation is not exact, so the tests pin what run.py measures: a known
 instance it solves to the brute-force optimum, a known instance it misses
 (the honesty half), and that every ring it produces reads off a valid tour.
-Small instances here; the example's 40-city run is examples/tsp/run.py."""
+Small instances here; the example's 40-city run is examples/files/tsp/run.py."""
 import importlib.util
 import pathlib
 import sys
@@ -12,7 +12,7 @@ import pytest
 
 pytest.importorskip("jax")
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "tsp"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "tsp"
 
 
 def load(name):

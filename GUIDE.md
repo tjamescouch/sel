@@ -18,7 +18,7 @@ fit via lbfgs                     -- optional: how to solve it
 ```
 pip install -e ".[test]"          # jax, numpy, scipy (+ pytest, pandas, pillow)
 pytest -m "not network"           # offline test suite
-python examples/hello/run.py      # hello world: Tiny Shakespeare
+python examples/files/hello/run.py      # hello world: Tiny Shakespeare
 ```
 
 | Command | Does |
@@ -630,7 +630,7 @@ p2 = p.edit(A="A[g] = R[g] - mean(R)")       # a program variant, no string surg
 `edit` replaces one definition by name, `where` blocks included; for a
 recurrence family the replacement's index picks the equation (`th="th[k] =
 ..."` leaves `th[0]` alone), and missing or ambiguous names raise.
-`examples/grpo/variants.py` builds all ten GRPO variants this way.
+`examples/files/grpo/variants.py` builds all ten GRPO variants this way.
 
 ---
 
@@ -651,7 +651,7 @@ initialisation, and exports through `jax.export` to StableHLO.
 Smooth nested selections compile: an inner `@[z: [n]] ...` becomes a Newton
 solve that is differentiable by the implicit function theorem
 (`solve_implicit` / `solve_kkt` in the generated prelude), so bilevel
-programs run as standalone JAX (see `examples/bilevel/`). Equality
+programs run as standalone JAX (see `examples/files/bilevel/`). Equality
 constraints compile through the KKT system; simple bounds (`x >= 0`) go to
 L-BFGS-B; general inequality constraints run the same augmented Lagrangian
 as the interpreter (`solve_al`). Function unknowns of any arity compile as a
@@ -829,7 +829,7 @@ mpc = @[u: [H, 1]] +[t] (||x[t+1]||^2 + 0.1 ||u[t]||^2)
   where x[t] = Am x[t-1] + Bm u[t-1], x[0] = x0
 ```
 
-**GRPO** (the whole algorithm; `examples/grpo/grpo.sel`)
+**GRPO** (the whole algorithm; `examples/files/grpo/grpo.sel`)
 
 ```sel
 pi(W, c)      = %[a] -W[c, a]

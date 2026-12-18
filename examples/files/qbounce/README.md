@@ -1,0 +1,43 @@
+# A neutron on a mirror: gravity's quantum states, in micrometres
+
+Drop an ultracold neutron onto a horizontal mirror and it cannot sit
+still: it occupies discrete bouncing states in the Earth's gravitational
+field, with energies in pico-electronvolts and wavefunctions tens of
+micrometres tall — quantum mechanics at a scale you could almost see.
+The ILL experiment (Nesvizhevsky et al., Nature 415, 297 (2002)) saw the
+neutron flux through a mirror–absorber slit switch on near 15 µm, the
+size of the ground state.
+
+```math
+E_n=\min_u \int_0^{Z_m}\Big(\tfrac12u'(z)^2+z\,u(z)^2\Big)dz\quad\text{s.t.}\quad\int u^2=1\ \big(\perp\text{ the states below}\big),\qquad E_n=\frac{-a_n}{2^{1/3}}
+```
+
+where $a_n$ are the zeros of the Airy function — the linear-potential
+Schrödinger problem is Airy's equation, so the solve has an exact
+yardstick to ten digits. One unit of $z$ is
+$(\hbar^2/m^2g)^{1/3}=7.40$ µm.
+
+```sel
+n2 = @[a2: R -> R] int[z: 0.0..Zm] (0.5 * dbz(a2)(z)^2 + z * bz(a2)(z)^2)
+  st int[z: 0.0..Zm] bz(a2)(z)^2 = 1,
+     int[z: 0.0..Zm] bz(a2)(z) * bz(a1)(z) = 0
+n2 via newton disc a2: cheb(48) quad 80 start a2: b2s
+```
+
+```
+python examples/files/qbounce/run.py          # ~15 s; writes qbounce.png
+```
+
+<img src="qbounce.png" width="760" alt="The three lowest neutron bouncing states drawn at their true scale in micrometres, each at its energy expressed as the classical turning height 13.7, 24.0 and 32.4 micrometres, with the classical turning line dashed.">
+
+**What is checked** (`run.py`, pinned in `tests/test_qbounce.py`):
+
+- The three eigenvalues equal the Airy zeros over $2^{1/3}$ to
+  **ten digits** (max error 2.4e-11), witnesses converged.
+- The length unit comes out of CODATA inputs at 7.394 µm, and the
+  classical turning heights are 13.72, 23.99 and 32.40 µm — the ground
+  state's 13.7 µm is the scale the ILL experiment measured, and its
+  energy is 1.41 peV.
+- Each wavefunction leaks past its classical turning height and dies
+  under it — visible in the picture, where each state crosses the
+  dashed classical line.

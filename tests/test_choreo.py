@@ -7,7 +7,7 @@ import numpy as np
 
 import sel
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "choreo"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "choreo"
 sys.path.insert(0, str(here))
 import reference  # noqa: E402
 

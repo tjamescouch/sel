@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("jax")
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "blowup"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "blowup"
 _spec = importlib.util.spec_from_file_location("blowup_reference", here / "reference.py")
 reference = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(reference)

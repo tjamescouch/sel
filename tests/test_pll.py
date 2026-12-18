@@ -8,7 +8,7 @@ import pytest
 
 pytest.importorskip("jax")
 
-here = pathlib.Path(__file__).resolve().parent.parent / "examples" / "pll"
+here = pathlib.Path(__file__).resolve().parent.parent / "examples" / "files" / "pll"
 _spec = importlib.util.spec_from_file_location("pll_run", here / "run.py")
 run = importlib.util.module_from_spec(_spec)
 sys.modules["pll_run"] = run

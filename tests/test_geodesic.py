@@ -1,6 +1,6 @@
 """The geodesic example: the energy-minimising fan satisfies the geodesic
 ODE of the bump metric, and the half-plane fan matches hyperbolic geometry's
-closed forms -- both via examples/geodesic/reference.py."""
+closed forms -- both via examples/files/geodesic/reference.py."""
 import importlib.util
 import pathlib
 
@@ -11,7 +11,7 @@ pytest.importorskip("jax")
 
 import sel  # noqa: E402
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "geodesic"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "geodesic"
 
 _spec = importlib.util.spec_from_file_location("geodesic_reference", EX / "reference.py")
 reference = importlib.util.module_from_spec(_spec)

@@ -1,5 +1,5 @@
 """The Maxwell example: the tensor-form least-squares solve agrees with the
-independent FDTD (Yee) reference (examples/maxwell/reference.py), and the
+independent FDTD (Yee) reference (examples/files/maxwell/reference.py), and the
 program's eta/epsilon contractions equal explicit numpy einsums of the
 solved tensor."""
 import importlib.util
@@ -12,7 +12,7 @@ pytest.importorskip("jax")
 
 import sel  # noqa: E402
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "maxwell"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "maxwell"
 
 _spec = importlib.util.spec_from_file_location("maxwell_reference", EX / "reference.py")
 reference = importlib.util.module_from_spec(_spec)

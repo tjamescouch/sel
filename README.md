@@ -54,10 +54,10 @@ be held to the math.
 ```
 pip install -e ".[test]"            # jax, numpy, scipy; pytest, pandas, pillow for the tests
 pytest -m "not network"             # offline suite, a few minutes on a laptop CPU
-python examples/hello/run.py        # hello world: a bigram model of Shakespeare, plus a sample
+python examples/files/hello/run.py        # hello world: a bigram model of Shakespeare, plus a sample
 ```
 
-The hello world, `examples/hello/shakespeare.sel`, is a complete training
+The hello world, `examples/files/hello/shakespeare.sel`, is a complete training
 program — data, model, objective, solver, held-out evaluation:
 
 ```
@@ -99,27 +99,27 @@ draw live in the browser: curves on their real axes, images with
 window/level, volumes you can scrub cut by cut.
 
 <p align="center">
-  <a href="examples/README.md"><img src="examples/vortex/vortex.png" width="830" alt="3D Navier-Stokes Burgers-Rott vortex: inward spiral and axial stretching, with the swirl profile matching the exact solution"></a>
+  <a href="examples/README.md"><img src="examples/files/vortex/vortex.png" width="830" alt="3D Navier-Stokes Burgers-Rott vortex: inward spiral and axial stretching, with the swirl profile matching the exact solution"></a>
 </p>
 
 <table align="center">
   <tr>
-    <td align="center"><a href="examples/maxwell/README.md"><img src="examples/maxwell/maxwell.png" width="410" alt="Maxwell in tensor form: the light cone found, not imposed"></a></td>
-    <td align="center"><a href="examples/swarm/README.md"><img src="examples/swarm/swarm.png" width="410" alt="The swarm crossing: 15,732 pairwise constraints, exactly active through the crossing"></a></td>
+    <td align="center"><a href="examples/files/maxwell/README.md"><img src="examples/files/maxwell/maxwell.png" width="410" alt="Maxwell in tensor form: the light cone found, not imposed"></a></td>
+    <td align="center"><a href="examples/files/swarm/README.md"><img src="examples/files/swarm/swarm.png" width="410" alt="The swarm crossing: 15,732 pairwise constraints, exactly active through the crossing"></a></td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><a href="examples/turing/README.md"><img src="examples/turing/turing.png" width="700" alt="Gray-Scott Turing patterns grown as one sel scan, and the feed and kill rates recovered from the pattern by the inverse fit"></a></td>
+    <td align="center" colspan="2"><a href="examples/files/turing/README.md"><img src="examples/files/turing/turing.png" width="700" alt="Gray-Scott Turing patterns grown as one sel scan, and the feed and kill rates recovered from the pattern by the inverse fit"></a></td>
   </tr>
 </table>
 
 | | What it shows |
 | --- | --- |
-| [`examples/hello/`](examples/hello/README.md) | A complete training program in 12 lines: Tiny Shakespeare, a bigram and an MLP — start here |
-| [`examples/soapfilm/`](examples/soapfilm/README.md) | A nonlinear PDE in three lines: the minimal surface over a wavy wire frame, cross-checked against a finite-difference solve |
-| [`examples/choreo/`](examples/choreo/README.md) | The three-body figure-eight as a strict local minimum of the action over a curve's Fourier coefficients, found from a Lissajous seed, the bodies staying on it under a sel-free Newton integration to 2e-6 |
-| [`examples/stories/`](examples/stories/README.md) | A transformer learns English over lunch: 1.4M parameters on TinyStories, trained as one argmin; the solved model equals an independent numpy forward pass to 1e-12 |
-| [`examples/vortex/`](examples/vortex/README.md) | The 3D Navier–Stokes Burgers–Rott vortex family at three viscosities, each circulation profile matching the exact closed form (to 2e-13) |
-| [`examples/ct/`](examples/ct/README.md) | Computed tomography in one file: the Radon transform, filtered backprojection, and the nonnegative-TV argmin that replaces it and halves its RMSE — all matching NumPy/SciPy to ~1e-12 |
+| [`examples/files/hello/`](examples/files/hello/README.md) | A complete training program in 12 lines: Tiny Shakespeare, a bigram and an MLP — start here |
+| [`examples/files/soapfilm/`](examples/files/soapfilm/README.md) | A nonlinear PDE in three lines: the minimal surface over a wavy wire frame, cross-checked against a finite-difference solve |
+| [`examples/files/choreo/`](examples/files/choreo/README.md) | The three-body figure-eight as a strict local minimum of the action over a curve's Fourier coefficients, found from a Lissajous seed, the bodies staying on it under a sel-free Newton integration to 2e-6 |
+| [`examples/files/stories/`](examples/files/stories/README.md) | A transformer learns English over lunch: 1.4M parameters on TinyStories, trained as one argmin; the solved model equals an independent numpy forward pass to 1e-12 |
+| [`examples/files/vortex/`](examples/files/vortex/README.md) | The 3D Navier–Stokes Burgers–Rott vortex family at three viscosities, each circulation profile matching the exact closed form (to 2e-13) |
+| [`examples/files/ct/`](examples/files/ct/README.md) | Computed tomography in one file: the Radon transform, filtered backprojection, and the nonnegative-TV argmin that replaces it and halves its RMSE — all matching NumPy/SciPy to ~1e-12 |
 
 …and 32 more — physics, imaging, geometry, finance, learning, control, solvers — in the
 **[example gallery](examples/README.md)**, each with its picture and the
@@ -128,7 +128,7 @@ independent check it carries.
 ## Compiles to standalone JAX
 
 ```
-sel compile examples/hello/shakespeare.sel -o hello.py     # runs without SEL
+sel compile examples/files/hello/shakespeare.sel -o hello.py     # runs without SEL
 ```
 
 The output is one readable Python file — a prelude of plain JAX helpers,

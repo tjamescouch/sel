@@ -1,4 +1,4 @@
-"""examples/lqr: finite-horizon LQR on a double integrator. The argmin
+"""examples/files/lqr: finite-horizon LQR on a double integrator. The argmin
 over the control sequence must land on the independent backward-Riccati
 (dynamic programming) solution: controls, rolled-out trajectory, and
 objective, all to 1e-9; and since the objective is a strictly convex
@@ -11,7 +11,7 @@ import pytest
 
 pytest.importorskip("jax")
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "lqr"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "lqr"
 _spec = importlib.util.spec_from_file_location("lqr_reference",
                                                here / "reference.py")
 reference = importlib.util.module_from_spec(_spec)

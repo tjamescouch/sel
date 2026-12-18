@@ -1,5 +1,5 @@
 """The minimal-surface example: both argmin results are measured by an
-independent explicit triangulation (examples/schwarz/reference.py) —
+independent explicit triangulation (examples/files/schwarz/reference.py) —
 area against the closed form and against the published Schwarz P
 constant, genus against the published topology."""
 import importlib.util
@@ -13,7 +13,7 @@ pytest.importorskip("scipy")
 
 import sel  # noqa: E402
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "schwarz"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "schwarz"
 
 _spec = importlib.util.spec_from_file_location("schwarz_reference", EX / "reference.py")
 reference = importlib.util.module_from_spec(_spec)

@@ -9,7 +9,7 @@ import pytest
 
 pytest.importorskip("jax")
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "h2plus"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "h2plus"
 _spec = importlib.util.spec_from_file_location("h2plus_reference", here / "reference.py")
 reference = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(reference)

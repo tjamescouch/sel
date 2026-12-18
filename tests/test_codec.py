@@ -1,4 +1,4 @@
-"""examples/codec: a VAE codec tuned to one image. The tests train a
+"""examples/files/codec: a VAE codec tuned to one image. The tests train a
 shorter run (4000 adam steps, ~8 s) and hold the codec to its claims: the
 shipped numpy decoder is SEL's forward pass row for row, quantisation and
 fp16 cost little, and the VAE beats PCA at the same latent budget -- the
@@ -13,7 +13,7 @@ import pytest
 pytest.importorskip("jax")
 pytest.importorskip("matplotlib")
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "codec"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "codec"
 _spec = importlib.util.spec_from_file_location("codec_reference", here / "reference.py")
 reference = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(reference)

@@ -1,6 +1,6 @@
 """The KAN example: the trained net generalises and its edges are the
 parts of the target formula, measured entirely by the sel-free
-reference (examples/kan/reference.py)."""
+reference (examples/files/kan/reference.py)."""
 import importlib.util
 import pathlib
 
@@ -11,7 +11,7 @@ jax = pytest.importorskip("jax")
 
 import sel  # noqa: E402
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "kan"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "kan"
 
 _spec = importlib.util.spec_from_file_location("kan_reference", EX / "reference.py")
 reference = importlib.util.module_from_spec(_spec)

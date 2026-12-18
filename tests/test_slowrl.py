@@ -9,7 +9,7 @@ import pytest
 
 pytest.importorskip("jax")
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "slowrl"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "slowrl"
 # every example ships a `reference` module; seed sys.modules with THIS
 # example's while run.py imports, and restore after, so whichever
 # example test ran first in the process does not win (CI, rest bucket)

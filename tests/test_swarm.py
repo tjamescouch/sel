@@ -1,6 +1,6 @@
 """The swarm example: the SEL augmented-Lagrangian solve of the
 collision-constrained trajectory problem agrees with scipy's SLSQP on the
-same small instance (examples/swarm/reference.py), and the separation
+same small instance (examples/files/swarm/reference.py), and the separation
 constraint is active, not violated."""
 import importlib.util
 import pathlib
@@ -12,7 +12,7 @@ pytest.importorskip("jax")
 
 import sel  # noqa: E402
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "swarm"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "swarm"
 
 _spec = importlib.util.spec_from_file_location("swarm_reference", EX / "reference.py")
 reference = importlib.util.module_from_spec(_spec)

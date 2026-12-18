@@ -1,8 +1,8 @@
-"""examples/paths: shortest paths as selections. The Bellman recurrence must
+"""examples/files/paths: shortest paths as selections. The Bellman recurrence must
 hit the exact Dijkstra fixed point, the argmax (the LP dual of shortest path)
 must match it, scipy's HiGHS on the same dual must match it, and A* must agree
 with all of them while settling fewer cells than Dijkstra. Smaller grid here
-for speed; the example's 32x32 runs in examples/paths/run.py."""
+for speed; the example's 32x32 runs in examples/files/paths/run.py."""
 import importlib.util
 import pathlib
 
@@ -11,7 +11,7 @@ import pytest
 
 pytest.importorskip("jax")
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "paths"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "paths"
 _spec = importlib.util.spec_from_file_location("paths_reference", here / "reference.py")
 reference = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(reference)

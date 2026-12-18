@@ -10,7 +10,7 @@ import pytest
 jax = pytest.importorskip("jax")
 pytest.importorskip("scipy")
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "nosecone"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "nosecone"
 
 
 def test_the_cone_finds_newtons_flat_nose_and_shoulder():

@@ -1,4 +1,4 @@
-"""examples/bec: the rotating Gross-Pitaevskii vortex lattice, tested at
+"""examples/files/bec: the rotating Gross-Pitaevskii vortex lattice, tested at
 full scale (minutes, so marked slow): the constraint and energy re-measured
 by trapezoid rule, and the quantised +1 winding of every seeded core."""
 import importlib.util
@@ -13,7 +13,7 @@ pytestmark = pytest.mark.slow
 pytest.importorskip("jax")
 pytest.importorskip("matplotlib")
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "bec"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "bec"
 sys.path.insert(0, str(here))
 _spec = importlib.util.spec_from_file_location("bec_run", here / "run.py")
 run = importlib.util.module_from_spec(_spec)

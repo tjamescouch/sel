@@ -10,7 +10,7 @@ import pytest
 jax = pytest.importorskip("jax")
 pytest.importorskip("scipy")
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "overdrive"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "overdrive"
 
 
 def test_the_overdrive_plays_its_steady_state():

@@ -1,4 +1,4 @@
-"""examples/circuit: four routes into SPICE territory, each a selection.
+"""examples/files/circuit: four routes into SPICE territory, each a selection.
 The tests run all four at example scale (the whole example takes ~10 s)
 and hold each to its independent reference: the ladder to the nodal solve
 and the continued fraction, the bridge to Kirchhoff assembled directly --
@@ -14,7 +14,7 @@ import pytest
 
 pytest.importorskip("jax")
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "circuit"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "circuit"
 _spec = importlib.util.spec_from_file_location("circuit_reference",
                                                here / "reference.py")
 reference = importlib.util.module_from_spec(_spec)

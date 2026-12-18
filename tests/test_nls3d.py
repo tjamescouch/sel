@@ -1,4 +1,4 @@
-"""examples/nls3d: the 3D supercritical cubic NLS self-similar collapse
+"""examples/files/nls3d: the 3D supercritical cubic NLS self-similar collapse
 profile Q(y) = u + i w and BOTH nonlinear eigenvalues (peak amplitude A,
 collapse rate b) solved jointly, each branch verified against independent
 SciPy RK45 shooting + root-finding on the radiation condition."""
@@ -12,7 +12,7 @@ import pytest
 
 import sel
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "nls3d"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "nls3d"
 spec = importlib.util.spec_from_file_location("nls3d_reference", here / "reference.py")
 reference = importlib.util.module_from_spec(spec)
 sys.modules["nls3d_reference"] = reference

@@ -1,5 +1,5 @@
 """The Turing-pattern example: the SEL scan equals the plain numpy reference
-loop (examples/turing/reference.py) step for step, and the inverse problem
+loop (examples/files/turing/reference.py) step for step, and the inverse problem
 recovers the true feed/kill rates by differentiating through the rollout."""
 import importlib.util
 import pathlib
@@ -11,7 +11,7 @@ pytest.importorskip("jax")
 
 import sel  # noqa: E402
 
-EX = pathlib.Path(__file__).parent.parent / "examples" / "turing"
+EX = pathlib.Path(__file__).parent.parent / "examples" / "files" / "turing"
 
 _spec = importlib.util.spec_from_file_location("turing_reference", EX / "reference.py")
 reference = importlib.util.module_from_spec(_spec)

@@ -47,7 +47,7 @@ def test_mod_is_floored_and_indexes():
 def test_mod_builds_the_periodic_laplacian():
     import importlib.util
     spec = importlib.util.spec_from_file_location(
-        "turing_reference", ROOT / "examples" / "turing" / "reference.py")
+        "turing_reference", ROOT / "examples" / "files" / "turing" / "reference.py")
     ref = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ref)
     src = "A[i: 0..n-1, j: 0..n-1] = (j = mod(i + 1, n)) * 1.0 + (j = mod(i - 1, n)) - 2 (i = j)"

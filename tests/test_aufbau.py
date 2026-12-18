@@ -8,7 +8,7 @@ import pytest
 pytest.importorskip("jax")
 pytest.importorskip("scipy")
 
-here = pathlib.Path(__file__).parent.parent / "examples" / "aufbau"
+here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "aufbau"
 _spec = importlib.util.spec_from_file_location("aufbau_reference", here / "reference.py")
 reference = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(reference)
