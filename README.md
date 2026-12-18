@@ -6,6 +6,10 @@ chosen; a separate `via` line states **how** it is solved; and every answer
 comes back as a **witness** that says how it was found and how far to trust
 it. Runs on JAX; compiles to standalone JAX. Python 3.10+.
 
+```math
+\hat w \;=\; \arg\min_{w}\ \lVert y - Xw\rVert^2
+```
+
 ```
 fit = @ ||y - X ?w||^2            -- least squares: choose w to minimise the residual
 fit via lbfgs                     -- optional: how to solve it
