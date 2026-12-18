@@ -1,0 +1,38 @@
+-- Hydrogen, from the radial energy functional (atomic units).
+-- u(r) = r R(r); the envelope r (Rm - r) pins u at both ends and cancels the
+-- 1/r in the radial Laplacian.  It is divided by Rm^2/4 so it stays O(1):
+-- an O(Rm^2) envelope leaves the gradient norm stuck ~1e-5 at a ten-digit
+-- energy, and the witness (rightly) refuses to call that converged.
+--
+-- math: E[u] = int_0^Rm ( u'(r)^2/2 - u(r)^2/r ) dr,  int u^2 = 1
+Rm = 30.0
+env(r) = r * (Rm - r) / 225.0
+rad(w)  = \r. env(r) * w(r)
+drad(w) = \r. '[r] rad(w)(r)
+sk1(r) = exp(-r)
+sk2(r) = (1.0 - r / 2.0) * exp(-r / 2.0)
+
+-- the ground state: -u(r)^2/r written as -(r (Rm-r)^2 / 225^2) w^2, no 1/r
+h1s = @[w1: R -> R] int[r: 0.0..Rm] (0.5 * drad(w1)(r)^2 - (r * (Rm - r)^2 / 50625.0) * w1(r)^2)
+  st int[r: 0.0..Rm] rad(w1)(r)^2 = 1
+h1s via newton disc w1: cheb(56) quad 96 start w1: sk1
+
+-- the 2s state: the same energy, orthogonal to the ground state
+h2s = @[w2: R -> R] int[r: 0.0..Rm] (0.5 * drad(w2)(r)^2 - (r * (Rm - r)^2 / 50625.0) * w2(r)^2)
+  st int[r: 0.0..Rm] rad(w2)(r)^2 = 1,
+     int[r: 0.0..Rm] rad(w2)(r) * rad(w1)(r) = 0
+h2s via newton disc w2: cheb(56) quad 96 start w2: sk2
+
+-- Static polarizability: the second-order energy in a unit field is itself a
+-- minimum (Dalgarno-Lewis).  psi1 = cos(theta) f(r) / r with f = pf(g), so
+-- no perturbation ladder: one more selection, chained on the solved w1.
+-- The envelope r^2 (Rm - r) is divided by 4000 (its maximum) for the same
+-- O(1) reason as above.
+--
+-- math: E2 = min_f (4pi/3) [ int ( f'^2/2 + f^2/r^2 - f^2/r + f^2/2 ) dr
+--                            + 2/sqrt(4pi) int f r u1s ],  alpha = -2 E2
+pf(g)  = \r. r^2 * (Rm - r) * g(r) / 4000.0
+dpf(g) = \r. '[r] pf(g)(r)
+stark = @[g: R -> R] (4.0 * pi / 3.0) * ((int[r: 0.0..Rm] (0.5 * dpf(g)(r)^2 + (r * (Rm - r) * g(r) / 4000.0)^2 - r^3 * ((Rm - r) * g(r) / 4000.0)^2 + 0.5 * pf(g)(r)^2))
+        + (2.0 / sqrt(4.0 * pi)) * (int[r: 0.0..Rm] pf(g)(r) * r * rad(w1)(r)))
+stark via newton disc g: cheb(56) quad 96

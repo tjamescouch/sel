@@ -1,0 +1,51 @@
+# H₂⁺: the bond length is an unknown of the solve
+
+The simplest molecule, done without a scan: the proton separation
+$R$ sits in the **same selection** as the electronic wavefunction, so one
+solve returns the equilibrium geometry and the energy together. In
+prolate spheroidal coordinates the Born–Oppenheimer problem is separable
+and its exact equilibrium is known to many digits — a benchmark the
+variational solve must meet from above.
+
+```math
+\min_{v,\,R}\ \frac{2}{R^2}\!\int\!\big((x^2{-}1)\psi_x^2+(1{-}e^2)\psi_e^2\big)-\frac{4}{R}\!\int\! x\,\psi^2+\frac1R\quad\text{s.t.}\quad\int(x^2{-}e^2)\,\psi^2=1
+```
+
+```sel
+bond = @[v: (R, R) -> R, Rb: R] U(v, 0.9 + 0.26 * Rb, Rb)
+  st int[x: 1.0..Xm, e: -1.0..1.0] (x^2 - e^2) * psi(v, 0.9 + 0.26 * Rb)(x, e)^2 = 1
+bond via newton disc v: cheb(14, 10) quad 40 start v: one start Rb: 2.5
+```
+
+The energy curve in the picture is a separate `Program.sweep` over the
+clamped separation `R0` (data, so each point is its own fresh solve);
+its curvature at the minimum gives the vibration frequency.
+
+```
+python examples/h2plus/run.py          # ~4 min; writes h2plus.png
+```
+
+<img src="h2plus.png" width="760" alt="The H2+ energy curve over proton separation, minimum circled at R = 1.9972 Bohr radii and E = -0.60263 Hartree, dissociating toward H + p at -0.5, with the bond length, well depth and harmonic frequency in the title.">
+
+**What is checked** (`run.py`, pinned in `tests/test_h2plus.py`):
+
+- The joint solve lands on the exact Born–Oppenheimer equilibrium:
+  $E=-0.602635$ vs $-0.6026346$ (2e-5), $R=1.99719$ vs $1.9971933$
+  (1e-3 pinned, 3e-6 measured) — converged, no scan.
+- **Bond length** $1.0569$ Å and **well depth** $D_e=2.793$ eV from the
+  same witness, by unit conversion alone.
+- The curvature of the clamped curve through $R=1.9,2.0,2.1$ gives a
+  harmonic frequency of **2322 cm⁻¹** vs the measured
+  $\omega_e=2321.7$ (NIST, Huber & Herzberg) — pinned to 25 cm⁻¹, the
+  size of anharmonic effects the harmonic number ignores.
+- Every point of the curve converges, the curve brackets the joint
+  minimum, and at $R=6$ the energy is on its way to $-0.5$ (H + p far
+  apart).
+
+A note on the ansatz: the exponential envelope's decay rate must track
+the molecule, $b = 0.9 + 0.26R$ — fitted once by making $b$ an unknown
+and reading off its solved values. The original fixed $b=0.7R$ decays
+too fast at $R=4$: the basis there is unresolved, the iterates run to
+1e7, and the witness flags it — and the flagged point's energy really
+was wrong, by 8e-4 Hartree against the resolved solve. The witness was
+right; the fix is a better parametrization, never a looser check.

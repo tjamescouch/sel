@@ -144,6 +144,52 @@ h2 via newton disc u2: cheb(48)
 ```
 
 <p align="center">
+  <a href="hydrogen/README.md"><img src="hydrogen/hydrogen.png" width="860" alt="Left: the 1s and 2s radial densities of hydrogen with the derived constants; right: the response density in a field, a dipole, polarizability 9/2 exactly"></a><br>
+  <b><a href="hydrogen/README.md">hydrogen</a></b> — the real atom: solve the radial functional, then read off the experiments by unit conversion alone.<br>Check: ionization 13.5983 eV (measured 13.5984), Lyman-α 121.568 nm (121.567), the 21 cm line 1420.5 MHz (1420.4) from the solved density at the proton — and 1418.8 without the electron's anomalous moment, so the line sees QED; polarizability 9/2 a₀³ to 2e-5.
+</p>
+
+```math
+E_{1s}=\min_u \int_0^{R_m}\Big(\tfrac12 u'(r)^2-\frac{u(r)^2}{r}\Big)dr\quad\text{s.t.}\quad\int_0^{R_m}u^2=1,\qquad u(r)=r\,R(r)
+```
+
+```sel
+h1s = @[w1: R -> R] int[r: 0.0..Rm] (0.5 * drad(w1)(r)^2 - (r * (Rm - r)^2 / 50625.0) * w1(r)^2)
+  st int[r: 0.0..Rm] rad(w1)(r)^2 = 1
+h1s via newton disc w1: cheb(56) quad 96 start w1: sk1
+```
+
+<p align="center">
+  <a href="h2plus/README.md"><img src="h2plus/h2plus.png" width="700" alt="The H2+ energy curve over proton separation with the joint minimum circled at R = 1.9972, E = -0.60263"></a><br>
+  <b><a href="h2plus/README.md">h2plus</a></b> — the simplest molecule: the proton separation is an unknown of the same selection as the wavefunction, so one solve returns the bond, no scan.<br>Check: lands on the exact Born–Oppenheimer equilibrium (E to 2e-5, R to 3e-6 measured); bond 1.0569 Å, well depth 2.793 eV; the clamped curve's curvature gives 2322 cm⁻¹ vs the measured ω_e = 2321.7.
+</p>
+
+```math
+\min_{v,\,R}\ \frac{2}{R^2}\!\int\!\big((x^2{-}1)\psi_x^2+(1{-}e^2)\psi_e^2\big)-\frac{4}{R}\!\int\! x\,\psi^2+\frac1R\quad\text{s.t.}\quad\int(x^2{-}e^2)\,\psi^2=1
+```
+
+```sel
+bond = @[v: (R, R) -> R, Rb: R] U(v, 0.9 + 0.26 * Rb, Rb)
+  st int[x: 1.0..Xm, e: -1.0..1.0] (x^2 - e^2) * psi(v, 0.9 + 0.26 * Rb)(x, e)^2 = 1
+bond via newton disc v: cheb(14, 10) quad 40 start v: one start Rb: 2.5
+```
+
+<p align="center">
+  <a href="qbounce/README.md"><img src="qbounce/qbounce.png" width="700" alt="The three lowest bouncing states of a neutron on a mirror under gravity, drawn in micrometres against the classical turning line"></a><br>
+  <b><a href="qbounce/README.md">qbounce</a></b> — a neutron bouncing on a mirror under gravity: quantum states tens of micrometres tall, the system the ILL experiment measured.<br>Check: the eigenvalues equal Airy zeros / 2^⅓ to ten digits; the CODATA conversion puts the ground state at 13.7 µm and 1.41 peV.
+</p>
+
+```math
+E_n=\min_u \int_0^{Z_m}\Big(\tfrac12u'(z)^2+z\,u(z)^2\Big)dz\quad\text{s.t.}\quad\int u^2=1\ \big(\perp\text{ the states below}\big),\qquad E_n=\frac{-a_n}{2^{1/3}}
+```
+
+```sel
+n2 = @[a2: R -> R] int[z: 0.0..Zm] (0.5 * dbz(a2)(z)^2 + z * bz(a2)(z)^2)
+  st int[z: 0.0..Zm] bz(a2)(z)^2 = 1,
+     int[z: 0.0..Zm] bz(a2)(z) * bz(a1)(z) = 0
+n2 via newton disc a2: cheb(48) quad 80 start a2: b2s
+```
+
+<p align="center">
   <a href="bell/README.md"><img src="bell/bell.png" width="820" alt="Uniform vs centre-loaded string: mass densities, solved eigenmodes, and the pluck spectra stretching from the harmonic 1:2:3 to the bell-like 1:2.30:3.58"></a><br>
   <b><a href="bell/README.md">bell</a></b> — the bead-loaded string: three eigenmodes by deflation, the witness objective is ½ω², and the solved spectrum is synthesised into sound (<a href="bell/bell.wav">bell.wav</a>).<br>Check: frequencies match a finite-difference Sturm–Liouville solve to 1e-4, the uniform string lands on 1:2:3 to 1e-6, the loaded one on the inharmonic 1:2.3049:3.5818, and the note's FFT peaks sit at f₀ times those ratios.
 </p>
