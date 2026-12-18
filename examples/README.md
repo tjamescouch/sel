@@ -855,6 +855,21 @@ fit via adam(0.01, 500) batch 32
 ```
 
 <p align="center">
+  <a href="router/README.md"><img src="router/router.png" width="860" alt="Left: the routing distribution over blocks per query position, nearly one-hot, tracking the block that holds t-10. Right: held-out loss bars for routing, dense and pooled attention against the chance and oracle lines."></a><br>
+  <b><a href="router/README.md">router</a></b> — attention that routes: a pooled block summary picks WHERE to look, exact attention does the reading; top-1 at inference, so a query reads W + K + B positions, not L.<br>Check: beats mean-pooled blocks on 3/3 seeds, forcing top-1 routing changes the loss by 0.00000, and a numpy replica matches the solved model to 1e-15.
+</p>
+
+```math
+y_i = x_i + \mathrm{attn}_{j \in (i-W,\,i]}(x_i, x_j) + \sum_b \pi_b(i)\,\mathrm{attn}_{j \in \mathrm{block}\,b}(x_i, x_j),\qquad \pi(i)=\mathrm{softmax}_b\ q_r(x_i)\cdot k_r(\bar x_b)/\tau_c
+```
+
+```sel
+pick(i, b) = E[j ~ %[j; sqrt(dk)] ((M[i, j] + Mw[b, j]) - (qf[i] . kf[j]))] vf[j],
+yc[i] = has_c[i] * (E[b ~ %[b; tc] (Mc[i, b] - (qr[i] . kr[b]))] pick(i, b)),
+y[i] = xs[i] + yf[i] + yc[i]
+```
+
+<p align="center">
   <a href="grpo/README.md"><img src="grpo/grpo.png" width="760" alt="GRPO learning curves and final policy"></a><br>
   <b><a href="grpo/README.md">grpo</a></b> — GRPO in 25 lines; the flat rows where the policy never finds the answer are the sparse-reward story.<br>Check: the surrogate's gradient matches the policy-gradient formula to 1e-12.
 </p>

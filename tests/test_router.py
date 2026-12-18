@@ -1,0 +1,71 @@
+"""The routed-attention example: every README claim, pinned."""
+import importlib.util
+import pathlib
+import subprocess
+import sys
+
+import numpy as np
+import pytest
+
+pytest.importorskip("jax")
+
+here = pathlib.Path(__file__).parent.parent / "examples" / "router"
+_spec = importlib.util.spec_from_file_location("router_reference", here / "reference.py")
+reference = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(reference)
+
+import sel  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def corpus():
+    if not (here / "duallag.txt").exists():
+        subprocess.run([sys.executable, str(here / "make_data.py")], check=True)
+    return reference.encode((here / "duallag.txt").read_text())
+
+
+def test_the_corpus_is_what_the_readme_says(corpus):
+    # one token of context is worthless; both lags together are the rule
+    assert reference.cond_entropy(corpus, (1,)) > 1.38
+    assert abs(reference.cond_entropy(corpus, reference.LAGS) - 0.3488) < 0.02
+
+
+def test_routing_beats_pooling_and_matches_its_numpy_replica(corpus):
+    p = sel.Program((here / "router.sel").read_text(), base_dir=str(here))
+    w = p.run("fit")
+    p.run("fitp")
+    loss = float(np.asarray(p.eval("loss")))
+    lossp = float(np.asarray(p.eval("lossp")))
+    assert loss < 1.05                      # the far lag is retrieved
+    assert loss < lossp - 0.03              # pooling is the bottleneck
+
+    # the solved model equals an independent numpy forward pass
+    idx = corpus[5000:5000 + reference.L]
+    gap = float(np.max(np.abs(
+        reference.route_forward(w.values, idx)
+        - np.asarray(p.fn("net")(np.asarray(idx, dtype=np.int32))))))
+    assert gap < 1e-9
+
+    # the router's mass concentrates on the block holding t-10
+    rm = reference.route_map(w.values, corpus, range(18000, 18100))
+    po = float(np.mean([rm[i, reference.oracle_block(i)]
+                        for i in range(10, reference.L)]))
+    assert po > 0.40
+
+    # routing is already hard: top-1 temperature changes nothing
+    hard_w = {k: np.asarray(v) for k, v in w.values.items()}
+    hard_w["route0.log_tc"] = np.array([np.log(0.01 / np.sqrt(reference.DK))])
+    src = (here / "router.sel").read_text().replace(
+        "fit via adam(0.01, 2000) batch 32", "fit via adam(0.0, 1) batch 32", 1)
+    p2 = sel.Program(src, base_dir=str(here))
+    p2.run("fit", start=hard_w)
+    assert abs(float(np.asarray(p2.eval("loss"))) - loss) < 1e-3
+
+
+def test_routing_escapes_the_plateau_on_every_seed(corpus):
+    # the README's reliability claim: 3/3 seeds under 1.05 nats
+    src = (here / "router.sel").read_text()
+    for seed in (0, 1, 2):
+        p = sel.Program(src, base_dir=str(here), seed=seed)
+        p.run("fit")
+        assert float(np.asarray(p.eval("loss"))) < 1.05, seed
