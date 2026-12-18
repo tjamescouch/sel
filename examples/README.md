@@ -159,6 +159,21 @@ h1s via newton disc w1: cheb(56) quad 96 start w1: sk1
 ```
 
 <p align="center">
+  <a href="aufbau/README.md"><img src="aufbau/aufbau.png" width="860" alt="Left: level diagram, Coulomb shells degenerate in l and a screened nucleus splitting them with 4s diving below 3d; right: the solved 3d and 4f orbital clouds"></a><br>
+  <b><a href="aufbau/README.md">aufbau</a></b> — the shells, and why 4s fills before 3d: one selection per (n, l), orthogonal to the states below; screening breaks the Coulomb degeneracy by penetration.<br>Check: eight Coulomb states land on −1/(2n²) (degenerate to 1e-7); every screened level matches a Richardson-extrapolated FD eigensolver; E(3s)&lt;E(3p)&lt;E(3d) and E(4s)&lt;E(3d) — the aufbau inversion — with every witness certified.
+</p>
+
+```math
+E_{nl}=\min_u\int_0^{R_m}\Big(\tfrac12u'^2+\frac{l(l+1)}{2r^2}u^2-\frac{Z(r)}{r}u^2\Big)dr\quad\text{s.t.}\quad\int u^2=1,\ u\perp\text{same-}l\text{ states below}
+```
+
+```sel
+z3d = @[x3: R -> R] int[r: 0.0..Rm] (0.5 * d2(x3)(r)^2 + 3.0 * q2(r) * x3(r)^2 - scr(r) * r * q2(r) * x3(r)^2)
+  st int[r: 0.0..Rm] r2(x3)(r)^2 = 1
+z3d via newton disc x3: cheb(88) quad 150 start x3: y3d
+```
+
+<p align="center">
   <a href="h2plus/README.md"><img src="h2plus/h2plus.png" width="700" alt="The H2+ energy curve over proton separation with the joint minimum circled at R = 1.9972, E = -0.60263"></a><br>
   <b><a href="h2plus/README.md">h2plus</a></b> — the simplest molecule: the proton separation is an unknown of the same selection as the wavefunction, so one solve returns the bond, no scan.<br>Check: lands on the exact Born–Oppenheimer equilibrium (E to 2e-5, R to 3e-6 measured); bond 1.0569 Å, well depth 2.793 eV; the clamped curve's curvature gives 2322 cm⁻¹ vs the measured ω_e = 2321.7.
 </p>
