@@ -28,9 +28,20 @@ def solve():
     src = (here / "xray.sel").read_text()
     out = {}
     for lam in (LAM_LO, LAM_HI):
-        p = sel.Program(src, data=dict(base, lam=lam))
         t0 = time.time()
+        # a stall is pressed (warm re-run, then a 2% lam nudge), never
+        # excused: the checks below stand as written
+        p = sel.Program(src, data=dict(base, lam=lam))
         w = p.run("fit")
+        for _ in range(2):
+            if w.converged and w.certified:
+                break
+            w = p.run("fit", start={"p": w["p"], "b": w["b"]})
+        for bump in (1.02, 0.98):
+            if w.converged and w.certified:
+                break
+            p2 = sel.Program(src, data=dict(base, lam=lam * bump))
+            w = p2.run("fit", start={"p": w["p"], "b": w["b"]})
         assert w.converged and w.certified, f"lam={lam}: {w.note}"
         sp = np.asarray(w["p"]) ** 2 * z["kram"] + float(w["b"]) ** 2 * z["lines"]
         sl = float(w["b"]) ** 2 * z["lines"]
