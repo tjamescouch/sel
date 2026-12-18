@@ -870,6 +870,21 @@ y[i] = xs[i] + yf[i] + yc[i]
 ```
 
 <p align="center">
+  <a href="slowrl/README.md"><img src="slowrl/slowrl.png" width="860" alt="Left: held-out loss per round falling from chance to 0.834 with the reward spread flat for two rounds then exploding exactly when the loss dives. Right: the final routing policy tracking the blocks that hold the far source."></a><br>
+  <b><a href="slowrl/README.md">slowrl</a></b> — a slow pathway: the routing table is data, no gradient flows through it; GRPO moves it on the model's own prediction loss while adam trains the predictor underneath.<br>Check: the group's rewards are flat until the fast pathway makes routing consequential (spread ×1352 at round 2), loss falls from chance 1.388 to 0.834, and the frozen-predictor reward evals match a numpy replica to 1e-15.
+</p>
+
+```math
+\theta_{k+1}=\theta_k+\eta\,\frac1G\sum_{g,i}\min\big(\rho\,A_g,\ \mathrm{clip}(\rho,1\pm\epsilon)A_g\big)\nabla_\theta\log\pi_\theta(b_{g,i}\,|\,i),\qquad R_g=-\mathrm{loss}(\text{predictor}\,|\,\text{routing}_g)
+```
+
+```sel
+-- routing is DATA: the policy lives outside the program
+yc[i] = has_c[i] * (+[b] PI[i, b] pick(i, b)),
+y[i] = xs[i] + yf[i] + yc[i]
+```
+
+<p align="center">
   <a href="grpo/README.md"><img src="grpo/grpo.png" width="760" alt="GRPO learning curves and final policy"></a><br>
   <b><a href="grpo/README.md">grpo</a></b> — GRPO in 25 lines; the flat rows where the policy never finds the answer are the sparse-reward story.<br>Check: the surrogate's gradient matches the policy-gradient formula to 1e-12.
 </p>
