@@ -36,10 +36,8 @@ def test_ladder_minimum_heat_is_kirchhoff():
 
 def test_bridge_cocontent_argmin_solves_kcl():
     Br, sr, gr, Bd, sd = reference.bridge_network()
-    w = sel.Program((here / "bridge.sel").read_text(),
-                    data=dict(Br=Br, sr=sr, gr=gr, Bd=Bd, sd=sd,
-                              mr=len(gr), md=len(sd), nf=3,
-                              isat=reference.ISAT, vt=reference.VT)).run("bridge")
+    # the network is in the program; reference re-derives it for KCL
+    w = sel.Program((here / "bridge.sel").read_text()).run("bridge")
     assert w.converged
     v = np.asarray(w["v"])
     assert np.max(np.abs(reference.bridge_kcl(v))) < 1e-8
