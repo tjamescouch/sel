@@ -36,3 +36,8 @@ dpf(g) = \r. '[r] pf(g)(r)
 stark = @[g: R -> R] (4.0 * pi / 3.0) * ((int[r: 0.0..Rm] (0.5 * dpf(g)(r)^2 + (r * (Rm - r) * g(r) / 4000.0)^2 - r^3 * ((Rm - r) * g(r) / 4000.0)^2 + 0.5 * pf(g)(r)^2))
         + (2.0 / sqrt(4.0 * pi)) * (int[r: 0.0..Rm] pf(g)(r) * r * rad(w1)(r)))
 stark via newton disc g: cheb(56) quad 96
+
+-- the picture: the ground state's radial probability density u(r)^2 --
+-- the physical curve, not the envelope-divided helper w1
+picture[i: 0..240] = rad(w1)(ri)^2
+  where ri = Rm * i / 240

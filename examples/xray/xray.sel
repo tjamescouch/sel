@@ -39,3 +39,7 @@ fit = @[p: [K], b: R]
 
 p0[k: 0..K-1] = 1.0
 fit via lbfgs >> lbfgs >> newton >> newton start p: p0, b: 0.1
+
+-- the picture: the recovered spectrum itself, continuum plus K lines --
+-- not the profile helper p
+picture[k: 0..K-1] = kram[k] * p[k]^2 + b^2 * lines[k]
