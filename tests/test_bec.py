@@ -23,8 +23,8 @@ reference = run.reference
 
 @pytest.fixture(scope="module")
 def solved():
-    u0, v0 = run.setup()
-    return run.solve(u0, v0)
+    # the seed lives in bec.sel now; solve() takes no arguments (F79)
+    return run.solve()
 
 
 def test_constraint_and_energy_hold_independently(solved):

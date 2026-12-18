@@ -117,3 +117,40 @@ q via eigen
 """
     with pytest.raises(SelError, match="negative"):
         sel.Program(s2).run("q")
+
+
+def test_nearly_degenerate_basis_is_not_refused_as_unbounded():
+    """F102: in a nearly degenerate Gaussian basis the objective along
+    the norm's near-null directions is rounding noise, and the noise can
+    be slightly negative -- that is a direction to drop, not a reason to
+    refuse a bounded problem (a harmonic oscillator here)."""
+    x = np.linspace(-10, 10, 400)
+    h = x[1] - x[0]
+    K = (2 * np.eye(400) - np.eye(400, k=1) - np.eye(400, k=-1)) / (2 * h * h)
+    src = "q = @[c: [N]] sum(c * (H c)) st sum(c * (B c)) = 1\nq via eigen"
+    for n in (24, 28):           # 28 was refused; neighbours must agree
+        P = np.exp(-(x[:, None] - np.linspace(-6, 6, n)) ** 2 / 18) * np.sqrt(h)
+        H = P.T @ (K + np.diag(x ** 2 / 2)) @ P
+        B = P.T @ P
+        w = sel.Program(src, data={"N": n, "H": H, "B": B}).run("q")
+        assert w.converged, w.note
+        # the oscillator's ground state is 0.5; this box-and-basis pair
+        # sits just above it, and must never dive below
+        assert 0.5 <= float(w.objective) < 0.61, (n, float(w.objective))
+
+
+def test_absent_variable_is_minimised_even_beside_a_nearly_null_one():
+    """F103: the drop-or-minimise choice is per direction. p[2] is absent
+    from the norm and p[3] nearly so; both must be minimised over here,
+    where the elimination is exact structure, not a collapse -- zeroing
+    them reported objective 2 at [0, 1, 0, 0] as converged."""
+    src = """
+q = @[p: [4]] p[0]^2 + 2.0*p[1]^2 + (p[2] - 2.0*p[0])^2 + (0.00001*p[3] - 0.5*p[0])^2 st p[0]^2 + p[1]^2 + 0.000000000000001*p[3]^2 = 1
+q via eigen
+"""
+    w = sel.Program(src).run("q")
+    assert w.converged, w.note
+    assert float(w.objective) <= 1.0001, float(w.objective)
+    pv = np.asarray(w["p"])
+    assert abs(abs(pv[0]) - 1.0) < 1e-3 and abs(pv[1]) < 1e-3
+    assert abs(pv[3] - 50000.0 * pv[0]) < 50.0

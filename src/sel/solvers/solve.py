@@ -245,6 +245,56 @@ def _equation_evidence(ev, node, env):
             return sub[e.id]
         return rebuild(e, lambda c: subst(c, sub))
 
+    def _walk(e, fn):
+        fn(e)
+        if dataclasses.is_dataclass(e):
+            for fld in dataclasses.fields(e):
+                v = getattr(e, fld.name)
+                if dataclasses.is_dataclass(v):
+                    _walk(v, fn)
+                elif isinstance(v, tuple):
+                    for x in v:
+                        if dataclasses.is_dataclass(x):
+                            _walk(x, fn)
+
+    def _names(*es):
+        out: set = set()
+        for e in es:
+            _walk(e, lambda n: out.add(n.id) if isinstance(n, N.Name)
+                  else None)
+        return out
+
+    def _bound(*es):
+        out: set = set()
+
+        def see(n):
+            if isinstance(n, N.Binder):
+                for b in n.binds:
+                    nm = getattr(b, "name", None)
+                    if nm:
+                        out.add(nm)
+            elif isinstance(n, N.Lambda):
+                out.update(n.params)
+        for e in es:
+            _walk(e, see)
+        return out
+
+    def _captures(d, args):
+        # a name used in an argument that is also bound inside the
+        # helper (its integration variable, a lambda parameter) would
+        # mean the wrong thing after plain substitution -- the verdict
+        # would be computed for a different equation (F84). Judge
+        # nothing rather than the wrong thing. Passing a parameter its
+        # own name, Fpp(y) for Fpp(y) = ..., substitutes identically
+        # and is no capture.
+        rel = [a for p, a in zip(d.params, args)
+               if not (isinstance(a, N.Name) and a.id == p)]
+        if not rel:
+            return False
+        inner = (d.body,) + tuple(getattr(wd, "body", wd)
+                                  for wd in (d.where or ()))
+        return bool(_names(*rel) & _bound(*inner))
+
     def inline(e, wdefs, depth=0):
         # a residual hidden behind a where-definition, r(x) = u'(x)+u(x),
         # must be opened before the terms are counted, or the residual is
@@ -254,7 +304,8 @@ def _equation_evidence(ev, node, env):
         if isinstance(e, N.Call) and isinstance(e.fn, N.Name) \
                 and e.fn.id in wdefs:
             d = wdefs[e.fn.id]
-            if d.params and len(d.params) == len(e.args):
+            if d.params and len(d.params) == len(e.args) \
+                    and not _captures(d, e.args):
                 sub = {p: a for p, a in zip(d.params, e.args)}
                 return inline(subst(d.body, sub), wdefs, depth + 1)
         return rebuild(e, lambda c: inline(c, wdefs, depth))
@@ -312,7 +363,8 @@ def _equation_evidence(ev, node, env):
         if not (isinstance(body, N.Call) and isinstance(body.fn, N.Name)):
             break
         d = env_def(body.fn.id)
-        if d is None or len(d.params) != len(body.args):
+        if d is None or len(d.params) != len(body.args) \
+                or _captures(d, body.args):
             break
         sub = {p: a for p, a in zip(d.params, body.args)}
         for wd in (d.where or ()):
@@ -320,6 +372,11 @@ def _equation_evidence(ev, node, env):
                 wdefs.setdefault(wd.name,
                                  N.Def(wd.name, wd.params, None,
                                        subst(wd.body, sub), wd.where))
+            elif not getattr(wd, "params", None) \
+                    and not getattr(wd, "index", None):
+                # the helper's own plain constants travel with its body:
+                # k = 2*c means THIS c, never a program-level k (F84)
+                sub[wd.name] = subst(wd.body, sub)
         body = subst(d.body, sub)
     terms: list = []
     _additive_terms(body, terms)

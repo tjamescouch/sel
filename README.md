@@ -195,11 +195,12 @@ matrices — scalars, vectors or matrices) are baked into the datapath as
 constants; and **pre-training**, where the gradient-descent step is itself
 a recurrence in the program, so the weights are registers and the chip
 keeps learning. Value-level vectors (`w[t-1]` carrying a `[4]`), dot
-products, constant matrices applied by juxtaposition, sums, deep lags and
-`relu` all lower; what cannot be compiled is refused by name. Every build
-is held to an exact integer reference bit-for-bit in two independent
-simulators ([owaveform](https://github.com/tjamescouch/owaveform) and
-Icarus) **and to SEL's own float answer** — and where a no-overflow
+products, constant matrices applied by juxtaposition, sums, deep lags of
+streams and `relu` all lower; what cannot be compiled is refused by name.
+Every build is held to an exact integer reference bit-for-bit in
+[Icarus](https://steveicarus.github.io/iverilog/), the 16-bit builds in
+[owaveform](https://github.com/tjamescouch/owaveform) too, **and to SEL's
+own float answer** — and where a no-overflow
 contract can be proved, z3 proves it by induction for every in-range
 input stream. The honest coverage map of this repo's own examples is
 [generated, not claimed](https://github.com/tjamescouch/sel2rtl/blob/main/docs/slice_survey.md).

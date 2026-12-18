@@ -56,3 +56,15 @@ def test_the_screened_levels_match_fd_and_4s_dives_below_3d(E):
     assert E["z4s"] < E["z3d"]
     # while the Coulomb column keeps 4s a shell above 3d
     assert E["c4s"] > E["c3d"]
+
+
+def test_z3d_via_eigen_agrees_with_the_caveat_still_named(_prog):
+    """F101: the README's z3d claim, actually pinned. eigen minimises
+    over the directions the norm misses to rounding, so it agrees with
+    the iterative route -- but the null-direction caveat still fires
+    and the answer stays uncertified."""
+    p, E = _prog
+    we = p.run("z3d", via="eigen disc x3: cheb(88) quad 150")
+    assert any("null norm directions" in c for c in we.caveats)
+    assert not we.certified
+    assert abs(float(we.objective) - E["z3d"]) < 1e-6

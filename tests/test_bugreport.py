@@ -802,3 +802,78 @@ res(v, lam) = int[y: 0.0..L] (Fpp(y) - 0.5 * y * Fp(y) - lam * F(y) + F(y)^3)^2
     rms2, scale2, ok2, _ = w2.residuals[0]
     assert ok2 is True and rms2 <= 1e-3 * scale2
     assert "-- satisfied" in w2.note
+
+
+def test_a_group_around_the_whole_outer_sum_does_not_silence_the_refusal():
+    """F78: the ')' that exculpates a swallowed additive (F62) must match
+    a '(' opened inside the enclosing reduction's body. A group around
+    the WHOLE outer sum -- bare, scaled, divided, or as a call argument
+    -- leaves the trap intact and must still refuse."""
+    shapes = ["({})", "2*({})", "({})/2", "exp({})", "+[k: 0..1] ({})"]
+    inner = "+[i: 0..2] 1.0*_[j: 0..1] (w[0]-3-j)^2 + 10.0*w[0]^2"
+    for shape in shapes:
+        src = f"a = @[w: [1]] {shape.format(inner)}\na via newton"
+        with pytest.raises(Exception, match="reaches across"):
+            Program(src).run("a")
+    # the explicit inner grouping stays accepted (F62)
+    ok = Program("a = @[w: [1]] +[i: 0..2] 2*(_[j: 0..1] (w[0]-3-j)^2 + 1.0)"
+                 "\na via newton").run("a")
+    assert abs(float(ok.objective) - 6.0) < 1e-6
+
+
+def test_the_saddle_check_judges_the_final_resolve_too():
+    """F81: the bounds saddle check re-solves up to three times; a retry
+    that reaches the minimum must not be called a saddle just because it
+    was the last one."""
+    src = ("e = @[x:[3]] 0.3*x[0]^4 - x[0]^2 + 0.3*x[1]^4 - 0.9*x[1]^2 "
+           "+ 0.3*x[2]^4 - 0.8*x[2]^2 st x[0] <= 5.0\ne via lbfgs")
+    w = Program(src).run("e")
+    assert w.converged, w.note
+    assert abs(float(w.objective) - (-2.0417)) < 1e-3
+
+
+def test_a_large_answer_with_a_zero_gradient_is_not_a_runaway():
+    """F82: the runaway test refuses on size alone; a correct constrained
+    minimum at x = 2e6 with an absolute gradient of zero is simply done.
+    The F67 refusal (objective diving past any scale) must survive."""
+    w = Program("e = @[x:[2]] (x[0]-2000000.0)^2 + (x[1]-1.0)^2 "
+                "st x[0] >= 0.0\ne via newton").run("e")
+    assert w.converged and float(w.objective) < 1e-6
+    w2 = Program("e = @[x:[2]] x[0]^2 - x[1]^2 st x[0] = 0.0\n"
+                 "e via lbfgs start x: [0.0,0.5]").run("e")
+    assert not w2.converged
+
+
+def test_the_equation_verdict_never_judges_a_captured_substitution():
+    """F84: opening a helper by plain substitution can capture -- the
+    caller's unknown sharing the helper's integration variable means the
+    verdict would judge a DIFFERENT equation. Give no verdict instead;
+    and the helper's own where-constants travel with its body, never a
+    program-level name-twin."""
+    w = Program("res(a) = int[x: 0..1] (a*x - x)^2\n"
+                "e = @[x: R] res(x)\ne via newton").run("e")
+    assert w.residuals == []
+    # the same helper under a non-colliding name is still judged
+    w2 = Program("res(a) = int[x: 0..1] (a*x - x)^2\n"
+                 "e = @[u: R] res(u)\ne via newton").run("e")
+    assert len(w2.residuals) == 1
+    # the helper's k = 2*c, not the program's k = 100
+    w3 = Program("k = 100.0\n"
+                 "res(c) = int[x: 0..1] (2.0*x - k)^2 where k = 2.0*c\n"
+                 "e = @[u: R] res(u)\ne via newton").run("e")
+    rms, scale, ok, _ = w3.residuals[0]
+    assert abs(rms - 0.57735) < 1e-3 and ok is False
+
+
+def test_sweep_writes_numpy_values_as_sel_literals():
+    """F85: a numpy array's str() has no commas (SEL reads numbers side
+    by side as a product) and str() of a float drops digits; sweep must
+    write swept constants as true SEL literals."""
+    src = ("a = [1.0, 2.0]\nfit = @[x: R] +[i] (x - a[i])^2\n"
+           "fit via newton")
+    p = Program(src)
+    s = p.sweep("fit", a=[np.array([3.0, 4.0]), np.array([3.5, -4.5])])
+    xs = [float(np.asarray(s.witnesses[k]["x"])) for k in range(2)]
+    assert abs(xs[0] - 3.5) < 1e-8 and abs(xs[1] - (-0.5)) < 1e-8
+    s2 = p.sweep("fit", a=[np.array([0.123456789012345] * 2)])
+    assert abs(float(np.asarray(s2.witnesses[0]["x"])) - 0.123456789012345) < 1e-14

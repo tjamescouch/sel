@@ -108,6 +108,7 @@ class Parser:
         self.i = 0
         self.norm = 0            # how many norms are open at this nesting level
         self._greedy_bodies: set = set()  # ids of bodies a greedy binder swallowed (F58)
+        self._red_body_starts: list = []  # body starts of enclosing sum/prod/int (F78)
         self.in_where = False    # inside a where block, a new line "name = ..." starts a new definition
         self.in_exponent = False  # parsing the right side of ^: a prefix minus binds tight,
                                   # so 10^-3 x means (10^-3) x, as 10^3 x means (10^3) x
@@ -591,10 +592,15 @@ class Parser:
         # a binder body is a fresh context, like a bracketed group: 2^+[i] -x i
         # must read its body the way +[i] -x i reads alone
         saved_exp, self.in_exponent = self.in_exponent, False
+        multiplies = kind in ("sum", "prod", "int")
+        if multiplies:
+            self._red_body_starts.append(body_start)
         try:
             body = self.expr(body_bp(kind))
         finally:
             self.in_exponent = saved_exp
+            if multiplies:
+                self._red_body_starts.pop()
         if not self.span_wrapped(body_start, self.i):
             self.check_reduction_body(kind, binds, body, opener)
         if negate:
@@ -670,9 +676,23 @@ class Parser:
             # ... unless the swallowed additive is closed by a ')' the
             # writer put there: then the grouping is explicit, the
             # trailing term is inside on purpose, and the enclosing
-            # reduction has nothing to refuse (review F62)
+            # reduction has nothing to refuse (review F62). The ')'
+            # exculpates only when its matching '(' was opened INSIDE
+            # the enclosing reduction's body -- a group around the
+            # whole outer sum leaves the trap intact (F78).
             if self.peek().is_op(")"):
-                return
+                k, depth = self.i - 1, 0
+                while k >= 0:
+                    t = self.toks[k]
+                    if t.is_op(")", "]"):
+                        depth += 1
+                    elif t.is_op("(", "["):
+                        if depth == 0:
+                            break
+                        depth -= 1
+                    k -= 1
+                if not self._red_body_starts or k >= self._red_body_starts[-1]:
+                    return
             if len(terms) >= 2:
                 self._greedy_bodies.add(id(body))
             elif terms and self._ends_in_greedy_additive(terms[0]):

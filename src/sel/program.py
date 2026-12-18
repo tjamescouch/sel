@@ -259,10 +259,21 @@ class Program:
             defined.add(k)
         shape = tuple(len(v) for v in vals)
         wits = np.empty(shape, dtype=object)
+
+        def _literal(v):
+            # the value becomes SEL source, so it must be written as a
+            # SEL literal: a numpy array's str() has no commas (SEL
+            # reads numbers side by side as a product), and str() of a
+            # float drops digits -- repr() keeps them all (F85)
+            a = np.asarray(v)
+            if a.ndim == 0:
+                return repr(a.item())
+            return "[" + ", ".join(_literal(x) for x in a) + "]"
+
         for idx in itertools.product(*(range(n) for n in shape)):
             combo = dict(zip(keys, (v[j] for v, j in zip(vals, idx))))
             seed = combo.pop("seed", None)
-            edits = {k: f"{k} = {combo.pop(k)}" for k in list(combo)
+            edits = {k: f"{k} = {_literal(combo.pop(k))}" for k in list(combo)
                      if k in defined}
             base = self.edit(**edits) if edits else self
             prog = base._spawn(data=combo, seed=None if seed is None else int(seed))

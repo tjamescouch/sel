@@ -21,10 +21,13 @@ any number of homogeneous linear equalities, and anything else is
 refused with the reason, never silently approximated.
 
 The solve itself: project out the linear constraints (null-space basis
-Z), whiten the norm form B (its numerically null directions are DROPPED
-and reported -- a nearly degenerate basis is a fact about the
-discretization the witness must surface, not hide), and take the lowest
-eigenpair of the whitened operator. The returned x satisfies the norm
+Z), whiten the norm form B (a direction the norm misses to rounding is a
+genuinely free coordinate and the objective is MINIMISED over it; a
+nearly-null direction of an ill-conditioned basis whose elimination
+would collapse is dropped instead, per direction, and reported -- a
+nearly degenerate basis is a fact about the discretization the witness
+must surface, not hide), and take the lowest eigenpair of the whitened
+operator. The returned x satisfies the norm
 constraint to machine precision by construction.
 """
 from __future__ import annotations
@@ -160,54 +163,91 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
         anorm = float(np.linalg.norm(Ap)) + 1e-300
         s0, u0 = np.linalg.eigh(0.5 * (A00 + A00.T))
         s0max = max(float(s0[-1]), 0.0)
-        if float(s0[0]) < -1e-10 * max(s0max, anorm * 1e-6):
+        # Each null direction is judged on ITS OWN norm content (F103):
+        # one that the norm misses only to rounding is a genuinely free
+        # direction (an absent variable), while one that carries real
+        # (if tiny) content is a nearly-null direction of an
+        # ill-conditioned basis. The unboundedness refusals apply only
+        # to the first kind: along a nearly-null direction the
+        # objective's curvature is rounding noise, and refusing on
+        # noise turned away bounded problems a harmonic oscillator
+        # among them (F102) -- those directions are DROPPED instead,
+        # which the caveat reports.
+        content = np.abs(S[~keep]) @ (u0 ** 2)      # per A00-eigendirection
+        # the same yardstick that decided "numerically null" above: at
+        # or below it, the content is indistinguishable from assembly
+        # rounding, and the direction is genuinely free (F103)
+        absent = content <= max(Z.shape[1] * np.finfo(np.float64).eps,
+                                1e-14) * smax
+        # the noise floor for "negative curvature": measured against the
+        # pencil's scale, wide enough that assembly rounding (~eps*anorm)
+        # never trips it (F102)
+        neg = s0 < -1e-10 * max(s0max, anorm * 1e-3)
+        if bool(np.any(neg & absent)):
             raise _shape_error(
-                label, f"the objective is unbounded below along {dropped} "
-                       "direction(s) the norm does not constrain")
+                label, f"the objective is unbounded below along "
+                       f"{int(np.sum(neg & absent))} direction(s) the "
+                       "norm does not constrain")
         C = A01 @ u0                       # coupling, in A00's eigenbasis
         pos0 = s0 > 1e-12 * (s0max + 1e-300)
-        if bool(np.any(~pos0)) and float(np.linalg.norm(C[:, ~pos0])) > 1e-8 * anorm:
+        flat = ~pos0 & ~neg
+        coupled = np.einsum("ij,ij->j", C, C) > (1e-8 * anorm) ** 2
+        if bool(np.any(flat & absent & coupled)):
             raise _shape_error(
                 label, "the objective is unbounded below along a direction "
                        "the norm does not constrain (zero curvature with "
                        "a linear coupling)")
-        G = C[:, pos0] / s0[pos0]
-        schur = (G @ C[:, pos0].T, u0, C, pos0, s0, anorm)
+        # eliminate (minimise over) the positive-curvature directions;
+        # nearly-null directions with negative or flat noise curvature
+        # simply keep coefficient zero -- dropped, not refused
 
-    def _solve_reduced(eliminate):
-        A11s = A11 - schur[0] if eliminate else A11
+    def _solve_reduced(mask):
+        # mask: which null eigendirections to eliminate (Schur) over
+        do = dropped and bool(np.any(mask))
+        if do:
+            Ce = C[:, mask]
+            A11s = A11 - (Ce / s0[mask]) @ Ce.T
+        else:
+            A11s = A11
         A11s = 0.5 * (A11s + A11s.T)
         M = A11s / np.outer(rt, rt)        # whiten the kept norm block
         M = 0.5 * (M + M.T)
         lam, V = np.linalg.eigh(M)   # F is sign-folded: the minimum is wanted
         ya = V[:, 0] / rt                  # coefficients in the P1 basis
         y = P1 @ ya
-        cb = 0.0
-        if eliminate:
-            _, u0_, C_, pos0_, s0_, _ = schur
-            b = -(u0_[:, pos0_] @ (C_[:, pos0_].T @ ya / s0_[pos0_]))
-            y = y + P0 @ b
-            # the norm content the "invisible" component actually
-            # carries, against the kept block's exact 1
-            cb = float(np.abs(S[~keep]) @ (b * b))
-        return A11s, lam, ya, y, cb
+        cbn = np.zeros(int(np.sum(mask)) if do else 0)
+        if do:
+            beta = -(C[:, mask].T @ ya) / s0[mask]
+            y = y + P0 @ (u0[:, mask] @ beta)
+            # the norm content each eliminated component carries,
+            # against the kept block's exact 1: a correct elimination's
+            # stays at rounding even when the free coordinate is large
+            # (1e-15 * 50000^2 ~ 1e-6), while a collapse through a
+            # nearly-null direction's is order one or more -- its beta
+            # is coupling over noise curvature (F102, F103)
+            cbn = content[mask] * (beta ** 2)
+        return A11s, lam, ya, y, cbn
 
-    eliminated = bool(dropped)
-    A11s, lam, ya, y, cb = _solve_reduced(eliminated)
+    mask = pos0.copy() if dropped else None
+    A11s, lam, ya, y, cbn = _solve_reduced(mask)
     lam0 = float(lam[0])
     if dropped:
-        # keep the elimination only when the eliminated directions are
-        # TRULY invisible to the norm: for an absent variable their
-        # norm content is machine zero, while an ill-conditioned norm's
-        # nearly-null directions carry real content -- there the
-        # "elimination" is a variational collapse through the basis
-        # degeneracy (the Rayleigh quotient dives through tiny x^T B x),
-        # and the classical treatment is to drop them (canonical
-        # orthogonalization), which the caveat reports
-        if not np.isfinite(cb) or abs(cb) > 1e-8:
-            eliminated = False
-            A11s, lam, ya, y, cb = _solve_reduced(False)
+        # a direction whose eliminated component carries real norm
+        # content is a variational collapse through the basis
+        # degeneracy (the Rayleigh quotient dives through tiny
+        # x^T B x), not a minimisation: drop the offenders, one round
+        # at a time, and keep the genuinely free directions -- the
+        # one-for-all fallback zeroed absent variables too (F103)
+        for _ in range(int(np.sum(pos0)) + 1):
+            if cbn.size == 0:
+                break
+            bad = ~np.isfinite(cbn) | (cbn > 1e-3)
+            if not bool(np.any(bad)):
+                break
+            mask[np.flatnonzero(mask)[bad]] = False
+            A11s, lam, ya, y, cbn = _solve_reduced(mask)
             lam0 = float(lam[0])
+    eliminated = bool(dropped) and bool(np.any(mask))
     x = Z @ y
     j = int(np.argmax(np.abs(x)))
     if x[j] < 0:                     # deterministic sign for the eigenvector

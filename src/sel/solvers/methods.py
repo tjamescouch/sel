@@ -42,7 +42,7 @@ def bounds_saddle_check(F, resolve, x, info, lo, hi, retries: int = 3):
     try:
         lo = jnp.asarray(lo, dtype=jnp.float64)
         hi = jnp.asarray(hi, dtype=jnp.float64)
-        for _ in range(retries):
+        for k in range(retries + 1):
             xs = jnp.asarray(x, dtype=jnp.float64)
             tol = 1e-6 * (1.0 + jnp.abs(xs))
             idx = jnp.where((xs > lo + tol) & (xs < hi - tol))[0]
@@ -54,6 +54,8 @@ def bounds_saddle_check(F, resolve, x, info, lo, hi, retries: int = 3):
             low = float(evals[0])
             if low >= -1e-8 * max(1.0, float(jnp.max(jnp.abs(evals)))):
                 return x, info
+            if k == retries:
+                break      # the saddle survived every nudged re-solve
             v = jnp.zeros_like(xs).at[idx].set(evecs[:, 0])
             step = 1e-2 * (1.0 + float(jnp.max(jnp.abs(xs))))
             x2, i2 = resolve(jnp.clip(xs + step * v, lo, hi))
@@ -62,7 +64,10 @@ def bounds_saddle_check(F, resolve, x, info, lo, hi, retries: int = 3):
                 if not info.get("converged"):
                     return x, info
             else:
-                break
+                break      # the nudge found no descent: a true saddle
+            # the loop's next pass re-checks the curvature at the new
+            # point, so a retry that reached the minimum is never
+            # called a saddle (F81)
         info["converged"] = False
         info["stop"] = "a saddle: negative curvature on the free coordinates"
     except Exception:
@@ -292,10 +297,17 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
     if not keyed and info.get("converged"):
         # a diverging solve can pass the relative gradient test: at
         # |f| ~ 1e308 any gradient is small in proportion (review F67).
-        # The runaway test newton applies covers every constrained verdict.
+        # But a genuinely large answer is not a runaway: at x ~ 2e6
+        # with an absolute gradient of zero the solve is simply done
+        # (F82). The runaway signature is an objective diving past any
+        # scale, or a large iterate whose gradient is not small in
+        # ABSOLUTE terms.
         fx = float(F(x))
         xn = float(jnp.max(jnp.abs(jnp.asarray(x))))
-        if not np.isfinite(fx) or abs(fx) >= 1e12 or xn >= 1e6:
+        gn = float(info.get("grad_norm", np.inf))
+        if (not np.isfinite(fx) or fx <= -1e12
+                or ((xn >= 1e6 or abs(fx) >= 1e12)
+                    and not gn <= PRECISION.grad_tol)):
             info["converged"] = False
             info["stop"] = "the iterates ran away"
     if viol > PRECISION.viol_tol and rho >= 1e6:

@@ -39,16 +39,18 @@ def solve():
 
 
 def check(p, E):
-    # the one rung eigen does NOT get: z3d's r^3 envelope leaves the
-    # norm form with numerically null directions; dropping them
-    # restricts the subspace and RAISES the minimum. The eigen witness
-    # names them, the iterative route keeps them, and this pins the gap.
+    # z3d's r^3 envelope leaves the norm form with numerically null
+    # directions. eigen minimises over the ones the norm misses to
+    # rounding (dropping them wholesale used to raise E by 2e-4), so
+    # the two routes now agree -- but the caveat still fires, and the
+    # answer is uncertified: that boundary is what this pins.
     we = p.run("z3d", via="eigen disc x3: cheb(88) quad 150")
     assert any("null norm directions" in c for c in we.caveats)
+    assert not we.certified
     gap = float(we.objective) - E["z3d"]
-    assert 0.0 < gap < 5e-4, gap
-    print(f"z3d: eigen's null-direction drop raises E by {gap:.1e} "
-          "(caveat named; the iterative route keeps those directions)")
+    assert abs(gap) < 1e-6, gap
+    print(f"z3d: eigen agrees with the iterative route to {abs(gap):.1e} "
+          "(null directions minimised over; caveat still named)")
 
     # Coulomb: every l at the same n on -1/(2 n^2)
     for name, n in COULOMB.items():

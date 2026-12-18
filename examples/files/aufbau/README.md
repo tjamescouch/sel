@@ -33,11 +33,13 @@ the states below — exactly a generalized eigenproblem — so twelve of
 the fifteen are solved `via eigen`: the global optimum of the discrete
 problem, no starting sketch, no iteration. The three high-$l$ rungs
 (c3d, c4f, z3d) stay on `newton`: their $r^3$ and $r^4$ envelopes
-leave the norm form with numerically null directions, the eigen
-witness **refuses to certify** them by name, and on z3d the refusal is
-earned — dropping those directions restricts the subspace and raises
-the energy by 2e-4. The caveat is the boundary of trust, and the z3d
-gap between the two routes is pinned as a check below.
+leave the norm form with numerically null directions, and the eigen
+witness **refuses to certify** them by name. The caveat is the
+boundary of trust: eigen now minimises over the directions the norm
+misses to rounding (dropping them wholesale used to raise z3d by
+2e-4), so on z3d it agrees with the iterative route to 1e-6 — but the
+agreement arrives *with the caveat*, uncertified, and the check below
+pins both the caveat and the agreement.
 
 ```
 python examples/files/aufbau/run.py          # ~45 s; writes aufbau.png
@@ -66,9 +68,11 @@ python examples/files/aufbau/run.py          # ~45 s; writes aufbau.png
   including the screened 1s at $E = -25.609$, three orders of magnitude
   deeper than the valence states on the same Chebyshev basis.
 - **The eigen caveat is load-bearing**: solving z3d `via eigen` anyway
-  must produce the "numerically null norm directions" caveat and an
-  energy strictly *above* the iterative route's, by less than 5e-4 —
-  the subspace restriction the caveat warns about, measured.
+  must produce the "numerically null norm directions" caveat, and its
+  energy must agree with the iterative route's within 1e-6 — eigen
+  minimises over the near-null directions rather than dropping them,
+  and the caveat still marks the answer uncertified. Pinned in
+  `tests/test_aufbau.py`.
 
 The three iterative rungs' starts are sketched from the FD reference —
 a start is a sketch, never evidence; the energies above are the

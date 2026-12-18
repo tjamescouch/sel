@@ -501,7 +501,7 @@ tvct  via lbfgs
 
 <p align="center">
   <a href="files/xray/README.md"><img src="files/xray/xray.png" width="860" alt="Left: a 120 kVp X-ray spectrum and two recoveries that agree on the continuum but disagree strongly about the tungsten K lines; right: 23 transmission readings and the fit with the first half-value layer marked"></a><br>
-  <b><a href="files/xray/README.md">xray</a></b> — X-ray spectrometry by attenuation: recover a 120 kVp tube spectrum from 23 transmission readings (NIST attenuation tables), and check what the data does <i>not</i> determine.<br>Check: at two smoothing weights the fits both sit inside the 0.3% noise and both recover HVL₁/HVL₂ and mean energy to 0.5%/1%/0.5% — while the recovered K-line share swings 0.32 → 0.06 (truth 0.10): beam quality is identifiable, the lines are not, and the spread is pinned in the test.
+  <b><a href="files/xray/README.md">xray</a></b> — X-ray spectrometry by attenuation: recover a 120 kVp tube spectrum from 23 transmission readings (NIST attenuation tables), and check what the data does <i>not</i> determine.<br>Check: at two smoothing weights the fits both sit inside the 0.3% noise and both recover HVL₁/HVL₂ and mean energy to 0.5%/1%/0.5% — while the recovered K-line share swings 0.26 → 0.08 (truth 0.10): beam quality is identifiable, the lines are not, and the spread is pinned in the test.
 </p>
 
 ```math
