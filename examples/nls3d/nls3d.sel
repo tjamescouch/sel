@@ -8,6 +8,12 @@
 -- with Q'(0) = 0, Im Q(0) = 0, and outgoing radiation at y = L:
 --   L Q'(L) + (1 + i/b) Q(L) = 0.
 
+-- the ground branch's box and seed; run.py edits these per branch
+L  = 10.0
+A0 = 1.88
+b0 = 0.92
+d  = 1.0
+
 obj(f, g, A, b) =
   (int[y: 0.05..L] (ru(y)^2 + rw(y)^2))
   + 10.0 * ((L * up(L) + u(L) - w(L) / b)^2 + (L * wp(L) + w(L) + u(L) / b)^2)

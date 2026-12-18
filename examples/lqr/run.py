@@ -16,10 +16,7 @@ here = pathlib.Path(__file__).parent
 
 
 def solve():
-    w = sel.Program((here / "lqr.sel").read_text(),
-                    data=dict(H=reference.H, A=reference.A, B=reference.B,
-                              Q=reference.Q, R=reference.R, Qf=reference.QF,
-                              x0=reference.X0)).run("lqr")
+    w = sel.Program((here / "lqr.sel").read_text()).run("lqr")   # the plant is in the program
     print(w)
     return w
 

@@ -24,7 +24,8 @@ def solve():
     witnesses = {}
     t0 = time.time()
     for name, L, A0, b0, d, _label in reference.BRANCHES:
-        w = sel.Program(src, data=dict(L=L, A0=A0, b0=b0, d=d)).run(
+        w = sel.Program(src).edit(L=f"L = {L}", A0=f"A0 = {A0}",
+                                  b0=f"b0 = {b0}", d=f"d = {d}").run(
             "nls3d_far" if name == "branch2" else "nls3d")
         assert w.converged, (name, w.note)
         witnesses[name] = w

@@ -12,6 +12,8 @@
 -- second mode, with a node there, barely moves: the ratios stretch to
 -- the inharmonic series of a bell, and you can hear it.
 
+bead = 0.75                    -- the bead's mass ratio; 0 is the plain string
+
 rho(x) = 1.0 - bead * cos(2.0 * pi * x)
 bubble(v) = \x. x * (1.0 - x) * v(x)
 du(f) = \x. '[x] f(x)

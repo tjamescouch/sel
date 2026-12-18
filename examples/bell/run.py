@@ -30,7 +30,7 @@ MODES = (("m1", "v1", 1), ("m2", "v2", 2), ("m3", "v3", 3))
 
 
 def solve_string(bead):
-    p = sel.Program((here / "bell.sel").read_text(), data={"bead": bead})
+    p = sel.Program((here / "bell.sel").read_text()).edit(bead=f"bead = {bead}")
     omegas, fns = [], []
     for name, var, k in MODES:
         t0 = time.time()

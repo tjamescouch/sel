@@ -10,6 +10,14 @@
 -- The unknown is a function of three variables; 12^3 = 1,728 Chebyshev
 -- coefficients, so Newton runs matrix-free (CG on Hessian-vector products).
 
+-- the charged trefoil, scaled into the unit box
+M  = 120
+s  = 0.08
+tt[i: 0..M-1] = 2 pi i / M
+cx[i: 0..M-1] = 0.5 + 0.13 (sin(tt[i]) + 2 sin(2 tt[i]))
+cy[i: 0..M-1] = 0.5 + 0.13 (cos(tt[i]) - 2 cos(2 tt[i]))
+cz[i: 0..M-1] = 0.5 + 0.22 (0 - sin(3 tt[i]))
+
 rho(x, y, z) = +[k] exp(-((x - cx[k])^2 + (y - cy[k])^2 + (z - cz[k])^2) / (2 s^2)) / M
 
 field = @[w: (R, R, R) -> R]

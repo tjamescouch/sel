@@ -19,7 +19,7 @@ def test_figure_eight_is_the_argmin():
     A[0], B[1] = 1.2, 0.55
     w = None
     for K, M in [(8, 96), (16, 256)]:
-        p = sel.Program(src, data=dict(n=3, K=K, M=M, soft=1e-12))
+        p = sel.Program(src).edit(K=f"K    = {K}", M=f"M    = {M}")
         A0, B0 = np.zeros(K), np.zeros(K)
         A0[: len(A)], B0[: len(B)] = A, B
         w = p.run("orbit", start={"A": A0, "B": B0})

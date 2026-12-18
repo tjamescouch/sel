@@ -19,13 +19,7 @@ here = pathlib.Path(__file__).parent
 
 def solve():
     t0 = time.time()
-    data = dict(
-        gam=reference.GAM,
-        nu_low=0.25,
-        nu_mid=0.06,
-        nu_high=0.02,
-    )
-    prog = sel.Program((here / "vortex.sel").read_text(), data=data)
+    prog = sel.Program((here / "vortex.sel").read_text())   # regimes are in the program
     witnesses = {}
     for name, _nu, _label in reference.REGIMES:
         w = prog.run(name)

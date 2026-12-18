@@ -26,6 +26,14 @@
 -- against explicit numpy einsums, and the whole field against an
 -- independent FDTD (Yee) solve.
 
+om   = 2 pi 2.0                -- the dipole rings twice per light-crossing
+sg   = 0.1
+Tend = 0.5                     -- half a light-crossing: no reflections yet
+eta  = [[-1, 0, 0], [0, 1, 0], [0, 0, 1]]
+eps  = [[[0, 0, 0], [0, 0, 1], [0, -1, 0]],
+        [[0, 0, -1], [0, 0, 0], [1, 0, 0]],
+        [[0, 1, 0], [-1, 0, 0], [0, 0, 0]]]
+
 G(x, y)  = exp(-((x - 0.5)^2 + (y - 0.5)^2) / (2 sg^2))
 s(t)     = sin(om t)
 Sq(t)    = (1 - cos(om t)) / om

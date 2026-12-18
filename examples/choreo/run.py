@@ -44,7 +44,7 @@ def solve(A, B):
     src = (here / "choreo.sel").read_text()
     w = None
     for K, M in LADDER:
-        p = sel.Program(src, data=dict(n=N, K=K, M=M, soft=SOFT))
+        p = sel.Program(src).edit(K=f"K    = {K}", M=f"M    = {M}")
         A0, B0 = np.zeros(K), np.zeros(K)
         A0[: len(A)], B0[: len(B)] = A, B
         t0 = time.time()

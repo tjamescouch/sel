@@ -13,7 +13,7 @@ import sel
 here = pathlib.Path(__file__).parent
 P0 = np.array([-1.5, 1.8])
 
-p = sel.Program((here / "optimizers.sel").read_text(), data={"p0": P0})
+p = sel.Program((here / "optimizers.sel").read_text())   # p0 is the in-file default
 w = p.run("fit")
 traj = {name: np.asarray(p.eval(name)) for name in ("xg", "xm", "xs")}
 

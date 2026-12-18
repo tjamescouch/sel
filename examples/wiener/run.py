@@ -25,11 +25,9 @@ SIG_H = 0.2
 
 def solve():
     t0 = time.time()
-    wk = sel.Program((here / "kelly.sel").read_text(),
-                     data=dict(T=TK, zs=np.zeros(TK))).run("grow", start={"f": np.array(0.5)})
+    wk = sel.Program((here / "kelly.sel").read_text()).run("grow", start={"f": np.array(0.5)})
     print(wk)
-    wh = sel.Program((here / "hedge.sel").read_text(),
-                     data=dict(T=TH, zs=np.zeros(TH))).run("hedge")
+    wh = sel.Program((here / "hedge.sel").read_text()).run("hedge")
     print(wh)
     print(f"[{time.time() - t0:.1f} s for both]")
 

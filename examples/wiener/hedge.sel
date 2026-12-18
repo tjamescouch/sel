@@ -7,6 +7,9 @@
 --
 -- Data: T (rebalancing steps) and zs (a zero vector of length T).
 
+T  = 32
+zs[t: 0..T-1] = 0
+
 dt  = 1 / T
 sig = 0.2
 K   = 1
@@ -16,7 +19,8 @@ hedge = @[h: (R, R) -> R, c: R] E[z ~ N(zs, 1)]
   where S[t: 0..T] = S[t-1] * (1 + sig * sqrt(dt) * z[t-1]),
         S[0] = 1,
         m(s) = (log(s) + 1) / 2
--- a sampled variance has a Monte-Carlo floor no gradient bar can
--- certify through: the budgeted schedule is the honest strategy, and
--- the checks below pin the VALUES (premium, delta) against the formula
-hedge via adam(0.05, 1500) >> adam(0.01, 1500) disc h: cheb(8, 8) samples 2048
+-- a sampled variance offers no verdict: the payoff kink (max) defeats
+-- the gradient test, so the schedule explores (adam), polishes the
+-- fixed-noise objective (lbfgs), then holds under fresh noise -- and
+-- run.py pins the VALUES (premium, delta) against the formula
+hedge via adam(0.05, 1500) >> lbfgs >> adam(0.001, 200) disc h: cheb(8, 8) samples 2048

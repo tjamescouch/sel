@@ -5,6 +5,18 @@
 -- diode the integral of Shockley's law -- and that sum is convex, so the
 -- solve carries a certificate where SPICE has folklore.
 
+-- the Graetz bridge: four diodes between a source and a load
+Br   = [[-1, 0, 0], [0, 1, -1], [0, 1, 0], [0, 0, 1]]
+sr   = [5.0, 0, 0, 0]
+gr   = [0.01, 0.001, 1e-6, 1e-6]
+Bd   = [[1, -1, 0], [0, -1, 0], [-1, 0, 1], [0, 0, 1]]
+sd   = [0.0, 0, 0, 0]
+mr   = 4
+md   = 4
+nf   = 3
+isat = 1e-9
+vt   = 0.025
+
 Br : [mr, nf]
 sr : [mr]
 gr : [mr]

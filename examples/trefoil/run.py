@@ -23,7 +23,7 @@ cz = 0.5 + 0.22 * (-np.sin(3 * t))
 DATA = dict(cx=cx, cy=cy, cz=cz, s=SIGMA, M=float(M))
 
 t0 = time.time()
-p = sel.Program((here / "trefoil.sel").read_text(), data=DATA)
+p = sel.Program((here / "trefoil.sel").read_text())   # the curve is in the program
 w = p.run("field")
 print(w)
 print(f"[solved in {time.time() - t0:.1f} s]")

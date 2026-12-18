@@ -28,7 +28,7 @@ SS = np.linspace(0.0, 1.0, 400)
 
 
 def solve():
-    p = sel.Program((here / "nosecone.sel").read_text(), data={"H": H})
+    p = sel.Program((here / "nosecone.sel").read_text()).edit(H=f"H = {H}")
     t0 = time.time()
     w = p.run("cone")
     assert w.converged, w.note

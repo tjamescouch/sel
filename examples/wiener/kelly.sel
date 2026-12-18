@@ -5,6 +5,9 @@
 --
 -- Data: T (steps) and zs (a zero vector of length T that shapes the draw).
 
+T  = 64
+zs[t: 0..T-1] = 0
+
 dt  = 1 / T
 mu  = 0.12
 sig = 0.35

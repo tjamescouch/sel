@@ -24,9 +24,7 @@ TEND = 0.5                    # half a light-crossing: no reflections yet
 # ---------------------------------------------------------------- solve
 
 def solve():
-    p = sel.load(here / "maxwell.sel",
-                 data=dict(om=OM, sg=SIG, Tend=TEND,
-                           eta=reference.ETA, eps=reference.EPS))
+    p = sel.load(here / "maxwell.sel")   # the pulse and tensors are in the program
     t0 = time.time()
     w = p.run("em")
     print(w)

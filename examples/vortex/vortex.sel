@@ -10,6 +10,11 @@
 -- where g(r) = r * u_theta(r) is the circulation profile. Lowering viscosity
 -- concentrates the swirl into a tighter, faster core.
 
+gam     = 2.0                  -- the strain rate of the axial stretching
+nu_low  = 0.25
+nu_mid  = 0.06
+nu_high = 0.02
+
 res(v, nu) = int[r: 0.02..1.0] (0.5 * gam * r * gp(r) + nu * (gpp(r) - gp(r) / r))^2
   where g(r)   = r^2 + r * (1.0 - r) * v(r)
         gp(r)  = '[r] g(r)

@@ -25,10 +25,7 @@ def solve():
     w_op = sel.Program((here / "ladder.sel").read_text(),
                        data=dict(B=B, g=g, I=I, m=len(g), nf=N_LADDER)).run("op")
     Br, sr, gr, Bd, sd = reference.bridge_network()
-    w_br = sel.Program((here / "bridge.sel").read_text(),
-                       data=dict(Br=Br, sr=sr, gr=gr, Bd=Bd, sd=sd,
-                                 mr=len(gr), md=len(sd), nf=3,
-                                 isat=reference.ISAT, vt=reference.VT)).run("bridge")
+    w_br = sel.Program((here / "bridge.sel").read_text()).run("bridge")   # in the program
     w_tr = sel.Program((here / "rectifier.sel").read_text(),
                        data=dict(C=reference.C_F, R=reference.R_LOAD,
                                  Vm=reference.VM, isat=reference.ISAT_R,
