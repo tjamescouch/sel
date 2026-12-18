@@ -85,6 +85,12 @@ be held to the math.
 ## Quickstart
 
 ```
+pip install selection-calculus      # from PyPI -- import sel
+```
+
+or, for the tests and examples, from a checkout:
+
+```
 pip install -e ".[test]"            # jax, numpy, scipy; pytest, pandas, pillow for the tests
 pytest -m "not network"             # offline suite, a few minutes on a laptop CPU
 python examples/files/hello/run.py        # hello world: a bigram model of Shakespeare, plus a sample
