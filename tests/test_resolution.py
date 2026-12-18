@@ -1,0 +1,90 @@
+"""The float64-resolution certificate (outside review, 2026-12-18).
+
+A warm start that lands within float noise of a minimum can sit with a
+gradient a few percent above grad_tol forever: L-BFGS-B exits on its
+ftol immediately (the objective cannot decrease by more than its own
+evaluation noise), so no retry or re-press ever moves it, and the flag
+stays red at the right answer -- sellab's BEC hero press did exactly
+this on a reviewer's machine (gradient 3.63e-6 against a bar of
+3.59e-6, 0 iterations, five presses, no verdict).
+
+The certificate is not a looser bar. It demands the gradient within the
+LOOSE tolerance (the bar stochastic witnesses are already judged by)
+AND that no descent along -g is resolvable in the objective's own
+float64 precision. The cancellation objective ((c + q) - c) makes the
+regime deterministic: its evaluated value carries absolute noise ~ c *
+eps while autodiff's gradient is exact, so the solver is noise-blind
+exactly the way the warm BEC press is.
+"""
+import numpy as np
+import pytest
+
+jax = pytest.importorskip("jax")
+
+from sel import Program  # noqa: E402
+from sel.solvers import methods  # noqa: E402
+
+
+def run(src, name="press", **kw):
+    return Program(src, **kw).run(name)
+
+
+def _noisy_vg(noise_amp):
+    """A value-and-gradient pair in the warm-BEC regime: the VALUE carries
+    deterministic evaluation noise (as a big quadrature sum does), while
+    the GRADIENT is exact (as autodiff's is). XLA folds away synthetic
+    cancellation like (c + q) - c, so the noise is injected here, at the
+    solver interface, which is where real evaluation noise lives."""
+    import jax.numpy as jnp
+
+    def vg(z, *params):
+        x = float(np.asarray(z).ravel()[0])
+        v = (x - 1.0) ** 2 + noise_amp * np.sin(1e8 * x)
+        return jnp.asarray(v), jnp.asarray([2.0 * (x - 1.0)])
+    return vg
+
+
+def test_noise_floor_minimum_certifies_at_resolution():
+    # the start is 1.9e-6 from the true minimum: the exact gradient
+    # 3.8e-6 sits just above grad_tol * (1 + |f|) ~ 1e-6 (the warm-BEC
+    # press), while the resolvable descent (1.9e-6)^2 ~ 3.6e-12 drowns
+    # in 2e-6 of evaluation noise -- the solver cannot move, and the
+    # certificate must recognise the point as stationary at the
+    # objective's own resolution
+    x, info = methods.lbfgs(None, np.array([1.0000019]),
+                            compiled=_noisy_vg(2e-6))
+    assert info["converged"] is True
+    assert info.get("resolution") is not None
+    np.testing.assert_allclose(float(np.asarray(x)[0]), 1.0, atol=1e-5)
+
+
+def test_a_genuinely_unconverged_point_is_still_refused():
+    # same noise, but the start is 1e-3 away: the gradient 2e-3 fails
+    # even the loose bar, so the certificate must not fire
+    x, info = methods.lbfgs(None, np.array([1.001]),
+                            compiled=_noisy_vg(2e-6), maxiter=0)
+    assert info["converged"] is False
+    assert info.get("resolution") is None
+
+
+def test_a_stalled_point_with_resolvable_descent_is_refused():
+    # the gradient 5e-5 passes the loose gate, but the objective is
+    # CLEAN: descent along -g is plainly resolvable, so the proportional
+    # probe must find it and refuse the certificate (the probe is pinned
+    # directly -- scipy would simply solve this clean quadratic)
+    import jax.numpy as jnp
+    vg = _noisy_vg(0.0)
+    x0 = np.array([1.000025])
+    F = lambda z: vg(z)[0]
+    g = np.asarray(vg(jnp.asarray(x0))[1])
+    assert methods.resolution_certified(
+        F, x0, g, float(F(jnp.asarray(x0))), float(np.linalg.norm(g))) is False
+
+
+def test_clean_minima_still_converge_without_the_certificate():
+    # the ordinary path is untouched: a clean quadratic certifies by the
+    # standard gradient test, and the resolution note never appears
+    w = run("press = @[x: R] (x - 2)^2\npress via lbfgs")
+    assert w.converged is True
+    assert "float64 resolution" not in w.note
+    np.testing.assert_allclose(float(w["x"]), 2.0, atol=1e-8)

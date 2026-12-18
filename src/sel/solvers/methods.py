@@ -258,10 +258,21 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
             # the scaled problem lets almost any point pass from a far start)
             gn = polish["grad_norm"] / scale
             polish["grad_norm"] = gn
-            grad_ok = grad_converged(gn, float(F(x)))
+            fx_true = float(F(x))
+            grad_ok = grad_converged(gn, fx_true)
+            if not grad_ok and polish.get("resolution") is not None and \
+                    grad_converged(gn, fx_true, PRECISION.loose_tol):
+                # the inner solver certified stationarity at float64
+                # resolution (no descent along the Lagrangian's gradient
+                # was resolvable); honor it only when the gradient ALSO
+                # passes the loose bar in the problem's own units, so the
+                # per-unit rescale cannot smuggle a far point in (SEL-16)
+                grad_ok = True
         else:
             # the inner method may hold itself to a stricter bar (newton's
             # deep tolerance); the witness's verdict is the standard one
+            # a polish that certified at float64 resolution (lbfgs's
+            # descent probe) carries through polish["converged"]
             grad_ok = polish["converged"] or \
                 grad_converged(polish["grad_norm"], float(F(x)))
         viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
@@ -480,6 +491,58 @@ def _prepare_lbfgs(fun):
     return maybe_jit(jax.value_and_grad(fun))
 
 
+def resolution_certified(F, x, g, fx: float, gn: float) -> bool:
+    """The verdict for the gradient-noise regime: is this point stationary
+    at the objective's own float64 resolution?
+
+    A warm start that lands within evaluation noise of a minimum can sit
+    with a gradient a few percent above grad_tol forever: L-BFGS-B exits
+    on its ftol immediately (the objective cannot decrease by more than
+    its own noise), so no retry or re-press ever moves it, and the flag
+    stays red at the right answer. This certificate replaces that false
+    refusal with a measurement, and it is NOT a looser bar: it demands
+    (a) the gradient within the loose tolerance -- the bar stochastic
+    witnesses are already judged by -- and (b) that no descent along -g
+    is resolvable ABOVE the objective's own measured evaluation noise.
+
+    (b) is proportional, not absolute: a step t along -g must show the
+    decrease a real gradient predicts, t * |g|^2 (to within half), and
+    only steps whose predicted decrease clears 4x the measured noise
+    count as informative -- a noise dip is not a descent. The noise is
+    measured by evaluating F at parameter-noise displacements where the
+    true change (|g| * 1e-9 scale) is negligible. A merely-stalled point
+    fails (b): some informative step visibly descends. A sharp curved
+    valley fails (a): its gradient is not small."""
+    if not (np.isfinite(gn) and np.isfinite(fx) and gn > 0.0):
+        return False
+    if not grad_converged(gn, fx, PRECISION.loose_tol):
+        return False
+    xs = np.asarray(x, dtype=np.float64).ravel()
+    gs = np.asarray(g, dtype=np.float64).ravel()
+    xn = float(np.linalg.norm(xs))
+
+    def val(z):
+        v = float(F(jnp.asarray(z.reshape(np.shape(x)))))
+        return v if np.isfinite(v) else fx
+
+    # the objective's own noise, measured where the true change is nil
+    delta = 1e-9 * (1.0 + xn)
+    alt = np.array([1.0 if k % 2 == 0 else -1.0 for k in range(xs.size)])
+    alt /= np.linalg.norm(alt)
+    noise = 64.0 * np.finfo(np.float64).eps * (1.0 + abs(fx))
+    for d in (gs / gn, -gs / gn, alt):
+        noise = max(noise, abs(val(xs + delta * d) - fx))
+
+    for c in (1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8):
+        t = c * (1.0 + xn) / gn
+        predicted = t * gn * gn
+        if predicted < 4.0 * noise:
+            continue                      # a noise dip is not a descent
+        if val(xs - t * gs) < fx - max(2.0 * noise, 0.5 * predicted):
+            return False                  # real descent: not stationary
+    return True
+
+
 def grad_converged(gn: float, fx: float, tol: float | None = None) -> bool:
     """Is this gradient norm small enough to call the point stationary?
 
@@ -545,6 +608,11 @@ def lbfgs(fun, x0, maxiter: int = 5000, params=(), compiled=None, bounds=None):
     # "converged" here is strictly a statement about the gradient (BUG-4)
     converged = grad_converged(gn, fx)
     info = {"iterations": int(res.nit), "converged": converged, "grad_norm": gn}
+    if not converged and bounds is None and \
+            resolution_certified(lambda z: vg(z, *params)[0], x, g, fx, gn):
+        converged = True
+        info["converged"] = True
+        info["resolution"] = gn
     if not converged:
         msg = res.message if isinstance(res.message, str) else res.message.decode(errors="replace")
         msg = msg.upper()

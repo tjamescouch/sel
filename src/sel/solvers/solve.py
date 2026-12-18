@@ -748,6 +748,11 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
                  "which the augmented Lagrangian handles cleanly")
     if bounds is not None:
         note += "; the simple bounds are enforced by L-BFGS-B projection"
+    if info.get("converged") and info.get("resolution") is not None:
+        note += ("; certified at float64 resolution: the gradient "
+                 f"({info['resolution']:.2g}) is within the loose tolerance "
+                 "and no descent along it is resolvable in the objective's "
+                 "own precision")
     if not info.get("converged") and info.get("stop"):
         note += f"; stopped early: {info['stop']}"
     if info.get("infeasible"):
