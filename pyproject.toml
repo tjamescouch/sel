@@ -4,12 +4,18 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "selection-calculus"
-version = "1.0.0"
+version = "1.1.0"
 description = "SEL: a terse language where optimization is first class, on JAX"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["jax>=0.6", "numpy", "scipy"]
 license = "MIT"
+
+[project.urls]
+Homepage = "https://github.com/tjamescouch/sel"
+Documentation = "https://github.com/tjamescouch/sel/blob/main/GUIDE.md"
+Examples = "https://github.com/tjamescouch/sel/blob/main/examples/README.md"
+Changelog = "https://github.com/tjamescouch/sel/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 data = ["pandas", "pillow"]

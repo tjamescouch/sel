@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.1.0 — 2026-12-18
 
 - **Review round 7 (F86-F100)**: via eigen handles the directions a
   norm cannot see honestly -- an absent variable is minimized over
