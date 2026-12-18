@@ -46,11 +46,16 @@ def test_routing_beats_pooling_and_matches_its_numpy_replica(corpus):
         - np.asarray(p.fn("net")(np.asarray(idx, dtype=np.int32))))))
     assert gap < 1e-9
 
-    # the router's mass concentrates on the block holding t-10
+    # the routing map explains the loss profile position by position
     rm = reference.route_map(w.values, corpus, range(18000, 18100))
-    po = float(np.mean([rm[i, reference.oracle_block(i)]
-                        for i in range(10, reference.L)]))
-    assert po > 0.40
+    pp = np.asarray(p.eval("picture"), dtype=float)
+    hit = [i for i in range(9, reference.L)
+           if rm[i, reference.oracle_block(i)] > 0.5]
+    miss = [i for i in range(9, reference.L)
+            if rm[i, reference.oracle_block(i)] <= 0.5]
+    assert len(hit) >= 8
+    assert max(pp[hit]) < 0.6          # right block -> near-oracle loss
+    assert all(pp[i] > 0.95 for i in miss)   # wrong block -> near chance
 
     # routing is already hard: top-1 temperature changes nothing
     hard_w = {k: np.asarray(v) for k, v in w.values.items()}

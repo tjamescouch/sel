@@ -101,5 +101,9 @@ def route_map(w, s, starts):
 
 
 def oracle_block(i):
-    """The block holding position i-10 (always fully past for i >= 10)."""
-    return (i - 10) // B if i >= 10 else -1
+    """The block holding the far source for the target at slot i.
+
+    windows(C, L) pairs x with y shifted by one, so y[i] is the corpus
+    token AFTER position i: its lag-10 source sits at j = i - 9 (the
+    transformer example's query-vs-target offset, same lesson)."""
+    return (i - 9) // B if i >= 9 else -1

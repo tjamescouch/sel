@@ -855,8 +855,8 @@ fit via adam(0.01, 500) batch 32
 ```
 
 <p align="center">
-  <a href="router/README.md"><img src="router/router.png" width="860" alt="Left: the routing distribution over blocks per query position, nearly one-hot, tracking the block that holds t-10. Right: held-out loss bars for routing, dense and pooled attention against the chance and oracle lines."></a><br>
-  <b><a href="router/README.md">router</a></b> — attention that routes: a pooled block summary picks WHERE to look, exact attention does the reading; top-1 at inference, so a query reads W + K + B positions, not L.<br>Check: beats mean-pooled blocks on 3/3 seeds, forcing top-1 routing changes the loss by 0.00000, and a numpy replica matches the solved model to 1e-15.
+  <a href="router/README.md"><img src="router/router.png" width="860" alt="Left: the routing distribution over blocks per query position, exactly one-hot, on the block holding the far source at most positions. Right: held-out loss bars for routing, dense and pooled attention against the chance and oracle lines."></a><br>
+  <b><a href="router/README.md">router</a></b> — attention that routes: a pooled block summary picks WHERE to look, exact attention does the reading; top-1 at inference, so a query reads W + K + B positions, not L.<br>Check: beats mean-pooled blocks on 3/3 seeds; the per-position loss sits at the oracle exactly where the router picks the right block and near chance where it misses; forcing top-1 routing changes the loss by 0.00000; a numpy replica matches the solved model to 1e-15.
 </p>
 
 ```math

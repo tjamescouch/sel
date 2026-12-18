@@ -22,7 +22,7 @@ covers $t-2$; only the coarse machinery can reach $t-10$.
 python examples/router/run.py          # ~30 s; writes router.png
 ```
 
-<img src="router.png" width="900" alt="Left: the routing distribution over blocks per query position, nearly one-hot, tracking the block that holds t-10. Right: held-out loss bars; routing 0.953 nats, pooling 1.066, dense attention still on the 1.386 plateau at this seed and budget.">
+<img src="router.png" width="900" alt="Left: the routing distribution over blocks per query position, exactly one-hot, on the block holding the far source at 9 of 15 reachable positions. Right: held-out loss bars; routing 0.953 nats, pooling 1.066, dense attention still on the 1.386 plateau at this seed and budget.">
 
 **What is checked** (`run.py`, pinned in `tests/test_router.py`):
 
@@ -37,11 +37,15 @@ python examples/router/run.py          # ~30 s; writes router.png
   (measured gap 0.00000), so the sub-quadratic read pattern costs
   nothing. Flattening the temperature instead costs +0.27 — the knob
   is live.
-- A majority of the routing mass (0.57, against 0.25 for uniform)
-  lands on the block holding $t-10$. Not all of it, honestly: the
-  rule's own recurrence makes other blocks informative too
-  ($x_{t-10}$ is itself $(x_{t-12}+x_{t-20})\ \mathrm{mod}\ 4$ most of
-  the time), and the router exploits that freedom.
+- The routing map **explains the loss profile position by
+  position**. The trained router is binary: at 9 of the 15 positions
+  that can reach the far source it puts mass 1.0 on exactly the right
+  block (the one holding $j = i-9$ — `windows` pairs `x` with `y`
+  shifted by one, so `y[i]`'s lag-10 source is nine back, the
+  transformer example's query-vs-target offset), and there the
+  per-position loss sits at the oracle (max 0.36). At the positions
+  it misses, the far lag is simply unreachable and the loss sits near
+  chance (min 1.10). Routing, not capacity, is the whole difference.
 - The solved model **is** the maths: an independent numpy forward
   pass, rebuilt from the trained tensors exactly as the program
   defines them, matches the sel network's logits to 1e-15.

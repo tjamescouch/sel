@@ -56,13 +56,22 @@ def check(p, wits, losses):
     print(f"numpy replica max |d logits| = {gap:.2e}")
     assert gap < 1e-9, gap
 
-    # 3. the router's choices: majority of its mass on the block that
-    # holds t-10, far above the admissible-uniform baseline
+    # 3. the router's choices are binary and they explain the loss
+    # profile position by position: where it picks the block holding
+    # the far source (j = i-9), the per-position loss sits at the
+    # oracle; where it misses, the far lag is unreachable and the
+    # loss sits near chance
     rm = reference.route_map(w, s, range(18000, 18200))
-    po = float(np.mean([rm[i, reference.oracle_block(i)]
-                        for i in range(10, reference.L)]))
-    print(f"mean pi(block holding t-10) = {po:.3f} (uniform over admissible ~ 0.25)")
-    assert po > 0.40, po
+    po = {i: float(rm[i, reference.oracle_block(i)]) for i in range(9, reference.L)}
+    hit = [i for i, v in po.items() if v > 0.5]
+    miss = [i for i, v in po.items() if v <= 0.5]
+    pp = np.asarray(p.eval("picture"), dtype=float)
+    print(f"router right at {len(hit)}/15 positions; "
+          f"loss there {max(pp[hit]):.3f} max, elsewhere {min(pp[miss]):.3f} min")
+    assert len(hit) >= 8
+    assert max(pp[hit]) < 0.6          # right block -> near-oracle loss
+    assert min(pp[miss]) > 0.95        # wrong block -> near chance
+    assert max(pp[:9]) > 1.3           # the far source is out of reach: chance
 
     # 4. routing is already hard: forcing the temperature to ~0 (top-1
     # blocks) leaves the held-out loss unchanged
@@ -89,9 +98,9 @@ def draw(p, losses, rm):
     ax = axes[0]
     im = ax.imshow(rm.T, cmap="viridis", aspect="auto", origin="lower",
                    vmin=0.0, extent=(-0.5, reference.L - 0.5, -0.5, reference.K - 0.5))
-    oi = np.arange(10, reference.L)
-    ax.plot(oi, [(i - 10) // reference.B for i in oi], "o", ms=5,
-            mfc="none", mec="#ff6b6b", mew=1.6, label="block holding $t-10$")
+    oi = np.arange(9, reference.L)
+    ax.plot(oi, [reference.oracle_block(i) for i in oi], "o", ms=5,
+            mfc="none", mec="#ff6b6b", mew=1.6, label="block holding the far source")
     ax.set_xlabel("query position $i$")
     ax.set_ylabel("block $b$")
     ax.set_title("where the router sends each query\n(mean $\\pi(b\\,|\\,i)$ over 200 held-out windows)",
