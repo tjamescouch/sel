@@ -126,8 +126,123 @@ def draw(witnesses):
     print(f"wrote {out.relative_to(here.parent.parent)}")
 
 
+# ------------------------------------------------------------- the ladder
+# One sweep finds the whole family (blow-up ladder report, 17 Dec 2026):
+# lam held fixed as data turns the mode hunt into a 1-D landscape, and
+# every dip of min over v of res(v, lam) is polished by the joint
+# selection, v and lam free together, seeded from the dip. Cold starts
+# throughout: no per-mode bounds, no tuned seeds.
+LADDER_WINDOW = (-40.0, 30.0)
+LADDER_STEP = 0.5
+
+
+def ladder(window=LADDER_WINDOW, step=LADDER_STEP):
+    t0 = time.time()
+    prog = sel.Program((here / "blowup.sel").read_text())
+    lams = np.round(np.arange(window[0], window[1] + 0.5 * step, step), 10)
+    s = prog.sweep("scan", lam0=[float(l) for l in lams])
+    obj = np.asarray(s.objective, dtype=float)
+    dips = [i for i in range(1, len(lams) - 1)
+            if obj[i] < obj[i - 1] and obj[i] <= obj[i + 1]]
+    found = []
+    for i in dips:
+        c = np.asarray(s.witnesses[i]["vs"].coefficients, dtype=float)
+        seed = np.zeros(44)
+        seed[:c.size] = c
+        w = prog.run("polish", start={"vp": seed, "lamp": float(lams[i])})
+        # a mode is a dip the joint solve certifies AND whose equation
+        # verdict reads satisfied -- "converged" alone is only a
+        # stationary point of the best fit
+        sat = bool(w.residuals) and w.residuals[0][2] is True
+        lam = float(w["lamp"])
+        if w.converged and sat and all(abs(lam - l0) > 1e-3 for l0, _ in found):
+            found.append((lam, w))
+    found.sort(key=lambda m: m[0])
+    print(f"ladder: {len(lams)} lam values, {len(dips)} dips -> "
+          f"{len(found)} modes in {time.time() - t0:.1f} s")
+    return lams, obj, found
+
+
+def check_ladder(found):
+    """Every polished mode matches RK45 shooting; the sweep finds exactly
+    the seven small-amplitude modes, and the three it misses are the
+    large-amplitude ones (the README claims both)."""
+    refs = reference.all_modes(-40.0, 40.0)
+    assert len(refs) == 10, len(refs)
+    ys = np.linspace(0.0, reference.L, 121)
+    matched = []
+    for lam, w in found:
+        near = min(refs, key=lambda r: abs(r - lam))
+        lam_ref, F_ref = reference.exact_mode((near - 0.05, near + 0.05), ys)
+        d_lam = abs(lam - lam_ref)
+        F_sel = reference.sel_profile(w, ys, vname="vp")
+        d_F = float(np.max(np.abs(F_sel - F_ref)))
+        assert d_lam < 1e-6, (lam, d_lam)
+        assert d_F < 1e-6 * max(float(np.max(np.abs(F_ref))), 1.0), (lam, d_F)
+        matched.append(lam_ref)
+        print(f"  lam = {lam:+.6f}   |d_lam| = {d_lam:.1e}   max|dF| = {d_F:.1e}")
+    missed = [r for r in refs if all(abs(r - m) > 1e-3 for m in matched)]
+    assert len(matched) == 7 and len(missed) == 3, (len(matched), len(missed))
+    assert all(r > 7.0 for r in missed), missed
+    print("  missed (no dip, large amplitude):",
+          ", ".join(f"{r:.5f}" for r in missed))
+    return refs, missed
+
+
+def draw_ladder(lams, obj, found, refs, missed):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig = plt.figure(figsize=(16.0, 6.6), dpi=150)
+    gs = fig.add_gridspec(2, 7, height_ratios=[1.15, 1.0],
+                          hspace=0.52, wspace=0.5)
+    ax = fig.add_subplot(gs[0, :])
+    ax.semilogy(lams, np.maximum(obj, 1e-16), color="#1f77b4", lw=1.6)
+    for r in refs:
+        hit = r not in missed
+        ax.axvline(r, color="0.45" if hit else "0.72", lw=0.9,
+                   ls="-" if hit else (0, (4, 3)), zorder=0)
+        ax.annotate(f"{r:.2f}", (r, 1.0), xycoords=("data", "axes fraction"),
+                    xytext=(0, 4), textcoords="offset points", ha="center",
+                    fontsize=7.5, color="0.25" if hit else "0.55")
+    ax.set_xlabel("eigenvalue $\\lambda$, held fixed as data", fontsize=9)
+    ax.set_ylabel("$\\min_v\\ \\mathrm{res}(v, \\lambda)$", fontsize=9)
+    ax.set_title("one sweep turns the mode hunt into a 1-D landscape: "
+                 "seven dips, seven modes; the three dashed eigenvalues "
+                 "leave no dip", fontsize=10, pad=18)
+    ax.spines[["top", "right"]].set_visible(False)
+
+    ys = np.linspace(0.0, reference.L, 121)
+    for k, (lam, w) in enumerate(found):
+        axp = fig.add_subplot(gs[1, k])
+        near = min(refs, key=lambda r: abs(r - lam))
+        _, F_ref = reference.exact_mode((near - 0.05, near + 0.05), ys)
+        F_sel = reference.sel_profile(w, ys, vname="vp")
+        axp.plot(ys, F_ref, color="0.75", lw=3.0)
+        axp.plot(ys, F_sel, color="#1f77b4", lw=1.3)
+        axp.axhline(0.0, color="0.88", lw=0.7, zorder=0)
+        axp.set_title(f"$\\lambda$ = {lam:.5f}", fontsize=8.5)
+        axp.tick_params(labelsize=7)
+        axp.spines[["top", "right"]].set_visible(False)
+        if k == 0:
+            axp.set_ylabel("$F(y)$", fontsize=8.5)
+        axp.set_xlabel("$y$", fontsize=8.5)
+    fig.suptitle("the blow-up ladder from one cold sweep + a joint polish "
+                 "per dip, each mode matching RK45 shooting", fontsize=11.5)
+    out = here / "blowup_ladder.png"
+    fig.savefig(out, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    print(f"wrote {out.relative_to(here.parent.parent)}")
+
+
 if __name__ == "__main__":
     w = solve()
     check(w)
     if "--no-plot" not in sys.argv:
         draw(w)
+    if "--no-ladder" not in sys.argv:
+        lams, obj, found = ladder()
+        refs, missed = check_ladder(found)
+        if "--no-plot" not in sys.argv:
+            draw_ladder(lams, obj, found, refs, missed)

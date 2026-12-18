@@ -771,3 +771,34 @@ def test_a_converged_constrained_verdict_is_feasible():
     assert w.converged, w.note
     assert float(w.violation) <= 1e-6
     assert abs(float(w.objective) + 2.0) < 1e-3
+
+
+def test_an_equation_verdict_reaches_through_a_program_level_helper():
+    # blow-up ladder report (17 Dec 2026): a selection whose whole body is
+    # one call to a helper holding the residual integral got no equation
+    # verdict at all, so a stationary point at residual 7 read as a bare
+    # "converged"; the helper is opened like a where-lambda (F57)
+    base = """
+L = 3.0
+A = 1.2
+res(v, lam) = int[y: 0.0..L] (Fpp(y) - 0.5 * y * Fp(y) - lam * F(y) + F(y)^3)^2
+  where F(y)  = (1.0 - (y / L)^2) * (A + y^2 * v(y))
+        Fp(y) = '[y] F(y)
+        Fpp(y)= '[y] Fp(y)
+"""
+    # no mode near lam = 15 at this resolution: best fit only
+    w = Program(base + "lam0 = 15.0\nscan = @[vs: R -> R] res(vs, lam0)\n"
+                    "scan via newton disc vs: cheb(28) quad 40\n").run("scan")
+    assert w.converged
+    assert len(w.residuals) == 1
+    rms, scale, ok, dom = w.residuals[0]
+    assert ok is False and rms > 0.1 * scale
+    assert "NOT satisfied (best fit only)" in w.note
+
+    # the hollow-core eigenvalue: a genuine mode, and the verdict says so
+    w2 = Program(base + "lam0 = 2.44886\nscan = @[vs: R -> R] res(vs, lam0)\n"
+                     "scan via newton disc vs: cheb(28) quad 40\n").run("scan")
+    assert w2.converged
+    rms2, scale2, ok2, _ = w2.residuals[0]
+    assert ok2 is True and rms2 <= 1e-3 * scale2
+    assert "-- satisfied" in w2.note

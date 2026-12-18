@@ -231,11 +231,14 @@ class Program:
             s["w"]               # solutions, stacked on the sweep axes
             s.witnesses[2, 0]    # the full witness of lr=0.1, seed=0
 
-        Each keyword names a data symbol of the program (`seed` sweeps the
-        program seed instead); every combination runs in its own fresh
-        program, so each entry equals a separate `Program(source,
-        data={...}, seed=s).run(name)` with the same values. Runs are
-        sequential; results come back as labelled arrays."""
+        Each keyword names a data symbol of the program, or a plain
+        constant the program defines -- a defined constant is replaced per
+        value, as edit() would, since data would be shadowed by the
+        definition (`seed` sweeps the program seed instead); every
+        combination runs in its own fresh program, so each entry equals a
+        separate `Program(source, data={...}, seed=s).run(name)` with the
+        same values. Runs are sequential; results come back as labelled
+        arrays."""
         import itertools
         if not axes:
             raise SelError("sweep needs at least one axis, e.g. sweep('fit', lr=[0.01, 0.1])")
@@ -243,12 +246,26 @@ class Program:
         for k, v in zip(keys, vals):
             if not v:
                 raise SelError(f"sweep axis '{k}' is empty")
+        defined = set()
+        for k in keys:
+            d = self.def_origin.get(k)
+            if d is None or k == "seed":
+                continue
+            if getattr(d, "params", None) or getattr(d, "index", None) \
+                    or isinstance(d, tuple):
+                raise SelError(
+                    f"sweep axis '{k}' names a function or recurrence "
+                    f"definition; sweep replaces plain constants only")
+            defined.add(k)
         shape = tuple(len(v) for v in vals)
         wits = np.empty(shape, dtype=object)
         for idx in itertools.product(*(range(n) for n in shape)):
             combo = dict(zip(keys, (v[j] for v, j in zip(vals, idx))))
             seed = combo.pop("seed", None)
-            prog = self._spawn(data=combo, seed=None if seed is None else int(seed))
+            edits = {k: f"{k} = {combo.pop(k)}" for k in list(combo)
+                     if k in defined}
+            base = self.edit(**edits) if edits else self
+            prog = base._spawn(data=combo, seed=None if seed is None else int(seed))
             wits[idx] = prog.run(name, via=via)
         return Sweep(name, dict(zip(keys, vals)), wits)
 

@@ -27,6 +27,23 @@ def test_sweep_matches_fresh_program_runs():
     assert "lr(2) x seed(2)" in repr(s)
 
 
+def test_sweep_replaces_a_defined_constant():
+    # blow-up ladder report (17 Dec 2026): sweeping a symbol the program
+    # DEFINES used to pass it as data, which the definition shadows -- every
+    # entry silently solved the same program. A defined constant is now
+    # replaced per value, as edit() would.
+    src = "a = 1.0\nfit = @[x: R] (x - a)^2\nfit via newton"
+    s = Program(src).sweep("fit", a=[1.0, 2.0, 3.0])
+    got = [float(np.asarray(w)) for w in s["x"]]
+    np.testing.assert_allclose(got, [1.0, 2.0, 3.0], atol=1e-8)
+
+
+def test_sweep_refuses_a_function_definition_axis():
+    src = "f(x) = x^2\nfit = @[x: R] (x - f(2.0))^2\nfit via newton"
+    with pytest.raises(sel.SelError, match="plain constants only"):
+        Program(src).sweep("fit", f=[1.0, 2.0])
+
+
 def test_sweep_needs_an_axis():
     p = Program("fit = @[x: R] (x - 1)^2")
     with pytest.raises(sel.SelError):

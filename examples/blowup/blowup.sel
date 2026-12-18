@@ -33,3 +33,15 @@ mode2 = @[v: R -> R, lam: R] res(v, lam)
 mode0 via newton disc v: cheb(20) quad 40 start lam: -0.4
 mode1 via newton disc v: cheb(20) quad 40 start lam: 0.9
 mode2 via newton disc v: cheb(22) quad 44 start lam: 2.4
+
+-- 4. The ladder (blow-up ladder report, 17 Dec 2026): hold lam fixed as
+-- data and the mode hunt becomes a 1-D landscape -- min over v of
+-- res(v, lam) dips to zero exactly at the eigenvalues. run.py sweeps
+-- lam0 across the window, then polishes each dip with the joint
+-- selection below, v and lam free together, seeded from the dip.
+lam0 = 0.0
+scan = @[vs: R -> R] res(vs, lam0)
+scan via newton disc vs: cheb(28) quad 40
+
+polish = @[vp: R -> R, lamp: R] res(vp, lamp)
+polish via newton disc vp: cheb(44) quad 60

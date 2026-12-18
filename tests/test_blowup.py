@@ -34,3 +34,29 @@ def test_blowup_mode_matches_rk45_shooting(solved, name, bracket, tol_lam, tol_F
     lam_ref, F_ref = reference.exact_mode(bracket, ys)
     assert abs(lam_sel - lam_ref) < tol_lam
     assert np.max(np.abs(F_sel - F_ref)) < tol_F
+
+
+def test_the_ladder_window_finds_exactly_the_modes_in_it():
+    # blow-up ladder report (17 Dec 2026): lam held fixed as data turns
+    # the mode hunt into a 1-D landscape; each dip, polished by the joint
+    # selection from a cold sweep start, is a shooting mode -- no
+    # per-mode bounds, no tuned seeds. The full window is run.py's
+    # ladder; this pins the inner four from the same recipe.
+    import sys
+    sys.path.insert(0, str(here))
+    try:
+        _rs = importlib.util.spec_from_file_location("blowup_run", here / "run.py")
+        run_mod = importlib.util.module_from_spec(_rs)
+        _rs.loader.exec_module(run_mod)
+    finally:
+        sys.path.remove(str(here))
+    lams, obj, found = run_mod.ladder(window=(-6.0, 4.0), step=0.5)
+    refs = reference.all_modes(-6.0, 4.0)
+    assert len(refs) == 4
+    assert len(found) == len(refs)
+    ys = np.linspace(0.0, reference.L, 121)
+    for (lam, w), r in zip(found, refs):
+        assert abs(lam - r) < 1e-6, (lam, r)
+        _, F_ref = reference.exact_mode((r - 0.05, r + 0.05), ys)
+        F_sel = reference.sel_profile(w, ys, vname="vp")
+        assert np.max(np.abs(F_sel - F_ref)) < 1e-6

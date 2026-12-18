@@ -279,13 +279,47 @@ def _equation_evidence(ev, node, env):
         else:
             out.append((sign, e))
 
+    def env_def(name):
+        # the program-level definition behind a name, when it is a plain
+        # function (params, no recurrence index); the env may hold the
+        # forced value, so fall back to the program's def_origin map
+        d, e = None, env
+        while e is not None:
+            t = e.vars.get(name)
+            if t is not None:
+                d = getattr(t, "node", None)
+                break
+            e = e.parent
+        if d is None:
+            d = getattr(getattr(ev, "prog", None), "def_origin", {}).get(name)
+        return d if isinstance(d, N.Def) and d.params \
+            and not getattr(d, "index", None) else None
+
     body = node.body
     wdefs: dict = {}
-    while isinstance(body, Let):
-        for d in body.defs:
-            if getattr(d, "params", None) and not getattr(d, "index", None):
-                wdefs[d.name] = d
-        body = body.body
+    for _open in range(8):
+        while isinstance(body, Let):
+            for d in body.defs:
+                if getattr(d, "params", None) and not getattr(d, "index", None):
+                    wdefs.setdefault(d.name, d)
+            body = body.body
+        # a selection whose whole body is one call to a program-level
+        # helper, scan = @[v] res(v, lam0), hides the residual behind that
+        # definition exactly as a where-lambda does (F57): open it, so a
+        # zero-residual program is judged instead of silently "converged"
+        # at residual 15 (blow-up ladder report, 17 Dec 2026)
+        if not (isinstance(body, N.Call) and isinstance(body.fn, N.Name)):
+            break
+        d = env_def(body.fn.id)
+        if d is None or len(d.params) != len(body.args):
+            break
+        sub = {p: a for p, a in zip(d.params, body.args)}
+        for wd in (d.where or ()):
+            if getattr(wd, "params", None) and not getattr(wd, "index", None):
+                wdefs.setdefault(wd.name,
+                                 N.Def(wd.name, wd.params, None,
+                                       subst(wd.body, sub), wd.where))
+        body = subst(d.body, sub)
     terms: list = []
     _additive_terms(body, terms)
     entries, frags = [], []
@@ -344,7 +378,11 @@ def _equation_evidence(ev, node, env):
                 spans.append(f"{b.name}: {lo:g}..{hi:g}")
             if not measure > 0:
                 continue
-            val = float(np.asarray(ev.value(ev.eval(it, env))))
+            # the integrand's helper names (an opened program-level helper's
+            # where-defs) live in wdefs, not the env: evaluate the inlined
+            # body, as the scale pieces below already do
+            it_in = N.Binder("int", it.binds, inline(it.body, wdefs))
+            val = float(np.asarray(ev.value(ev.eval(it_in, env))))
             rms = float(np.sqrt(max(val, 0.0) / measure))
             scale = 0.0
             for plist in base_parts[ti]:

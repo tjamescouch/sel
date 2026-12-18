@@ -40,8 +40,8 @@ def exact_mode(bracket, ys, a=A, length=L):
     return float(lam), sol.y[0]
 
 
-def sel_profile(w, ys, a=A, length=L):
-    v = w["v"]
+def sel_profile(w, ys, a=A, length=L, vname="v"):
+    v = w[vname]
     arr = np.asarray(ys, dtype=np.float64)
     if arr.size <= 500:
         vals = np.array([float(v(float(y))) for y in arr.ravel()]).reshape(arr.shape)
@@ -50,3 +50,16 @@ def sel_profile(w, ys, a=A, length=L):
         gvals = np.array([float(v(float(y))) for y in grid])
         vals = np.interp(np.clip(arr, 0.0, length), grid, gvals)
     return (1.0 - (arr / length) ** 2) * (a + (arr ** 2) * vals)
+
+
+def all_modes(lo=-40.0, hi=40.0, step=0.05, a=A, length=L):
+    """Every eigenvalue of the ladder in [lo, hi], independently of SEL:
+    scan shoot_end for sign changes and root-find each bracket."""
+    lams = np.arange(lo, hi + step, step)
+    vals = np.array([shoot_end(l, a, length) for l in lams])
+    out = []
+    for la, lb, fa, fb in zip(lams, lams[1:], vals, vals[1:]):
+        if np.isfinite(fa) and np.isfinite(fb) and fa * fb < 0:
+            out.append(root_scalar(lambda l: shoot_end(l, a, length),
+                                   bracket=(la, lb), xtol=1e-12).root)
+    return out
