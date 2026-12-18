@@ -114,6 +114,9 @@ the sel for every example, continues below.
 <td align="center" width="140"><a href="files/optimizers/README.md"><img src="files/optimizers/optimizers.png" width="130"><br><sub><b>optimizers</b></sub></a></td>
 <td align="center" width="140"><a href="files/bilevel/README.md"><img src="files/bilevel/bilevel.png" width="130"><br><sub><b>bilevel</b></sub></a></td>
 </tr>
+<tr>
+<td align="center" width="140"><a href="files/tunneling/README.md"><img src="files/tunneling/tunneling.png" width="130"><br><sub><b>tunneling</b></sub></a></td>
+</tr>
 </table>
 
 Jump to:
@@ -255,6 +258,21 @@ h2 = @[u2: R -> R]
      int[x: -6..6] u2(x) u0(x) = 0,
      int[x: -6..6] u2(x) u1(x) = 0
 h2 via newton disc u2: cheb(48)
+```
+
+---
+
+<p align="center">
+  <a href="files/tunneling/README.md"><img src="files/tunneling/tunneling.png" width="860" alt="The double-well tunnelling splitting over the well separation: subtracting the two solved float64 energies dies near 1e-12 and returns the wrong sign, while a boundary-flux expression over the same two witnesses tracks a 40-digit reference down to 2e-17"></a><br>
+  <b><a href="files/tunneling/README.md">tunneling</a></b> — a 2×10⁻¹⁷ tunnelling splitting read off float64 witnesses: Herring's boundary-flux formula as one sel expression over the solved pair.<br>Check: matches a 40-digit mpmath diagonalisation to 1 part in 10⁶ at every one of 16 separations (worst 1.0×10⁻⁷) while energy subtraction fails six orders earlier; parity purity, the eigen cross-route and the under-resolved-quadrature refusal are all asserted.
+</p>
+
+```math
+\Delta E \;=\; \frac{v_0(0)\,v_1'(0)}{2\int_0^{6} v_0\,v_1\,dx}\;\approx\;E_1-E_0,\qquad V(x)=\tfrac18\,(x^2-a^2)^2
+```
+
+```sel
+split = v0(0.0) * dpsi(v1)(0.0) / (2 * int[x: 0.0..6.0] v0(x) v1(x))
 ```
 
 ---
