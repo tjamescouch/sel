@@ -17,7 +17,7 @@ smoothing prior, not the data.
 fit = @[p: [K], b: R]
   ((sum((pa / pa[0] - mA)^2) + sum((pc / pc[0] - mC)^2)) / sg^2
     + lam * sum((D2 p)^2)) / 23.0
-  st +[k] Ev[k] * sp[k] = 2000.0
+  st +[k] Ev[k] * sp[k] / 2000.0 = 1.0
   where sp = kram * p^2 + b^2 * lines,
         pa = KA sp,
         pc = KC sp

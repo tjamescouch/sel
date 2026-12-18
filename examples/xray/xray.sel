@@ -31,11 +31,12 @@ D2[i: 0..K-3, j: 0..K-1] = eq(j, i) - 2.0 * eq(j, i + 1) + eq(j, i + 2)
 -- cannot see it), chosen so the profile p sits at O(1)
 -- the objective is chi-square PER READING (23 of them): an O(1)
 -- objective keeps the gradient test meaningful -- the same lesson as
--- the O(1) envelopes in the quantum examples
+-- the O(1) envelopes in the quantum examples; the scale gauge is
+-- likewise stated in O(1) units (divided by its value, 2000)
 fit = @[p: [K], b: R]
   ((sum((pa / pa[0] - mA)^2) + sum((pc / pc[0] - mC)^2)) / sg^2
     + lam * sum((D2 p)^2)) / 23.0
-  st +[k] Ev[k] * sp[k] = 2000.0
+  st +[k] Ev[k] * sp[k] / 2000.0 = 1.0
   where sp = kram * p^2 + b^2 * lines,
         pa = KA sp,
         pc = KC sp
