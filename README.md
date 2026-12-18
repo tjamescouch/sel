@@ -42,7 +42,7 @@ area = @[v: (R, R) -> R] int[x: 0..1, y: 0..1]               -- a soap film: the
          sqrt(1 + dx(u)(x, y)^2 + dy(u)(x, y)^2)             -- surface PDE as an argmin
 ```
 
-Each of these runs, in [`examples/`](examples/), checked against an
+Each of these runs, in [`examples/`](examples/README.md), checked against an
 independent reference — `numpy.linalg.lstsq`, closed forms, scipy, RK45,
 finite differences — because a language whose programs *are* the math should
 be held to the math.
@@ -111,12 +111,12 @@ program: see the **[example gallery](examples/README.md)**.
 
 | | What it shows |
 | --- | --- |
-| [`examples/hello/`](examples/hello/) | A complete training program in 12 lines: Tiny Shakespeare, a bigram and an MLP — start here |
-| [`examples/soapfilm/`](examples/soapfilm/) | A nonlinear PDE in three lines: the minimal surface over a wavy wire frame, cross-checked against a finite-difference solve |
-| [`examples/choreo/`](examples/choreo/) | The three-body figure-eight as a strict local minimum of the action over a curve's Fourier coefficients, found from a Lissajous seed, the bodies staying on it under a sel-free Newton integration to 2e-6 |
-| [`examples/stories/`](examples/stories/) | A transformer learns English over lunch: 1.4M parameters on TinyStories, trained as one argmin; the solved model equals an independent numpy forward pass to 1e-12 |
-| [`examples/vortex/`](examples/vortex/) | The 3D Navier–Stokes Burgers–Rott vortex family at three viscosities, each circulation profile matching the exact closed form (to 2e-13) |
-| [`examples/ct/`](examples/ct/) | Computed tomography in one file: the Radon transform, filtered backprojection, and the nonnegative-TV argmin that replaces it and halves its RMSE — all matching NumPy/SciPy to ~1e-12 |
+| [`examples/hello/`](examples/hello/README.md) | A complete training program in 12 lines: Tiny Shakespeare, a bigram and an MLP — start here |
+| [`examples/soapfilm/`](examples/soapfilm/README.md) | A nonlinear PDE in three lines: the minimal surface over a wavy wire frame, cross-checked against a finite-difference solve |
+| [`examples/choreo/`](examples/choreo/README.md) | The three-body figure-eight as a strict local minimum of the action over a curve's Fourier coefficients, found from a Lissajous seed, the bodies staying on it under a sel-free Newton integration to 2e-6 |
+| [`examples/stories/`](examples/stories/README.md) | A transformer learns English over lunch: 1.4M parameters on TinyStories, trained as one argmin; the solved model equals an independent numpy forward pass to 1e-12 |
+| [`examples/vortex/`](examples/vortex/README.md) | The 3D Navier–Stokes Burgers–Rott vortex family at three viscosities, each circulation profile matching the exact closed form (to 2e-13) |
+| [`examples/ct/`](examples/ct/README.md) | Computed tomography in one file: the Radon transform, filtered backprojection, and the nonnegative-TV argmin that replaces it and halves its RMSE — all matching NumPy/SciPy to ~1e-12 |
 
 …and 32 more — physics, imaging, geometry, finance, learning, control, solvers — in the
 **[example gallery](examples/README.md)**, each with its picture and the

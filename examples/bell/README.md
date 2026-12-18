@@ -6,8 +6,8 @@
 
 A string pinned at both ends is the textbook eigenproblem: its standing
 waves minimise the Rayleigh quotient, each mode orthogonal to the ones
-below it — the same deflation ladder as [schrodinger](../schrodinger/) and
-[orbitals](../orbitals/), with the density ρ as the inner product's weight:
+below it — the same deflation ladder as [schrodinger](../schrodinger/README.md) and
+[orbitals](../orbitals/README.md), with the density ρ as the inner product's weight:
 
 $$
 \min_{u_k}\ \int_0^1\tfrac12\,u_k'(x)^2\,dx\quad\text{s.t.}\quad\int_0^1\rho\,u_k^2=1,\ \ \int_0^1\rho\,u_k u_j=0\ (j<k),\qquad\rho(x)=1-\beta\cos 2\pi x,\ \ u_k(0)=u_k(1)=0

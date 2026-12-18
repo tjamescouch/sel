@@ -881,7 +881,7 @@ it deserves its own example with its own honesty story.
 
 ### v0.9: a real slice -- the dicom example
 
-examples/dicom runs [examples/ct](examples/ct/)'s program, byte for byte,
+examples/dicom runs [examples/ct](examples/ct/README.md)'s program, byte for byte,
 on a real DICOM CT image (James's dicom_ct.py, restructured into the
 setup/solve/check/draw convention): the slice is converted from Hounsfield
 units to attenuation, virtually re-scanned with sub-sampled line integrals

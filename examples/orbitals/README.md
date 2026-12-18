@@ -40,4 +40,4 @@ probability density, shown as probability.
   problems, which is exactly what explicit starts are for.
 
 For the same physics in one dimension — with the double-well tunnelling
-story — see [`examples/schrodinger/`](../schrodinger/).
+story — see [`examples/schrodinger/`](../schrodinger/README.md).

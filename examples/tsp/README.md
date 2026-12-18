@@ -29,7 +29,7 @@ net = @[y: [M, 2]] b * mean(seg) - a * mean(att)
 * On ten 8-city instances, against brute force: 4 exact optima, mean gap 3.9%,
   worst 20.5%. The relaxation is **not exact**, and no gradient witness can
   certify a discrete tour -- the honest check is enumeration where affordable
-  and local search where not. Contrast [paths](../paths/), whose LP dual is
+  and local search where not. Contrast [paths](../paths/README.md), whose LP dual is
   exact.
 * Every tour is verified to visit each city exactly once (each city must claim
   its own ring point).
