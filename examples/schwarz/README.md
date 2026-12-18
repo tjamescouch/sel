@@ -10,7 +10,7 @@ table). That makes the extracted area differentiable in the field, so
 the field itself can be the unknown:
 
 ```math
-\min_{a\in\mathbb{R}^5}\ \operatorname{area}\{\,F_P(a) = 0\,\}\qquad\text{(marching-tetrahedra area of the level set)}
+\min_{a\in\mathbb{R}^5}\ \mathrm{area}\{\,F_P(a) = 0\,\}\qquad\text{(marching-tetrahedra area of the level set)}
 ```
 
 ```

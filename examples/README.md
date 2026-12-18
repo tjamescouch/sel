@@ -367,7 +367,7 @@ upsample via newton disc R: cheb(24) quad 40
 </p>
 
 ```math
-\min_{a\in\mathbb{R}^5}\ \operatorname{area}\{\,F_P(a) = 0\,\}\qquad\text{(marching-tetrahedra area of the level set)}
+\min_{a\in\mathbb{R}^5}\ \mathrm{area}\{\,F_P(a) = 0\,\}\qquad\text{(marching-tetrahedra area of the level set)}
 ```
 
 ```sel
