@@ -117,7 +117,7 @@ def draw(out, r, D):
         ax.plot(r, Ph, lw=1.0, ls="--", color=colr, label=lab)
     ax.set_xlabel("$r_1$  (Bohr radii)")
     ax.set_ylabel("radial density  $P(r_1)$")
-    ax.set_title("One electron's density sits between\nbare and screened",
+    ax.set_title("One electron's density against\nbare and screened",
                  fontsize=10)
     ax.legend(fontsize=8.5)
 

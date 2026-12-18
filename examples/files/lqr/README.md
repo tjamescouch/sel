@@ -42,7 +42,7 @@ states the controls can influence), which is also what lets the offsets
 infer every index range. The textbook form that also counts the fixed
 `x[0]` differs by the constant `x0' Q x0` and has the same argmin.
 
-The MPC sketch in [the guide](../../GUIDE.md) is this same single-shooting
+The MPC sketch in [the guide](../../../GUIDE.md) is this same single-shooting
 shape; from here the natural steps are constraints on `u` (clipped
 actuators), nonlinear dynamics in the recurrence, and differentiating
 through the inner solve to tune a controller -- `examples/files/merton` shows

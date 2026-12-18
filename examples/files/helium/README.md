@@ -1,4 +1,4 @@
-# Helium — the first unsolvable atom, to six decimals
+# Helium — the first unsolvable atom, to 2.7 microhartree
 
 Two electrons, one nucleus: the system that ended closed-form quantum
 mechanics. The trick that makes it one smooth selection is **perimetric
@@ -26,14 +26,14 @@ atom via lbfgs >> newton disc v: cheb(6, 6, 6) quad 20 start v: one
 anion = @[va: (R, R, R) -> R]
   int[x: 0.0..Lb, y: 0.0..Lb, z: 0.0..Lb] den(va, alb, 1.0, 1.0)(x, y, z)
   st int[x: 0.0..Lb, y: 0.0..Lb, z: 0.0..Lb] nrm(va, alb)(x, y, z) = 1
-anion via lbfgs >> newton disc va: cheb(6, 6, 6) quad 24 start va: one
+anion via lbfgs >> newton disc va: cheb(6, 6, 6) quad 20 start va: one
 ```
 
 ```
 python examples/files/helium/run.py          # ~8 min; writes helium.png
 ```
 
-<img src="helium.png" width="900" alt="Left: one electron's radial density between the bare Z=2 and screened Z=27/16 hydrogenic curves. Middle: the exchange-symmetric pair density D(r1, r2). Right: the diffuse halo of the hydrogen negative ion next to helium.">
+<img src="helium.png" width="900" alt="Left: one electron's radial density against the bare Z=2 and screened Z=27/16 hydrogenic curves. Middle: the exchange-symmetric pair density D(r1, r2). Right: the diffuse halo of the hydrogen negative ion next to helium.">
 
 **What is checked** (`run.py`, pinned in `tests/test_helium.py`):
 
@@ -49,10 +49,11 @@ python examples/files/helium/run.py          # ~8 min; writes helium.png
   $\chi = (E_{\mathrm{He}^+} - E)\,\mu/m_e$ = 24.5881 eV against the
   measured 24.587389 — the small remainder is mass polarization,
   relativity and QED, none of which this functional contains.
-- **H⁻ is bound, by correlation alone**: two independent electrons
-  around one proton give −0.5 — unbound. The same density at $Z=1$
-  gives −0.527644, between the exact −0.527751 and −0.5, so the bound
-  is variational and the binding is real. The electron affinity
+- **H⁻ is bound, by correlation alone**: without correlation the best
+  a proton can do with two electrons is bind one and send the other to
+  infinity, at $E = -0.5$ — no negative ion. The same density at $Z=1$
+  gives −0.527644, between the exact −0.527751 and that −0.5, so the
+  bound is variational and the binding is real. The electron affinity
   0.7518 eV checks against the measured 0.754195 to 3 × 10⁻³.
 - **An independent algorithm agrees**: `via eigen` solves the same
   discrete problem as the generalized eigenproblem it is — the global
@@ -76,6 +77,7 @@ non-variational and lands *below* −4 — runs the witness refused);
 **the box must hold the state** (at $L = 12$ the energy dips 1.1 × 10⁻⁶
 *below* Pekeris — no bound theorem survives truncating the functional's
 domain — and at $L = 16$ it is a bound again; the anion's halo needs
-$L = 24$ and a slower envelope); and 216 unknowns in the right
-coordinates beat 512 in the same coordinates with skimpier quadrature
-by 20× in time and 6× in error.
+$L = 24$ and a slower envelope); and **basis and quadrature are one
+budget** — 512 coefficients over skimpier quadrature go non-variational
+where 216 over quad 20 hold the bound, and buying the bigger basis its
+matching quadrature costs ~20× the time.

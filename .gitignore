@@ -23,20 +23,20 @@ htmlcov/
 *.swp
 .DS_Store
 
-# Generated example data (python examples/make_data.py recreates it;
+# Generated example data (python examples/files/make_data.py recreates it;
 # the tests run it automatically when it is missing). The example PICTURES
 # are not ignored: the READMEs and examples/README.md embed them, so they
-# are committed; python examples/make_images.py regenerates them all.
+# are committed; python examples/files/make_images.py regenerates them all.
 examples/files/data.npz
 examples/files/corpus.txt
 examples/files/imgs/
-examples/transformer/markov2.txt
-examples/zoo/data.npz
-examples/bilevel/data.npz
-examples/bilevel/*_c.py
+examples/files/transformer/markov2.txt
+examples/files/zoo/data.npz
+examples/files/bilevel/data.npz
+examples/files/bilevel/*_c.py
 
 # Downloaded corpora live in ~/.cache/sel by default; this covers SEL_CACHE=.cache
 .cache/
 
-# Compiled output written while experimenting (examples/compiled/ is kept)
+# Compiled output written while experimenting (examples/files/compiled/ is kept)
 /*_c.py

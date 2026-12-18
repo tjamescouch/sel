@@ -14,7 +14,7 @@ variational solve must meet from above.
 ```sel
 bond = @[v: (R, R) -> R, Rb: R] U(v, 0.9 + 0.26 * Rb, Rb)
   st int[x: 1.0..Xm, e: -1.0..1.0] (x^2 - e^2) * psi(v, 0.9 + 0.26 * Rb)(x, e)^2 = 1
-bond via newton disc v: cheb(14, 10) quad 40 start v: one start Rb: 2.5
+bond via newton disc v: cheb(20, 10) quad 56 start v: one start Rb: 2.5
 ```
 
 The energy curve in the picture is a separate `Program.sweep` over the
@@ -31,16 +31,22 @@ python examples/files/h2plus/run.py          # ~4 min; writes h2plus.png
 
 - The joint solve lands on the exact Born–Oppenheimer equilibrium:
   $E=-0.602635$ vs $-0.6026346$ (2e-5), $R=1.99719$ vs $1.9971933$
-  (1e-3 pinned, 3e-6 measured) — converged, no scan.
+  (1e-3 pinned) — converged, no scan, and **above** the exact energy,
+  as a variational bound must be; the test asserts the sign. (At
+  $X_m=9$ the box truncation let it dip 3e-8 *below* — the same lesson
+  helium taught at its wall.)
 - **Bond length** $1.0569$ Å and **well depth** $D_e=2.793$ eV from the
   same witness, by unit conversion alone.
 - The curvature of the clamped curve through $R=1.9,2.0,2.1$ gives a
   harmonic frequency of **2322 cm⁻¹** vs the measured
-  $\omega_e=2321.7$ (NIST, Huber & Herzberg) — pinned to 25 cm⁻¹, the
-  size of anharmonic effects the harmonic number ignores.
+  $\omega_e=2321.7$ (NIST, Huber & Herzberg) — pinned to 25 cm⁻¹,
+  which absorbs the finite-difference step (a denser five-point fit
+  gives 2324; the measured $\omega_e$ is itself the harmonic
+  constant, so the comparison is like for like).
 - Every point of the curve converges, the curve brackets the joint
   minimum, and at $R=6$ the energy is on its way to $-0.5$ (H + p far
-  apart).
+  apart) — the test now solves $R=4$ and $R=6$ itself, so the far end
+  of the curve is pinned, not just drawn.
 
 A note on the ansatz: the exponential envelope's decay rate must track
 the molecule, $b = 0.9 + 0.26R$ — fitted once by making $b$ an unknown

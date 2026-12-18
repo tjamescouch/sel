@@ -67,10 +67,16 @@ def test_routing_beats_pooling_and_matches_its_numpy_replica(corpus):
     assert abs(float(np.asarray(p2.eval("loss"))) - loss) < 1e-3
 
 
-def test_routing_escapes_the_plateau_on_every_seed(corpus):
-    # the README's reliability claim: 3/3 seeds under 1.05 nats
+def test_routing_beats_pooling_on_every_seed(corpus):
+    # the README's reliability claim, as a per-seed COMPARISON: pooling
+    # also lands under 1.05 on other seeds, so the old absolute bar
+    # could not notice routing losing its edge (F87)
     src = (here / "router.sel").read_text()
     for seed in (0, 1, 2):
         p = sel.Program(src, base_dir=str(here), seed=seed)
         p.run("fit")
-        assert float(np.asarray(p.eval("loss"))) < 1.05, seed
+        p.run("fitp")
+        loss = float(np.asarray(p.eval("loss")))
+        lossp = float(np.asarray(p.eval("lossp")))
+        assert loss < 1.05, seed
+        assert loss < lossp - 0.02, (seed, loss, lossp)

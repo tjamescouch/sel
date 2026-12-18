@@ -46,13 +46,14 @@ def test_beam_quality_identifiable_line_share_not():
     src = (here / "xray.sel").read_text()
     E, W_Q = z["E"], z["W_Q"]
     shares = {}
-    for lam in (30.0, 1000.0):
+    for lam in (30.0, 10000.0):
         w = solve_certified(src, base, lam)
         assert w.converged and w.certified, f"lam={lam}: {w.note}"
         sp = np.asarray(w["p"]) ** 2 * z["kram"] + float(w["b"]) ** 2 * z["lines"]
         sl = float(w["b"]) ** 2 * z["lines"]
         pa, pc = z["KA"] @ sp, z["KC"] @ sp
-        res = np.concatenate([pa / pa[0] - z["m_al"], pc / pc[0] - z["m_cu"]])
+        res = np.concatenate([(pa / pa[0] - z["m_al"]) / z["m_al"],
+                              (pc / pc[0] - z["m_cu"]) / z["m_cu"]])
         # fits inside the noise
         assert float(np.sqrt(np.mean(res ** 2))) < float(z["sigma"])
         # beam quality recovered
@@ -61,7 +62,7 @@ def test_beam_quality_identifiable_line_share_not():
         assert abs(reference.mean_energy(E, W_Q, sp) - z["truth_mean"]) / z["truth_mean"] < 0.005
         shares[lam] = reference.line_share(E, W_Q, sp, sl)
     # the negative result: the line share follows the prior, not the data
-    assert abs(shares[30.0] - shares[1000.0]) > 0.15
+    assert abs(shares[30.0] - shares[10000.0]) > 0.15
 
 
 def test_the_generator_is_reproducible():

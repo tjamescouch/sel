@@ -22,31 +22,38 @@ through it. Instead, two learners run on different clocks:
 The corpus is the dual-lag rule, $(x_{t-2}+x_{t-10})\ \mathrm{mod}\ 4$:
 either lag alone is worthless, the fine window covers $t-2$, and only
 the routed branch can reach $t-10$. That creates a chicken-and-egg
-problem the bootstrap has to solve: a random router gives the
-predictor nothing to learn from the far block, and an untrained
-predictor makes every routing look equally bad.
+problem the bootstrap has to solve: an untrained predictor makes
+every routing look equally bad, so at the start the reward field is
+flat and the policy has no gradient. (The predictor itself is never
+starved: the soft routing table gives the right block a fifth of the
+mass from round 0, and the loss falls even with the policy frozen —
+the controlled claim below is about what the policy *update* adds.)
 
 ```
 python examples/files/slowrl/run.py          # 8 rounds, ~3 min; writes slowrl.png
 ```
 
-<img src="slowrl.png" width="900" alt="Left: held-out loss per round falling from chance 1.388 to 0.834, with the reward spread flat for two rounds then exploding at round 2, exactly when the loss dives. Right: the final routing policy, its mass tracking the staircase of blocks that hold the far source.">
+<img src="slowrl.png" width="900" alt="Left: held-out loss per round falling from chance 1.388 to 0.834, with the reward spread starting flat and exploding by round 2, as the loss dives. Right: the final routing policy, its mass tracking the staircase of blocks that hold the far source.">
 
 **What is checked** (`run.py`, pinned in `tests/test_slowrl.py`):
 
-- **The bootstrap is visible in the reward field.** For two rounds
-  the group's rewards are flat (std 0.00015 — every sampled routing
-  scores the same, because the predictor ignores the routed branch).
-  At round 2 the spread explodes by three orders of magnitude
+- **The bootstrap is visible in the reward field.** At round 0 the
+  group's rewards are flat (std 0.00015 — every sampled routing
+  scores the same, because the predictor ignores the routed branch);
+  by round 2 the spread has exploded by three orders of magnitude
   (×1352) and the loss dives: the fast pathway made routing
   consequential, and from then on the slow pathway has gradient. The
   checks pin both the flat start (std < 0.01) and the explosion
   (> 25×).
-- **Self-generated reward alone carries the pair off the plateau**:
-  held-out loss 1.388 (chance) → 0.834 in 8 rounds, between the
-  measured yardsticks (chance 1.386, two-lag oracle 0.345) — and the
-  policy's mass on the block holding the far source rises 0.31 → 0.41
-  while admissibility is the only structure it is given.
+- **What the policy update buys, against a control** (the honest
+  form of the claim): the held-out loss falls 1.388 → 0.834 in 8
+  rounds — but it falls almost as far with the policy *frozen
+  uniform*, because the predictor learns through the soft mixture.
+  run.py runs that control every time. The update's own effect is
+  concentration: its mass on the block holding the far source rises
+  0.31 → 0.41 with admissibility the only structure given, while the
+  frozen control's cannot move — pinned as the difference, not the
+  fall.
 - **The reward evaluations stand on a frozen predictor.** Each
   scoring pass republishes the trained weights through a zero-lr,
   one-step solve; an independent numpy forward pass under a one-hot

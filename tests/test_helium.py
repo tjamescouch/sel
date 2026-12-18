@@ -17,7 +17,7 @@ _spec.loader.exec_module(reference)
 import sel  # noqa: E402
 
 
-def test_helium_to_six_decimals_with_an_honest_refusal():
+def test_helium_to_microhartree_with_an_honest_refusal():
     p = sel.load(here / "helium.sel")
     w0 = p.run("noee")
     assert w0.converged and abs(w0.objective + 4.0) < 1e-6

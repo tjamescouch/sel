@@ -1,6 +1,6 @@
--- Runnable programs. Data comes from make_data.py (examples/data.npz).
--- Run all:   python -m sel run examples/programs.sel --data examples/data.npz
--- Run one:   python -m sel run examples/programs.sel osc --data examples/data.npz
+-- Runnable programs. Data comes from make_data.py (examples/files/data.npz).
+-- Run all:   python -m sel run examples/files/programs.sel --data examples/files/data.npz
+-- Run one:   python -m sel run examples/files/programs.sel osc --data examples/files/data.npz
 
 -- least squares
 fit  = @ ||y - X ?w||^2

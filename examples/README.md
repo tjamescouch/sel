@@ -294,8 +294,8 @@ z3d via newton disc x3: cheb(88) quad 150 start x3: y3d
 ---
 
 <p align="center">
-  <a href="files/helium/README.md"><img src="files/helium/helium.png" width="860" alt="Left: one electron's radial density between the bare Z=2 and screened Z=27/16 hydrogenic curves; middle: the exchange-symmetric pair density; right: the hydrogen negative ion's diffuse halo"></a><br>
-  <b><a href="files/helium/README.md">helium</a></b> — the first unsolvable atom, to six decimals: perimetric coordinates turn the three-body triangle into a box and cancel every Coulomb singularity, so the two-electron ground state is one smooth selection — and the same energy density at Z = 1 binds the hydrogen negative ion, which exists through correlation alone.<br>Check: repulsion-off yardstick lands on −Z² = −4 to 1e-6; E = −2.9037217 vs Pekeris −2.903724377, 2.7e-6 ABOVE it — the test asserts the sign, a variational bound sits above exact; ionization 24.5881 eV vs measured 24.5874 (the remainder is mass polarization + relativity + QED); E(H⁻) = −0.527644 between exact −0.527751 and the −0.5 of two independent electrons, affinity 0.7518 eV vs measured 0.7542; exchange symmetry emerges unimposed — and the witness refuses to certify the basis, by name, which is pinned as a check.
+  <a href="files/helium/README.md"><img src="files/helium/helium.png" width="860" alt="Left: one electron's radial density against the bare Z=2 and screened Z=27/16 hydrogenic curves; middle: the exchange-symmetric pair density; right: the hydrogen negative ion's diffuse halo"></a><br>
+  <b><a href="files/helium/README.md">helium</a></b> — the first unsolvable atom, to 2.7 microhartree: perimetric coordinates turn the three-body triangle into a box and cancel every Coulomb singularity, so the two-electron ground state is one smooth selection — and the same energy density at Z = 1 binds the hydrogen negative ion, which exists through correlation alone.<br>Check: repulsion-off yardstick lands on −Z² = −4 to 1e-6; E = −2.9037217 vs Pekeris −2.903724377, 2.7e-6 ABOVE it — the test asserts the sign, a variational bound sits above exact; ionization 24.5881 eV vs measured 24.5874 (the remainder is mass polarization + relativity + QED); E(H⁻) = −0.527644 between exact −0.527751 and the −0.5 of one bound electron with the other at infinity, affinity 0.7518 eV vs measured 0.7542; exchange symmetry emerges unimposed — and the witness refuses to certify the basis, by name, which is pinned as a check.
 </p>
 
 ```math
@@ -1173,8 +1173,8 @@ y[i] = xs[i] + yf[i] + yc[i]
 ---
 
 <p align="center">
-  <a href="files/slowrl/README.md"><img src="files/slowrl/slowrl.png" width="860" alt="Left: held-out loss per round falling from chance to 0.834 with the reward spread flat for two rounds then exploding exactly when the loss dives. Right: the final routing policy tracking the blocks that hold the far source."></a><br>
-  <b><a href="files/slowrl/README.md">slowrl</a></b> — a slow pathway: the routing table is data, no gradient flows through it; GRPO moves it on the model's own prediction loss while adam trains the predictor underneath.<br>Check: the group's rewards are flat until the fast pathway makes routing consequential (spread ×1352 at round 2), loss falls from chance 1.388 to 0.834, and the frozen-predictor reward evals match a numpy replica to 1e-15.
+  <a href="files/slowrl/README.md"><img src="files/slowrl/slowrl.png" width="860" alt="Left: held-out loss per round falling from chance to 0.834 with the reward spread starting flat and exploding by round 2 as the loss dives. Right: the final routing policy tracking the blocks that hold the far source."></a><br>
+  <b><a href="files/slowrl/README.md">slowrl</a></b> — a slow pathway: the routing table is data, no gradient flows through it; GRPO moves it on the model's own prediction loss while adam trains the predictor underneath.<br>Check: the group's rewards are flat until the fast pathway makes routing consequential (spread ×1352 by round 2); the loss falls from chance 1.388 to 0.834 — and falls under a frozen-uniform control too, so the policy update's pinned effect is its mass concentrating on the far source's block, which the control cannot do; frozen-predictor reward evals match a numpy replica to 1e-15.
 </p>
 
 ```math

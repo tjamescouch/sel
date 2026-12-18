@@ -816,7 +816,10 @@ class Witness:
         notes flagged, so this derives the boolean from the notes.
         Stochastic solves (converged None: a budget, not a test) are
         never certified; judge them by their measured objective."""
-        return self.converged is True and not self.caveats
+        # bool() because nelder and grid return numpy booleans, and
+        # np.True_ is not the object True (F88); None (a step budget,
+        # not a convergence test) stays uncertified
+        return self.converged is not None and bool(self.converged) and not self.caveats
 
     def __getitem__(self, name):
         return self.values[name]

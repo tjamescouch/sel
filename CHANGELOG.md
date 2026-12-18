@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- **Review round 7 (F86-F100)**: via eigen handles the directions a
+  norm cannot see honestly -- an absent variable is minimized over
+  (Schur complement, exact), an ill-conditioned norm's nearly-null
+  directions are dropped as before (eliminating them is a variational
+  collapse; the gate is the eliminated component's own norm content),
+  an indefinite "norm" and an objective unbounded along the free
+  directions are refused by name, and the note claims a global optimum
+  only when nothing was reduced. Witness.certified accepts numpy
+  booleans (nelder, grid) and refuses when the saddle check along the
+  constraints was skipped (a new caveat). sel compile refuses via
+  eigen instead of silently substituting newton. xray weights each
+  residual by its own reading (0.3% noise is relative; thick filters
+  transmit 1.5%) and the smoothing pair is now 30/10000, spread 0.177.
+  h2plus moves its wall to Xm = 12 (the energy is a true bound again,
+  sign asserted), normalizes its density picture, and its far curve is
+  solved in the test. helium's anion runs at quad 20 (same energy to
+  1e-9, no 8 GB blowup) and four over-claims are corrected. slowrl
+  runs a frozen-uniform control every time: the loss falls either way,
+  so the pinned RL claim is the policy's concentration, not the fall.
+  router compares routing to pooling per seed and measures the
+  flattening cost it used to assert. Six generated files untracked,
+  ignore rules and stale run commands follow examples/files/.
+
 - **`via eigen`**: a selection of the shape `@[v] quadratic(v) st
   quadratic_norm(v) = 1` (plus homogeneous linear equalities, such as
   orthogonality to an earlier state) is solved as the generalized

@@ -1173,7 +1173,7 @@ print(to_unicode(tree))   # argmin ‖y - X ?w‖^2 + l ‖w‖^2
 | `src/sel/program.py` | `Program` / `load`: run selections, evaluate expressions |
 | `src/sel/data.py` | Loaders and helpers: `corpus` (standard corpora), `csv`, `npz`, `text`, `windows`, `images`, splits |
 | `src/sel/compiler.py` | SEL to readable JAX source; `src/sel/_prelude.py` is the helper code it inlines |
-| `examples/compiled/` | Generated JAX for the example files |
+| `examples/files/compiled/` | Generated JAX for the example files |
 | `examples/files/learning.sel` | A character model and an image classifier trained from files |
 | `examples/files/programs.sel` | Runnable programs (data from `examples/files/make_data.py`) |
 | `tests/` | Golden round-trips, precedence tests, round-trip fuzzing, end-to-end runtime and differential compile tests |

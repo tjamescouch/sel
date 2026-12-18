@@ -75,7 +75,7 @@ noee via lbfgs >> newton disc w: cheb(6, 6, 6) quad 20 start w: one
 anion = @[va: (R, R, R) -> R]
   int[x: 0.0..Lb, y: 0.0..Lb, z: 0.0..Lb] den(va, alb, 1.0, 1.0)(x, y, z)
   st int[x: 0.0..Lb, y: 0.0..Lb, z: 0.0..Lb] nrm(va, alb)(x, y, z) = 1
-anion via lbfgs >> newton disc va: cheb(6, 6, 6) quad 24 start va: one
+anion via lbfgs >> newton disc va: cheb(6, 6, 6) quad 20 start va: one
 
 -- the picture: the amplitude with one electron AT the nucleus and the
 -- other at r -- then r2 = 0 gives (x, y, z) = (0, 2r, 0), and the

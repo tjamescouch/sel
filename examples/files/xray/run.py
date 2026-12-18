@@ -17,7 +17,7 @@ import reference
 import sel
 
 here = pathlib.Path(__file__).parent
-LAM_LO, LAM_HI = 30.0, 1000.0
+LAM_LO, LAM_HI = 30.0, 10000.0
 
 
 def solve():
@@ -46,8 +46,10 @@ def solve():
         sp = np.asarray(w["p"]) ** 2 * z["kram"] + float(w["b"]) ** 2 * z["lines"]
         sl = float(w["b"]) ** 2 * z["lines"]
         pa, pc = z["KA"] @ sp, z["KC"] @ sp
-        res = np.concatenate([pa / pa[0] - z["m_al"], pc / pc[0] - z["m_cu"]])
+        res = np.concatenate([(pa / pa[0] - z["m_al"]) / z["m_al"],
+                              (pc / pc[0] - z["m_cu"]) / z["m_cu"]])
         out[lam] = dict(spec=sp, lines=sl, rms=float(np.sqrt(np.mean(res ** 2))),
+                        worst=float(np.max(np.abs(res)) / float(z["sigma"])),
                         pa=pa / pa[0], pc=pc / pc[0])
         print(f"lam={lam}: rms misfit {out[lam]['rms']:.4%} "
               f"(noise {float(z['sigma']):.1%})   ({time.time() - t0:.0f} s)")
@@ -66,7 +68,8 @@ def check(z, out):
             share=reference.line_share(E, W_Q, s, r["lines"]),
         )
         # both fits sit inside the noise...
-        assert r["rms"] < float(z["sigma"])
+        assert r["rms"] < float(z["sigma"])          # rms inside the noise
+        assert r["worst"] < 2.0                       # and no reading past 2 sigma
         # ...and both recover the beam-quality numbers
         assert abs(summaries[lam]["hvl1"] - z["truth_hvl1"]) / z["truth_hvl1"] < 0.005
         assert abs(summaries[lam]["hvl2"] - z["truth_hvl2"]) / z["truth_hvl2"] < 0.01

@@ -85,6 +85,17 @@ def check(p, wits, losses):
     hard = float(np.asarray(p2.eval("loss")))
     print(f"hard-routed (top-1) test {hard:.4f}  gap {hard - losses['route']:+.5f}")
     assert abs(hard - losses["route"]) < 1e-3
+
+    # 5. and the knob is live the other way: FLATTENING the routing
+    # temperature (every admissible block weighted alike) costs real
+    # nats -- measured here, not asserted from memory (F87)
+    flat_w = {k: np.asarray(v) for k, v in w.items()}
+    flat_w["route0.log_tc"] = np.array([np.log(1e4)])
+    p3 = sel.Program(src, base_dir=str(here))
+    p3.run("fit", start=flat_w)
+    flat = float(np.asarray(p3.eval("loss")))
+    print(f"flat-routed test {flat:.4f}  cost {flat - losses['route']:+.4f}")
+    assert flat > losses["route"] + 0.2
     return rm
 
 
@@ -122,7 +133,7 @@ def draw(p, losses, rm):
     ax.set_xlim(-0.5, 3.4)
     ax.set_ylim(0.0, 1.55)
     ax.set_ylabel("held-out nats / char")
-    ax.set_title("the same summaries, used two ways:\nrouting escapes the plateau pooling cannot",
+    ax.set_title("the same summaries, used two ways:\nrouting reads the far block; pooling blurs it",
                  fontsize=10)
     ax.spines[["top", "right"]].set_visible(False)
 

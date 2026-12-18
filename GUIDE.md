@@ -663,7 +663,8 @@ Not compiled yet (they become stubs raising `NotImplementedError` with the
 reason, or an error with `--strict`): bare `@ ... ?w` *inside an expression*
 (name the variable and its shape), constrained or module-valued min-max
 games, nested selections over several variables or function unknowns,
-continuum-collocated constraints (`st div(u)(x, y) = 0`), and coupled
+continuum-collocated constraints (`st div(u)(x, y) = 0`), `via eigen`
+(a generalized eigensolve; run it with sel), and coupled
 recurrences at the top level (put them in a `where` block).
 
 ---

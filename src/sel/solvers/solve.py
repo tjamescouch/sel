@@ -670,6 +670,7 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     if info.get("saddle_unchecked"):
         note += ("; the saddle check along the constraints was skipped "
                  "(over 256 unknowns), so the point may be a saddle")
+        caveats.append("saddle check skipped")
     if pb.nested and not pb.nested_constrained:
         note += "; gradients pass through inner selections by implicit differentiation"
     if method in STOCHASTIC:

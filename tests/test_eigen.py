@@ -85,3 +85,35 @@ q via eigen
     assert w.certified is False
     vals = np.asarray(w["p"])
     assert abs(abs(vals[0]) - 1.0) < 1e-8 and abs(vals[2]) < 1e-12
+
+
+def test_null_directions_are_minimized_over_not_zeroed():
+    """F98: the norm misses p[2]; the objective must still be minimized
+    over it (Schur), landing on [1, 0, 2] with objective 1 -- zeroing
+    the free direction gave 2 at [0, 1, 0]."""
+    src = """
+q = @[p: [3]] p[0]^2 + 2.0*p[1]^2 + (p[2] - 2.0*p[0])^2 st p[0]^2 + p[1]^2 = 1
+q via eigen
+"""
+    w = sel.Program(src).run("q")
+    assert w.converged and abs(float(w.objective) - 1.0) < 1e-10
+    pv = np.asarray(w["p"])
+    assert abs(abs(pv[0]) - 1.0) < 1e-8 and abs(pv[1]) < 1e-8
+    assert abs(pv[2] - 2.0 * pv[0]) < 1e-8
+
+
+def test_unbounded_and_indefinite_shapes_are_refused():
+    """F98: an objective unbounded along a norm-null direction, and an
+    indefinite "norm", are refusals -- never a confident number."""
+    s1 = """
+q = @[p: [3]] p[0]^2 + 2.0*p[1]^2 - p[2]^2 st p[0]^2 + p[1]^2 = 1
+q via eigen
+"""
+    with pytest.raises(SelError, match="unbounded"):
+        sel.Program(s1).run("q")
+    s2 = """
+q = @[p: [2]] p[0]^2 - 2.0*p[1]^2 st p[0]^2 - p[1]^2 = 1
+q via eigen
+"""
+    with pytest.raises(SelError, match="negative"):
+        sel.Program(s2).run("q")

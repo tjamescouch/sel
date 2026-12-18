@@ -41,7 +41,7 @@ def freeze(src, weights):
                        "fit via adam(0.0, 1) batch 32", 1)
 
 
-def run(rounds=8, seed=0):
+def run(rounds=8, seed=0, lr_pi=LR_PI):
     if not (here / "duallag.txt").exists():
         subprocess.run([sys.executable, str(here / "make_data.py")], check=True)
     src = (here / "slowrl.sel").read_text()
@@ -91,7 +91,7 @@ def run(rounds=8, seed=0):
                 # clip is the formula's, not a binding constraint
                 grad[i] += min(A[g], np.clip(1.0, 1 - EPS, 1 + EPS) * A[g]) \
                     * (onehot - pi[i])
-        logits += LR_PI * grad / G
+        logits += lr_pi * grad / G
 
         po = float(np.mean([softmax(logits + adm)[i, reference.oracle_block(i)]
                             for i in valid]))
@@ -102,7 +102,7 @@ def run(rounds=8, seed=0):
     return hist, softmax(logits + adm), weights, valid
 
 
-def check(hist, pi, weights, valid):
+def check(hist, pi, weights, valid, control=None):
     s = reference.encode((here / "duallag.txt").read_text())
     chance = np.log(4.0)
     oracle = reference.cond_entropy(s, reference.LAGS)
@@ -122,10 +122,24 @@ def check(hist, pi, weights, valid):
     assert hist[-1]["test"] < 0.95                # ends past the plateau
     assert hist[-1]["test"] > oracle              # and leaks nothing
 
-    # 3. the policy moved toward the block holding the far source
+    # 3. what the RL actually buys -- measured against the frozen-
+    # uniform control (F86): the LOSS falls either way, because the
+    # soft routing table gives the right block 1/5 of the mass from
+    # round 0 and the predictor can learn through the mixture. The
+    # policy update's own, controlled effect is concentration: its
+    # mass on the block holding the far source rises, the control's
+    # cannot move at all.
     pio = [h["pi_oracle"] for h in hist]
     print(f"pi(oracle block): {pio[0]:.3f} -> {pio[-1]:.3f}")
     assert pio[-1] > pio[0] + 0.05
+    if control is not None:
+        cl = [h["test"] for h in control]
+        print(f"frozen-uniform control: loss {cl[0]:.4f} -> {cl[-1]:.4f} "
+              f"(falls too -- the mixture already learns); pi(oracle) "
+              f"stays {control[0]['pi_oracle']:.3f}")
+        assert cl[-1] < 0.95                       # the control also escapes
+        assert abs(control[-1]["pi_oracle"] - control[0]["pi_oracle"]) < 1e-9
+        assert pio[-1] > control[-1]["pi_oracle"] + 0.05
 
     # 4. the reward evaluations stand on a frozen predictor: a numpy
     # forward pass under a one-hot table matches the published model
@@ -193,6 +207,7 @@ if __name__ == "__main__":
     argv = sys.argv[1:]
     rounds = int(argv[argv.index("--rounds") + 1]) if "--rounds" in argv else 8
     hist, pi, weights, valid = run(rounds=rounds)
-    check(hist, pi, weights, valid)
+    control, *_ = run(rounds=rounds, lr_pi=0.0)
+    check(hist, pi, weights, valid, control=control)
     if "--no-plot" not in argv:
         draw(hist, pi, valid)

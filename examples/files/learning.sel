@@ -1,5 +1,5 @@
 -- Learning from files. make_data.py writes corpus.txt and imgs/; paths are
--- relative to this file.  Run:  python examples/run_examples.py learning.sel
+-- relative to this file.  Run:  python examples/files/run_examples.py learning.sel
 
 -- next-character model from a text file, trained on minibatches
 C     = text("corpus.txt")

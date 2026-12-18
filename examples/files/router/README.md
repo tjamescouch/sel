@@ -28,15 +28,18 @@ python examples/files/router/run.py          # ~30 s; writes router.png
 
 - The yardsticks are measured from the corpus, not assumed: bigram
   entropy 1.386 (chance), exact two-lag oracle 0.345.
-- Routing reaches 0.95 nats held-out — below pooling by 0.11 — and it
-  does so on **3 of 3 seeds** (0.85–0.95), while the same-budget dense
-  baseline is still on the plateau at this seed (across seeds it
-  escapes sometimes; routing escaped every time we pinned).
+- Routing beats pooling on **3 of 3 seeds**, each pair measured:
+  routing 0.87–0.97 nats held-out against pooling 1.00–1.02 (the test
+  trains both per seed and pins the margin), while the same-budget
+  dense baseline is still on the plateau at this seed (across seeds it
+  escapes sometimes; routing escaped every time we pinned). Pooling is
+  below chance too — it is the bottleneck, not a failure.
 - The trained router is **already hard**: forcing the routing
   temperature to top-1 changes the held-out loss by less than 1e-3
   (measured gap 0.00000), so the sub-quadratic read pattern costs
-  nothing. Flattening the temperature instead costs +0.27 — the knob
-  is live.
+  nothing. Flattening the temperature instead (every admissible
+  block weighted alike) costs +0.44 nats, back to chance — measured
+  in run.py each run, pinned at > +0.2 — the knob is live.
 - The routing map **explains the loss profile position by
   position**. The trained router is binary: at 9 of the 15 positions
   that can reach the far source it puts mass 1.0 on exactly the right

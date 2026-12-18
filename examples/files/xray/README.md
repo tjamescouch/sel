@@ -15,7 +15,7 @@ smoothing prior, not the data.
 
 ```sel
 fit = @[p: [K], b: R]
-  ((sum((pa / pa[0] - mA)^2) + sum((pc / pc[0] - mC)^2)) / sg^2
+  ((sum(((pa / pa[0] - mA) / mA)^2) + sum(((pc / pc[0] - mC) / mC)^2)) / sg^2
     + lam * sum((D2 p)^2)) / 23.0
   st +[k] Ev[k] * sp[k] / 2000.0 = 1.0
   where sp = kram * p^2 + b^2 * lines,
@@ -43,15 +43,19 @@ python examples/files/xray/run.py            # ~30 s; writes xray.png
 **What is checked** (`run.py`, pinned in `tests/test_xray.py`):
 
 - Both solves — loose smoothing ($\lambda = 30$) and stiff
-  ($\lambda = 1000$) — are converged *and certified*, and both fit the
-  transmission data **inside the noise** (0.09% rms against 0.3%).
+  ($\lambda = 10000$) — are converged *and certified*, and both fit
+  the transmission data **inside the noise**: rms 0.18% / 0.20%
+  against the 0.3% noise, each residual weighted by *its own reading*
+  (thick filters transmit 1.5%, so an absolute weight would let their
+  misfit hide), and no reading misses by more than 2σ.
 - Both recover the beam-quality numbers: first and second half-value
   layer in aluminium to 0.5% / 1%, mean energy to 0.5%.
 - **The negative result is a check too**: the recovered K-line energy
-  share swings from 0.32 to 0.06 across the two smoothing weights
-  (truth: 0.10) while each fit stays below the noise — a spread of
-  0.26 pinned in the test. Transmission measurements determine beam
-  quality; they do not measure the characteristic lines.
+  share swings from 0.26 to 0.08 across the two smoothing weights
+  (truth: 0.10) while each fit stays inside the noise — a spread of
+  0.177, pinned in the test at > 0.15. Transmission measurements
+  determine beam quality; they do not measure the characteristic
+  lines.
 
 The spectrum's overall scale is fixed by the constraint, not the data —
 detector ratios cannot see it — and the equality constraint plus the

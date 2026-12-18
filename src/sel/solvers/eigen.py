@@ -130,16 +130,84 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
     smax = float(S[-1]) if S.size else 0.0
     if smax <= 0.0:
         raise _shape_error(label, "the norm form is not positive on the feasible space")
+    n_neg = int(np.sum(S < -1e-8 * smax))
+    if n_neg:                        # indefinite: it is not a norm at all (F98)
+        raise _shape_error(label, f"the norm form is negative along {n_neg} "
+                                  "direction(s), so it is not a norm")
     keep = S > max(Z.shape[1] * np.finfo(np.float64).eps, 1e-14) * smax
     dropped = int(np.sum(~keep))
     if not bool(np.any(keep)):
         raise _shape_error(label, "the norm form is numerically zero")
-    W = U[:, keep] / np.sqrt(S[keep])
-    M = W.T @ Ap @ W
-    M = 0.5 * (M + M.T)
-    lam, V = np.linalg.eigh(M)       # F is sign-folded: the minimum is always wanted
+    S1, P1 = S[keep], U[:, keep]
+    A11 = P1.T @ Ap @ P1
+    A11 = 0.5 * (A11 + A11.T)
+    rt = np.sqrt(S1)
+    schur, P0 = None, None
+    if dropped:
+        # the norm cannot see these directions, so as far as the
+        # constraint knows they are free, and the honest treatment is
+        # to MINIMIZE the objective over them (Schur complement) --
+        # zeroing them silently restricted the problem (F98). That
+        # needs the objective bounded along them, refused otherwise.
+        # Whether the elimination is kept is decided below, against
+        # the original pencil: directions that are only NEARLY null
+        # (an ill-conditioned norm, not an absent one) can make the
+        # elimination explode, and then the classical fallback is to
+        # drop them -- the caveat says which happened.
+        P0 = U[:, ~keep]
+        A00 = P0.T @ Ap @ P0
+        A01 = P1.T @ Ap @ P0
+        anorm = float(np.linalg.norm(Ap)) + 1e-300
+        s0, u0 = np.linalg.eigh(0.5 * (A00 + A00.T))
+        s0max = max(float(s0[-1]), 0.0)
+        if float(s0[0]) < -1e-10 * max(s0max, anorm * 1e-6):
+            raise _shape_error(
+                label, f"the objective is unbounded below along {dropped} "
+                       "direction(s) the norm does not constrain")
+        C = A01 @ u0                       # coupling, in A00's eigenbasis
+        pos0 = s0 > 1e-12 * (s0max + 1e-300)
+        if bool(np.any(~pos0)) and float(np.linalg.norm(C[:, ~pos0])) > 1e-8 * anorm:
+            raise _shape_error(
+                label, "the objective is unbounded below along a direction "
+                       "the norm does not constrain (zero curvature with "
+                       "a linear coupling)")
+        G = C[:, pos0] / s0[pos0]
+        schur = (G @ C[:, pos0].T, u0, C, pos0, s0, anorm)
+
+    def _solve_reduced(eliminate):
+        A11s = A11 - schur[0] if eliminate else A11
+        A11s = 0.5 * (A11s + A11s.T)
+        M = A11s / np.outer(rt, rt)        # whiten the kept norm block
+        M = 0.5 * (M + M.T)
+        lam, V = np.linalg.eigh(M)   # F is sign-folded: the minimum is wanted
+        ya = V[:, 0] / rt                  # coefficients in the P1 basis
+        y = P1 @ ya
+        cb = 0.0
+        if eliminate:
+            _, u0_, C_, pos0_, s0_, _ = schur
+            b = -(u0_[:, pos0_] @ (C_[:, pos0_].T @ ya / s0_[pos0_]))
+            y = y + P0 @ b
+            # the norm content the "invisible" component actually
+            # carries, against the kept block's exact 1
+            cb = float(np.abs(S[~keep]) @ (b * b))
+        return A11s, lam, ya, y, cb
+
+    eliminated = bool(dropped)
+    A11s, lam, ya, y, cb = _solve_reduced(eliminated)
     lam0 = float(lam[0])
-    y = W @ V[:, 0]
+    if dropped:
+        # keep the elimination only when the eliminated directions are
+        # TRULY invisible to the norm: for an absent variable their
+        # norm content is machine zero, while an ill-conditioned norm's
+        # nearly-null directions carry real content -- there the
+        # "elimination" is a variational collapse through the basis
+        # degeneracy (the Rayleigh quotient dives through tiny x^T B x),
+        # and the classical treatment is to drop them (canonical
+        # orthogonalization), which the caveat reports
+        if not np.isfinite(cb) or abs(cb) > 1e-8:
+            eliminated = False
+            A11s, lam, ya, y, cb = _solve_reduced(False)
+            lam0 = float(lam[0])
     x = Z @ y
     j = int(np.argmax(np.abs(x)))
     if x[j] < 0:                     # deterministic sign for the eigenvector
@@ -154,20 +222,20 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
         if np.isfinite(q) and q > 0.0:
             x = x / np.sqrt(q)
 
-    resid = float(np.linalg.norm(Ap @ y - lam0 * (Bp @ y)))
+    resid = float(np.linalg.norm(A11s @ ya - lam0 * (S1 * ya)))
     # the backward error of the generalized eigenpair: resid relative to
     # (|A| + |lambda| |B|) |y|, the standard yardstick -- a residual
     # measured against |Ap y| alone collapses when the whitened vector
     # is large with cancellation (condition ~1e12), failing exact pairs
-    rscale = ((float(np.linalg.norm(Ap)) + abs(lam0) * float(np.linalg.norm(Bp)))
-              * float(np.linalg.norm(y)) + 1e-300)
+    rscale = ((float(np.linalg.norm(A11s)) + abs(lam0) * float(np.linalg.norm(S1)))
+              * float(np.linalg.norm(ya)) + 1e-300)
     gap = float(lam[1] - lam[0]) if lam.size > 1 else np.inf
     info = {
         "converged": bool(np.isfinite(lam0) and resid <= 1e-10 * rscale),
         "iterations": 1,
         "grad_norm": resid,
         "eigen": {"n": n, "free": int(Z.shape[1]), "linear": len(rows),
-                  "dropped": dropped,
+                  "dropped": dropped, "eliminated": eliminated if dropped else False,
                   "cond": float(smax / np.min(S[keep])),
                   "gap": gap, "scale": abs(lam0) + 1e-300},
     }
@@ -177,16 +245,23 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
 def eigen_note(info) -> tuple[str, list]:
     """The witness note and caveat slugs for an eigen solve."""
     e = info["eigen"]
+    what = ("the global optimum of the discretized problem" if not e["dropped"]
+            else "the global optimum of a reduced problem")
     note = ("generalized eigensolve: the discrete quadratic forms are assembled "
-            f"and the lowest eigenpair taken -- the global optimum of the "
-            f"discretized problem ({e['n']} coefficients"
+            f"and the lowest eigenpair taken -- {what} ({e['n']} coefficients"
             + (f", {e['linear']} linear constraints projected out" if e["linear"] else "")
             + ")")
     caveats = []
     if e["dropped"]:
+        how = ("the constraint cannot see them, so the objective was "
+               "minimized over them as unconstrained" if e.get("eliminated")
+               else "they carry real but norm-invisible content, so they "
+               "were dropped from the basis (eliminating them disagreed "
+               "with the full pencil)")
         note += (f"; the norm form has {e['dropped']} numerically null "
-                 f"direction(s) (condition {e['cond']:.1e}), dropped from the "
-                 "basis -- the discretization is nearly degenerate there")
+                 f"direction(s) (condition {e['cond']:.1e}): {how} -- an "
+                 "approximation exactly where the discretization is "
+                 "nearly degenerate")
         caveats.append("numerically null norm directions")
     if e["gap"] <= 1e-9 * e["scale"]:
         note += ("; the lowest eigenvalue is numerically degenerate -- the "

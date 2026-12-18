@@ -48,6 +48,14 @@ def test_the_slow_pathway_bootstraps_in_four_rounds():
     # and the policy moved toward the block holding the far source
     assert hist[-1]["pi_oracle"] > hist[0]["pi_oracle"] + 0.02
 
+    # F86: the loss falls under a FROZEN uniform policy too (the soft
+    # mixture already feeds the predictor); the RL's own, controlled
+    # effect is the policy's concentration, which the control lacks
+    control, *_ = run_mod.run(rounds=4, seed=0, lr_pi=0.0)
+    assert control[-1]["test"] < 1.0
+    assert abs(control[-1]["pi_oracle"] - control[0]["pi_oracle"]) < 1e-9
+    assert hist[-1]["pi_oracle"] > control[-1]["pi_oracle"] + 0.02
+
     # the reward evaluations stand on a frozen predictor: numpy
     # replica of the one-hot forward pass matches the published model
     import sel
