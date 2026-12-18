@@ -367,16 +367,44 @@ def _equation_evidence(ev, node, env):
                 or _captures(d, body.args):
             break
         sub = {p: a for p, a in zip(d.params, body.args)}
+        # a free name of the helper means its PROGRAM-level binding, even
+        # when the caller binds the same name as an unknown: res(a) with a
+        # free x means x = 4.0, not the selection's x (F84, second round).
+        # Pin such names to the program's own plain definition before
+        # substituting; when the program has none to pin to, judge nothing
+        # rather than the wrong thing.
+        inner = (d.body,) + tuple(getattr(wd, "body", wd)
+                                  for wd in (d.where or ()))
+        hfree = (_names(*inner) - set(d.params) - _bound(*inner)
+                 - {wd.name for wd in (d.where or ())})
+        caller_bound = {getattr(b, "name", None)
+                        for b in (getattr(node, "binds", None) or ())}
+        unresolved = False
+        for nm in sorted(hfree & caller_bound):
+            pd = getattr(getattr(ev, "prog", None),
+                         "def_origin", {}).get(nm)
+            if isinstance(pd, N.Def) and not pd.params \
+                    and not getattr(pd, "index", None):
+                sub[nm] = pd.body
+            else:
+                unresolved = True
+        if unresolved:
+            break
+        # the helper's own plain constants travel with its body: k = 2*c
+        # means THIS c, never a program-level k -- wherever in the where
+        # chain the constant stands (F84, second round), so collect the
+        # constants to a fixpoint before opening the where-functions
+        plain = [wd for wd in (d.where or ())
+                 if not getattr(wd, "params", None)
+                 and not getattr(wd, "index", None)]
+        for _pass in range(len(plain) + 1):
+            for wd in plain:
+                sub[wd.name] = subst(wd.body, sub)
         for wd in (d.where or ()):
             if getattr(wd, "params", None) and not getattr(wd, "index", None):
                 wdefs.setdefault(wd.name,
                                  N.Def(wd.name, wd.params, None,
                                        subst(wd.body, sub), wd.where))
-            elif not getattr(wd, "params", None) \
-                    and not getattr(wd, "index", None):
-                # the helper's own plain constants travel with its body:
-                # k = 2*c means THIS c, never a program-level k (F84)
-                sub[wd.name] = subst(wd.body, sub)
         body = subst(d.body, sub)
     terms: list = []
     _additive_terms(body, terms)

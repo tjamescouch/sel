@@ -88,3 +88,51 @@ def test_clean_minima_still_converge_without_the_certificate():
     assert w.converged is True
     assert "float64 resolution" not in w.note
     np.testing.assert_allclose(float(w["x"]), 2.0, atol=1e-8)
+
+
+def test_a_narrow_curved_valley_stall_is_refused():
+    # review F110: on the floor of a narrow curved valley no step straight
+    # along -g descends -- the steep walls dominate every scale -- so the
+    # old certificate called the stall stationary far from the minimum
+    # (objective 0.3 at x = 8.2 where the minimum is 0 at x = 10). The
+    # curvature-corrected noise measurement and the Newton-direction probe
+    # must both refuse it; these are multi-dimensional, so they cannot be
+    # covered by the one-variable tests above
+    w = run("press = @[x: R, y: R] 100.0*(y - exp(x))^2 + 0.1*(x - 10.0)^2\n"
+            "press via lbfgs")
+    assert (not w.converged) or float(w.objective) < 1e-3
+
+
+def test_a_cubic_valley_stall_is_refused():
+    # review F110, second case: the same geometry with a cubic floor; the
+    # stall at x ~ 41 (objective ~ 35, minimum 0 at x = 100) was certified
+    # because the stiff wall inflated the measured noise until nothing was
+    # resolvable. The Newton probe descends along the floor and refuses it
+    w = run("press = @[x: R, y: R] 10.0*(y - x^3)^2 + 0.01*(x - 100.0)^2\n"
+            "press via lbfgs")
+    assert (not w.converged) or float(w.objective) < 1e-3
+
+
+def test_slowly_unbounded_constrained_objectives_are_refused():
+    # review F114: an objective that falls slowly forever has a tiny
+    # ABSOLUTE gradient far out, so it slipped past the runaway test; the
+    # 10x-stretch probe sees it still falling and refuses, with both
+    # methods and for both shapes of slow fall
+    for body, method in [
+        ("0.0 - log(1.0 + x[0]^2) + (x[1]-1.0)^2", "lbfgs"),
+        ("0.0 - log(1.0 + x[0]^2) + (x[1]-1.0)^2", "newton"),
+        ("0.0 - 0.0000001*x[0] + (x[1]-1.0)^2", "lbfgs"),
+    ]:
+        w = run(f"press = @[x:[2]] {body} st x[1] = 1.0\n"
+                f"press via {method} start x: [1.0,0.5]")
+        assert w.converged is False, (body, method)
+        assert "unbounded" in w.note or "ran away" in w.note, (body, method)
+
+
+def test_a_genuinely_large_answer_still_converges():
+    # the F82 guarantee stands beside F114: a solved minimum at x = 2e6
+    # does not improve when stretched, so the probe leaves it alone
+    w = run("press = @[x:[2]] (x[0]-2000000.0)^2 + (x[1]-1.0)^2 st x[0] >= 0.0\n"
+            "press via newton")
+    assert w.converged is True
+    np.testing.assert_allclose(float(w.objective), 0.0, atol=1e-6)

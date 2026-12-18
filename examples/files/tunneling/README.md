@@ -36,16 +36,17 @@ to the arithmetic between N = 120 and 160):
 - the flux expression matches the reference splitting to **better than
   1 part in 10⁶ at every step** — across seventeen orders of magnitude
   of gap (worst case over the sweep: 1.0×10⁻⁷ relative);
-- the energies are float64-good and no better: within 3×10⁻¹⁰ of the
-  reference up to $a=3.6$ (sometimes *below* the true energy — the
-  variational bound only holds to the arithmetic), 6×10⁻⁸ at $a=4$
+- the energies are float64-good and no better: $E_0$ within 3×10⁻¹⁰ and
+  $E_1$ within 10⁻⁸ of the reference up to $a=3.6$ (sometimes *below*
+  the true energy — the variational bound only holds to the arithmetic;
+  the odd state is a touch softer across platforms), 10⁻⁷ at $a=4$
   where the $[-6,6]$ box squeezes the state; the box error is common to
   both states, so the gap never sees it;
 - subtraction agrees with the reference to 1% while the gap is above
   10⁻⁸, and is off by an order of magnitude or more (wrong sign at
   $a\ge3.6$) once the gap is below 10⁻¹⁴;
 - **the protection is measured, not assumed**: the flux formula leans on
-  parity purity, and both states come out pure to 10⁻⁹
+  parity purity, and both states come out pure to 10⁻⁸
   ($\int v_0(x)v_0(-x) = 1$, $\int v_1(x)v_1(-x) = -1$). A tilted well
   would break this long before the gap reached 10⁻¹⁷;
 - `via eigen` (no starting sketch at all) lands the $a=2$ pair within

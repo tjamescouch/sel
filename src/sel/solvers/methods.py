@@ -310,6 +310,24 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
                     and not gn <= PRECISION.grad_tol)):
             info["converged"] = False
             info["stop"] = "the iterates ran away"
+        elif xn >= 1e6:
+            # an objective that falls slowly forever (-log(1+x^2), -eps*x)
+            # also has a tiny ABSOLUTE gradient far out, so it slips past
+            # the test above (review F114). Probe a 10x stretch of the
+            # large coordinates: a finished solve does not improve there
+            # (a quadratic bowl explodes), while an unbounded one still
+            # falls. The probe only counts where it keeps the constraints.
+            xa = np.asarray(jnp.asarray(x), dtype=np.float64)
+            stretched = np.where(np.abs(xa) >= 1e5, xa * 10.0, xa)
+            zp = jnp.asarray(stretched.reshape(np.shape(xa)))
+            fp = float(F(zp))
+            eqp, inqp = Rval(zp)
+            violp = float(max(jnp.max(jnp.abs(eqp), initial=0.0),
+                              jnp.max(inqp, initial=0.0)))
+            if (np.isfinite(fp) and violp <= PRECISION.viol_tol
+                    and fp < fx - 1e-6 * (1.0 + abs(fx))):
+                info["converged"] = False
+                info["stop"] = "the iterates ran away"
     if viol > PRECISION.viol_tol and rho >= 1e6:
         # the violation stayed bounded away from zero while the penalty ran up
         info["infeasible"] = True
@@ -503,7 +521,7 @@ def _prepare_lbfgs(fun):
     return maybe_jit(jax.value_and_grad(fun))
 
 
-def resolution_certified(F, x, g, fx: float, gn: float) -> bool:
+def resolution_certified(F, x, g, fx: float, gn: float, probe=None) -> bool:
     """The verdict for the gradient-noise regime: is this point stationary
     at the objective's own float64 resolution?
 
@@ -514,8 +532,10 @@ def resolution_certified(F, x, g, fx: float, gn: float) -> bool:
     stays red at the right answer. This certificate replaces that false
     refusal with a measurement, and it is NOT a looser bar: it demands
     (a) the gradient within the loose tolerance -- the bar stochastic
-    witnesses are already judged by -- and (b) that no descent along -g
-    is resolvable ABOVE the objective's own measured evaluation noise.
+    witnesses are already judged by -- (b) that no descent along -g
+    is resolvable ABOVE the objective's own measured evaluation noise,
+    and (c) that a short quasi-Newton restart from the point finds no
+    decrease above that noise either.
 
     (b) is proportional, not absolute: a step t along -g must show the
     decrease a real gradient predicts, t * |g|^2 (to within half), and
@@ -523,8 +543,17 @@ def resolution_certified(F, x, g, fx: float, gn: float) -> bool:
     count as informative -- a noise dip is not a descent. The noise is
     measured by evaluating F at parameter-noise displacements where the
     true change (|g| * 1e-9 scale) is negligible. A merely-stalled point
-    fails (b): some informative step visibly descends. A sharp curved
-    valley fails (a): its gradient is not small."""
+    fails (b): some informative step visibly descends.
+
+    (c) closes the narrow curved valley (review F110): on the valley
+    floor no step straight along -g descends -- the steep walls dominate
+    every scale -- yet the floor itself does. Two probes look for it: a
+    short L-BFGS-B restart, and (for small problems) a line search along
+    the Newton direction of a finite-difference Hessian, which follows
+    the floor where the restart stalls. A true float64-resolution
+    minimum cannot improve above its own measured noise, so both probes
+    come back empty there. A point the probes cannot be run at earns no
+    certificate."""
     if not (np.isfinite(gn) and np.isfinite(fx) and gn > 0.0):
         return False
     if not grad_converged(gn, fx, PRECISION.loose_tol):
@@ -537,13 +566,35 @@ def resolution_certified(F, x, g, fx: float, gn: float) -> bool:
         v = float(F(jnp.asarray(z.reshape(np.shape(x)))))
         return v if np.isfinite(v) else fx
 
-    # the objective's own noise, measured where the true change is nil
-    delta = 1e-9 * (1.0 + xn)
+    # the objective's own noise, measured where the true change is nil.
+    # In a stiff valley the curvature term (1/2) delta^2 |H| dwarfs the
+    # true jitter and would inflate the measurement until nothing is
+    # resolvable (review F110). So the measurement subtracts the SMOOTH
+    # part, predicted from the gradient itself: at +-delta the even part
+    # carries the curvature -- measured centrally from the gradients --
+    # and the odd part carries the gradient and cubic terms -- predicted
+    # by Simpson quadrature of g along the segment. What survives either
+    # subtraction is jitter. Several deltas, because noise with a
+    # correlation length can hide from any single pair.
     alt = np.array([1.0 if k % 2 == 0 else -1.0 for k in range(xs.size)])
     alt /= np.linalg.norm(alt)
     noise = 64.0 * np.finfo(np.float64).eps * (1.0 + abs(fx))
-    for d in (gs / gn, -gs / gn, alt):
-        noise = max(noise, abs(val(xs + delta * d) - fx))
+    for d in (gs / gn, alt):
+        for s in (1.0, 2.0, 4.0):
+            delta = s * 1e-9 * (1.0 + xn)
+            mp = val(xs + delta * d) - fx
+            mm = val(xs - delta * d) - fx
+            if probe is None:
+                noise = max(noise, abs(mp), abs(mm))
+                continue
+            try:
+                gp = np.asarray(probe(xs + delta * d)[1], dtype=np.float64).ravel()
+                gm = np.asarray(probe(xs - delta * d)[1], dtype=np.float64).ravel()
+            except Exception:
+                return False
+            even = 0.5 * (mp + mm) - delta * float((gp - gm) @ d) / 4.0
+            odd = 0.5 * (mp - mm) - delta * float((gm + 4.0 * gs + gp) @ d) / 6.0
+            noise = max(noise, abs(even), abs(odd))
 
     for c in (1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8):
         t = c * (1.0 + xn) / gn
@@ -552,6 +603,40 @@ def resolution_certified(F, x, g, fx: float, gn: float) -> bool:
             continue                      # a noise dip is not a descent
         if val(xs - t * gs) < fx - max(2.0 * noise, 0.5 * predicted):
             return False                  # real descent: not stationary
+    if probe is not None:
+        resolvable = max(4.0 * noise, 1e-10 * (1.0 + abs(fx)))
+        try:
+            res = so.minimize(probe, xs, jac=True, method="L-BFGS-B",
+                              options={"maxiter": 25, "maxcor": 10})
+            fp = float(res.fun)
+            if np.isfinite(fp) and fp < fx - resolvable:
+                return False              # the restart descends: a stall, not a minimum
+        except Exception:
+            return False                  # an unprobeable point earns no certificate
+        if xs.size <= 64:
+            # the restart can stall exactly like the solve did (same
+            # method, same geometry), so on small problems also probe the
+            # NEWTON direction, which follows a curved valley's floor
+            # where -g only sees the walls; the Hessian comes from
+            # finite differences of the gradient (review F110)
+            try:
+                h = 1e-6 * (1.0 + xn)
+                g0 = np.asarray(probe(xs)[1], dtype=np.float64).ravel()
+                H = np.empty((xs.size, xs.size))
+                for i in range(xs.size):
+                    zi = xs.copy()
+                    zi[i] += h
+                    H[:, i] = (np.asarray(probe(zi)[1],
+                                          dtype=np.float64).ravel() - g0) / h
+                H = 0.5 * (H + H.T)
+                p = np.linalg.lstsq(H, -g0, rcond=None)[0]
+                if np.all(np.isfinite(p)) and float(np.linalg.norm(p)) > 0.0:
+                    for d in (p, -p):     # an indefinite H can flip the step
+                        for t in (1.0, 0.5, 0.1, 1e-2, 1e-3):
+                            if val(xs + t * d) < fx - resolvable:
+                                return False
+            except Exception:
+                return False
     return True
 
 
@@ -621,7 +706,8 @@ def lbfgs(fun, x0, maxiter: int = 5000, params=(), compiled=None, bounds=None):
     converged = grad_converged(gn, fx)
     info = {"iterations": int(res.nit), "converged": converged, "grad_norm": gn}
     if not converged and bounds is None and \
-            resolution_certified(lambda z: vg(z, *params)[0], x, g, fx, gn):
+            resolution_certified(lambda z: vg(z, *params)[0], x, g, fx, gn,
+                                 probe=fg):
         converged = True
         info["converged"] = True
         info["resolution"] = gn

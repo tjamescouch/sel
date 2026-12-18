@@ -865,6 +865,38 @@ def test_the_equation_verdict_never_judges_a_captured_substitution():
     assert abs(rms - 0.57735) < 1e-3 and ok is False
 
 
+def test_the_helper_free_names_mean_the_program_scope():
+    """F84, second round: a free name of the helper means the program's
+    binding even when the caller's unknown shares it -- res's x is 4.0,
+    not the selection's x. Both directions, or the verdict flips."""
+    w = Program("x = 4.0\nres(a) = int[y: 0..1] (a^2 - x)^2\n"
+                "e = @[x: R] res(x)\ne via newton start x: 1.0").run("e")
+    assert len(w.residuals) == 1 and w.residuals[0][2] is True, w.residuals
+    # the reverse: constrained away from the root, judged by the
+    # program's x = 2.0, the equation is NOT satisfied at x = 3
+    w2 = Program("x = 2.0\nres(a) = int[y: 0..1] (a - x)^2\n"
+                 "e = @[x: R] res(x) st x >= 3.0\n"
+                 "e via newton start x: 4.0").run("e")
+    assert len(w2.residuals) == 1 and w2.residuals[0][2] is False, w2.residuals
+    assert abs(w2.residuals[0][0] - 1.0) < 1e-6
+    # a shadowed free name with nothing to pin it to gives no verdict
+    w3 = Program("res(a) = int[y: 0..1] (a - x)^2\n"
+                 "e = @[x: R] res(x)\ne via newton", data={"x": 2.0}).run("e")
+    assert all(e[2] is None for e in w3.residuals) or w3.residuals == []
+
+
+def test_a_where_constant_after_the_function_that_uses_it_is_carried():
+    """F84, second round: rr(y) = v(y) - k, k = 2*c lost k when it stood
+    after rr in the where chain, and fell back to a program-level
+    name-twin (RMS 97 on an exact solution)."""
+    w = Program("k = 100.0\n"
+                "res(v, c) = int[y: 0..1] (rr(y))^2 "
+                "where rr(y) = v(y) - k, k = 2*c\n"
+                "e = @[u: R -> R] res(u, 1.5)\n"
+                "e via newton disc u: cheb(10) quad 20").run("e")
+    assert len(w.residuals) == 1 and w.residuals[0][2] is True, w.residuals
+
+
 def test_sweep_writes_numpy_values_as_sel_literals():
     """F85: a numpy array's str() has no commas (SEL reads numbers side
     by side as a product) and str() of a float drops digits; sweep must

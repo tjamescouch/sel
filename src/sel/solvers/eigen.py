@@ -174,11 +174,18 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
         # among them (F102) -- those directions are DROPPED instead,
         # which the caveat reports.
         content = np.abs(S[~keep]) @ (u0 ** 2)      # per A00-eigendirection
-        # the same yardstick that decided "numerically null" above: at
-        # or below it, the content is indistinguishable from assembly
-        # rounding, and the direction is genuinely free (F103)
-        absent = content <= max(Z.shape[1] * np.finfo(np.float64).eps,
-                                1e-14) * smax
+        # Which null directions is the norm EXACTLY blind to? The old
+        # test compared `content` with the same threshold that selected
+        # the null directions, so it was vacuously true and every
+        # nearly-null direction of an ill-conditioned basis counted as
+        # absent -- and got REFUSED as unbounded where the honest
+        # treatment is to drop it (review F102, second round). The real
+        # discriminator is exactness: a variable the norm never mentions
+        # gives an exactly zero B-action (autodiff of a quadratic that
+        # omits it produces exact zeros, and exact cancellation like
+        # (p0 - p1)^2's null direction survives in floats), while basis
+        # near-degeneracy never lands on exact zero.
+        absent = np.max(np.abs(Bp @ (P0 @ u0)), axis=0) == 0.0
         # the noise floor for "negative curvature": measured against the
         # pencil's scale, wide enough that assembly rounding (~eps*anorm)
         # never trips it (F102)

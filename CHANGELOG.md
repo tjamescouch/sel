@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+- **Review fixes F110, F114, F115, and the F102/F84 remainders**. The
+  float64-resolution certificate measures the objective's noise with
+  the smooth part subtracted (curvature from the gradient's central
+  difference, gradient and cubic terms by Simpson quadrature of the
+  gradient), so a stiff valley's walls no longer inflate it until
+  nothing is resolvable, and the certificate gained two refutation
+  probes: a bounded L-BFGS-B restart and, for small problems, a
+  Newton-direction line search on a finite-difference Hessian — a
+  stalled point on a curved valley floor is refused, a point within
+  noise of its minimum still certifies (F110). Slowly unbounded
+  constrained objectives (−log(1+x²), −1e-7·x) are refused by a
+  10×-stretch probe: if stretching the large coordinates keeps the
+  objective falling while feasible, the iterates ran away (F114);
+  a genuinely large solved answer is untouched. The tunneling example
+  checks E1 against the reference (1e-8 up to a=3.6) and the parity
+  bar is 1e-8, where cross-platform measurements actually land (F115).
+  via eigen decides "the norm does not constrain this direction" by
+  exactness — a variable the norm never mentions has an exactly zero
+  B-action — so nearly-null directions of an ill-conditioned basis are
+  dropped with the caveat instead of refused as unbounded; an extra
+  variable beside a degenerate basis solves again (F102). The equation
+  verdict pins a helper's free names to the program's own definitions
+  even when the caller's unknown shares the name (judging nothing when
+  it cannot), and a where-constant is carried wherever it stands in
+  the where chain (F84).
+
 ## v1.1.0 — 2026-12-18
 
 - **Review round 7 (F86-F100)**: via eigen handles the directions a

@@ -154,3 +154,27 @@ q via eigen
     pv = np.asarray(w["p"])
     assert abs(abs(pv[0]) - 1.0) < 1e-3 and abs(pv[1]) < 1e-3
     assert abs(pv[3] - 50000.0 * pv[0]) < 50.0
+
+
+def test_extra_variable_beside_a_nearly_degenerate_basis_is_not_refused():
+    """F102, second round: an extra unknown the norm never mentions, coupled
+    to a nearly degenerate basis by a square, kept tripping the 'zero
+    curvature with a linear coupling' refusal -- the absent test compared
+    each null direction with the same limit that selected it, so it was
+    vacuous. The refusals now demand an EXACTLY zero B-action; nearly-null
+    directions are dropped instead, and this sum of squares solves."""
+    x = np.linspace(-10, 10, 400)
+    h = x[1] - x[0]
+    K = (2 * np.eye(400) - np.eye(400, k=1) - np.eye(400, k=-1)) / (2 * h * h)
+    src = ("q = @[c: [N], s: [1]] sum(c * (H c)) + (s[0] - 3.0*sum(m * c))^2 "
+           "st sum(c * (B c)) = 1\nq via eigen")
+    for n in (14, 28):
+        P = np.exp(-(x[:, None] - np.linspace(-6, 6, n)) ** 2 / 18) * np.sqrt(h)
+        H = P.T @ K @ P                      # kinetic only
+        B = P.T @ P
+        m = P[200] / np.sqrt(h)
+        w = sel.Program(src, data={"N": n, "H": H, "B": B, "m": m}).run("q")
+        assert w.converged, (n, w.note)
+        # a sum of squares cannot fall below 0, and without s this basis
+        # gives ~0.0122; s is minimised over, so it cannot raise it either
+        assert 0.0 <= float(w.objective) < 0.0130, (n, float(w.objective))

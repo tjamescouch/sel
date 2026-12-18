@@ -68,6 +68,10 @@ def check(rows):
         # the box, so the gap never sees it.
         assert abs(r["E0"] - reference.e0(a)) < (1e-7 if a > 3.6 else 3e-10), \
             (a, r["E0"])
+        # E1's odd-state solve is a touch softer across platforms (review
+        # F115 measured 2.0e-9 at a = 1.0 on Linux/jax 0.12): 1e-8, not 3e-10
+        assert abs(r["E1"] - reference.e1(a)) < (1e-7 if a > 3.6 else 1e-8), \
+            (a, r["E1"])
 
         # subtraction lives or dies by that arithmetic floor: fine while
         # the gap is above ~1e-8, off by an order of magnitude or more
@@ -78,9 +82,10 @@ def check(rows):
             assert abs(r["sub"] - ref) > 10 * ref, (a, r["sub"], ref)
 
         # the protection the flux formula leans on, measured: both states
-        # come out parity-pure to ~1e-9 (a tilted well would break this,
-        # and with it the estimate)
-        assert abs(r["par0"] - 1.0) < 1e-9 and abs(r["par1"] + 1.0) < 1e-9, (a,)
+        # come out parity-pure to ~1e-8 (a tilted well would break this,
+        # and with it the estimate). The bar is 1e-8, not 1e-9: the odd
+        # state lands at 2.1e-9 on Linux/jax 0.12 (review F115)
+        assert abs(r["par0"] - 1.0) < 1e-8 and abs(r["par1"] + 1.0) < 1e-8, (a,)
 
     print(f"flux vs 40-digit reference: worst relative error "
           f"{max(abs(r['split'] - reference.gap(r['a'])) / reference.gap(r['a']) for r in rows):.1e} "

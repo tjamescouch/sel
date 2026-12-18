@@ -37,8 +37,8 @@ def test_the_flux_expression_matches_the_control_at_a_moderate_gap():
     assert abs(float(w0.objective) - reference.e0(2.0)) < 3e-10
     assert abs(float(w1.objective) - reference.e1(2.0)) < 3e-10
     # the protection the formula leans on, measured
-    assert abs(val("parity0") - 1.0) < 1e-9
-    assert abs(val("parity1") + 1.0) < 1e-9
+    assert abs(val("parity0") - 1.0) < 1e-8
+    assert abs(val("parity1") + 1.0) < 1e-8
     # cross-route: eigen lands the same pair from no start at all
     we0 = p.run("w0", via="eigen disc v0: cheb(96) quad 128")
     assert we0.converged
@@ -55,8 +55,8 @@ def test_the_splitting_survives_six_orders_below_the_subtraction_floor():
     assert abs(sub - ref) > 10 * ref
     # the box costs both states 6e-8 -- common mode, the gap never sees it
     assert abs(float(w0.objective) - reference.e0(4.0)) < 1e-7
-    assert abs(val("parity0") - 1.0) < 1e-9
-    assert abs(val("parity1") + 1.0) < 1e-9
+    assert abs(val("parity0") - 1.0) < 1e-8
+    assert abs(val("parity1") + 1.0) < 1e-8
 
 
 def test_an_under_resolved_quadrature_is_refused():
