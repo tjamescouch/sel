@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Recurrences work on JAX 0.6 and 0.7 again**: reading one at the top level
+  raised "Evaluation rule for 'empty' not implemented". CI now also runs on
+  the oldest JAX supported.
+
 - **The cheat sheet is generated** ([CHEATSHEET.md](CHEATSHEET.md), and a
   one-page PDF with each release). Every row is parsed, round-tripped and run
   against its mathematics by the tests, so it fails instead of drifting. An

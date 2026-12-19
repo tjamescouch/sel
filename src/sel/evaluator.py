@@ -28,6 +28,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from . import nodes as N
+from ._prelude import EAGER_SCAN_FAILS, holds_trace, outside_any_trace
 from .printer import to_ascii
 from .values import (UNKNOWN, Builtin, ChebFn, Closure, Compose, DataSet, DerivFn, Discrete,
                      Distribution, DrawFn, Env, FanOut, Fn, LogDensity, ModuleCtor, ModuleInstance,
@@ -517,8 +518,9 @@ class Evaluator:
                 # forced inside a caller's own jax.jit, a constant definition
                 # would come out as that trace's tracer and be cached past it;
                 # nothing in _mode_key can tell the two apart
-                with jax.ensure_compile_time_eval():
-                    v = t.compute()
+                v = outside_any_trace(t.compute)
+                if EAGER_SCAN_FAILS and holds_trace(v):
+                    return v            # the enclosing trace's own: cached nowhere
             else:
                 v = t.compute()
         finally:

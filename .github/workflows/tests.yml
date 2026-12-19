@@ -78,3 +78,23 @@ jobs:
           else
             pytest -m "not network and not slow" -q --durations=20 $t
           fi
+
+  # the oldest JAX pyproject admits, where a user with an old Python lands:
+  # sellab's CI found recurrences broken there before this one did
+  floor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+      - run: pip install -e ".[test]" "jax==0.6.0"
+      - run: >
+          pytest -m "not network and not slow" -q --durations=20
+          tests/test_discovery.py tests/test_runtime.py tests/test_witness.py
+          tests/test_problem.py tests/test_precision.py tests/test_eigen.py
+          tests/test_large_saddles.py tests/test_slackness.py tests/test_bilevel.py
+          tests/test_compile.py tests/test_bugreport2.py tests/test_bugreport3.py
+          tests/test_cheatsheet.py tests/test_rosetta.py

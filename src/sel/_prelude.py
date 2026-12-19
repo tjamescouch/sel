@@ -1192,14 +1192,42 @@ def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, c
     return unravel(x), info
 
 
+# Before 0.8, JAX could not run a scan that stacks outputs under
+# ensure_compile_time_eval ("Evaluation rule for 'empty' not implemented").
+EAGER_SCAN_FAILS = tuple(int(k) for k in jax.__version__.split(".")[:2]) < (0, 8)
+
+
+def outside_any_trace(compute):
+    """compute(), concrete even when the caller is inside a jax.jit. On a JAX
+    that cannot do that for a scan, the result may be the trace's tracer, and
+    the caller must not keep it."""
+    if EAGER_SCAN_FAILS:
+        from jax._src.core import trace_state_clean     # private, but these releases are fixed
+        if trace_state_clean():
+            return compute()
+    try:
+        with jax.ensure_compile_time_eval():
+            return compute()
+    except NotImplementedError:
+        if not EAGER_SCAN_FAILS:
+            raise
+        return compute()
+
+
+def holds_trace(v) -> bool:
+    return any(isinstance(x, jax.core.Tracer) for x in jax.tree_util.tree_leaves(v))
+
+
 def cached(f):
     """A global value computed once (outside any trace)."""
     box = []
 
     def get():
         if not box:
-            with jax.ensure_compile_time_eval():
-                box.append(f())
+            v = outside_any_trace(f)
+            if EAGER_SCAN_FAILS and holds_trace(v):
+                return v
+            box.append(v)
         return box[0]
 
     return get

@@ -85,8 +85,15 @@ def test_a_shape_error_reads_as_it_did():
 
 
 @pytest.mark.parametrize("defs", ["D = train(windows(T, 3), 0.8)\nf(a) = E[(x, y) ~ D] a * sum(x)\n",
-                                  "M = exp(T / 9)\nf(a) = a * sum(M)\n"])
+                                  "M = exp(T / 9)\nf(a) = a * sum(M)\n",
+                                  "s[t] = s[t-1] + T[t]\ns[0] = 0\nf(a) = a * sum(s)\n"])
 def test_a_definition_first_read_inside_a_trace_does_not_outlive_it(defs):
     p = sel.Program(defs, data={"T": np.arange(40) % 5})
     inside = float(jax.jit(lambda a: p.ev.value(p.ev.apply(p["f"], a)))(2.0))
     assert float(p.fn("f")(2.0)) == pytest.approx(inside)       # used to raise: leaked tracer
+
+
+def test_a_recurrence_reads_at_top_level():
+    """On JAX 0.6, the oldest supported, this raised for want of an eager scan."""
+    p = sel.Program("V[t: 0..8] = V[t-1] + 1.0\nV[0] = [0.0, 0.0]\n")
+    np.testing.assert_allclose(p.eval("V[8]"), [8.0, 8.0])
