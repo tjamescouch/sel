@@ -1,5 +1,4 @@
-""""How" is separate from "what": cached decoding as a schedule, the
-.sel model unchanged (sel2rtl THESIS.md T6).
+"""Cached decoding, checked against the unchanged .sel model.
 
     python examples/files/transformer/decode.py
 
@@ -14,12 +13,13 @@ absolute positions never move under it; a SLIDING window re-positions
 every token each step, so there the cache is semantically void --
 that boundary is the model's, not the schedule's.)
 
-The schedule is this file: it reads the trained witness's module
-parameters by their qualified names (attn0.Wq, ...), replays the
-block incrementally in numpy, and asserts the logits equal the
-unchanged model's at every step. Compiler changes needed: ZERO --
-which is T6's pass condition. Work counted structurally: the cached
-step evaluates 1 position against the model's L.
+This file re-implements the trained block by hand in numpy: it reads
+the witness's module parameters by their qualified names (attn0.Wq,
+...), replays the block incrementally, and asserts the logits equal
+the unchanged model's at every step. It shows the cache is correct for
+this model; it is not a schedule that sel compiles. Work counted
+structurally: the cached step evaluates 1 position against the
+model's L.
 """
 import pathlib
 import sys
@@ -95,9 +95,7 @@ def main():
     print(f"\ndecoded {steps} tokens; the cache evaluated "
           f"{cached_evals} positions, the model evaluates "
           f"{(steps + 1) * L} for the same tokens")
-    print("compiler changes needed: zero -- the schedule is this file, "
-          "the model is transformer.sel, unchanged, and it referees "
-          "every step")
+    print("transformer.sel is unchanged and referees every step")
     return {"steps": steps, "cached_evals": cached_evals,
             "model_evals": (steps + 1) * L}
 

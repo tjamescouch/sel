@@ -16,17 +16,17 @@ from sel.data, so neither side's test tokens leak into training).
 
 Timing is honest about jit caches: every cell runs in its own fresh
 process (an in-process rerun reuses jax's compile cache and flatters
-whichever side runs second -- measured: 10x apparent, actually 1.5x).
+whichever side runs second).
 Two step counts per side separate the FIXED cost (load + trace +
 compile + the witness's full-batch measurement) from the MARGINAL
 cost per training step. The marginal cost is the no-tax claim's
 stable core; the end-to-end ratio at the example's own 500 steps is
 the user's experience of it.
 
-Measured 2026-12-19 (M-series laptop, cold processes): SEL 3.4s/4.1s
-at 500/4000 steps, twin 2.3s/3.7s -- SEL's marginal cost 0.23 ms/step
-vs the twin's 0.39 (the declarative side is FASTER per step), fixed
-cost 1.2s higher, end-to-end 1.46x at 500 steps, 1.13x at 4000.
+Measured 2026-12-19 (M-series laptop, cold processes, three runs):
+2.5x end to end at 500 steps (3.5s against 1.4s), which misses the
+1.5x bar. SEL's marginal cost is 0.65-0.77x the twin's; its fixed
+cost is about 2.1s higher, and that is the whole tax.
 """
 import pathlib
 import subprocess

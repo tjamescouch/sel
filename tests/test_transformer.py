@@ -66,8 +66,8 @@ def test_no_tax_for_being_declarative():
     quantities: held-out loss inside the twin's own seed spread, and
     SEL's marginal per-step cost within 1.5x of the twin's (measured
     cold, in fresh processes, at two step counts). The end-to-end
-    ratio at 500 steps swings with compile-time variance (1.5x-2.5x
-    on one laptop), so tax.main() prints it rather than pinning it."""
+    ratio at 500 steps is about 2.5x, over the 1.5x bar, so tax.main()
+    prints it rather than pinning it."""
     spec = importlib.util.spec_from_file_location("tax", EX / "tax.py")
     tax = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tax)
@@ -77,13 +77,11 @@ def test_no_tax_for_being_declarative():
     assert r["marginal_ratio"] < 1.5, r
 
 
-def test_cached_decoding_is_a_schedule_not_a_model_change():
-    """sel2rtl THESIS.md T6: the k/v-cache decode replays the trained
-    block incrementally from the witness's module parameters and must
-    match the UNCHANGED model's logits at every step (the causal mask
-    makes the padded window exact at real positions). Zero compiler
-    changes is the pass condition; the structural work ratio is the
-    point of the technique."""
+def test_cached_decoding_matches_the_unchanged_model():
+    """The hand-written k/v-cache decode replays the trained block
+    from the witness's module parameters and must match the UNCHANGED
+    model's logits at every step (the causal mask makes the padded
+    window exact at real positions)."""
     spec = importlib.util.spec_from_file_location("decode", EX / "decode.py")
     decode = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(decode)
