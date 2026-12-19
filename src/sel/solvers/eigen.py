@@ -186,20 +186,30 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
         # (p0 - p1)^2's null direction survives in floats), while basis
         # near-degeneracy never lands on exact zero.
         absent = np.max(np.abs(Bp @ (P0 @ u0)), axis=0) == 0.0
-        # the noise floor for "negative curvature": measured against the
-        # pencil's scale, wide enough that assembly rounding (~eps*anorm)
-        # never trips it (F102)
+        # Two tiers of refusal (reviews F102 and F130). The measured
+        # scales separate cleanly: along a nearly-null direction of an
+        # ill-conditioned basis the curvature is rounding (|s0| ~ 1e-13
+        # anorm at worst) and the coupling at most ~1e-7 anorm, while a
+        # truly unbounded objective puts order-anorm curvature or
+        # coupling there. HARD signals -- far above anything rounding
+        # can produce -- refuse regardless of exactness; soft ones
+        # refuse only along directions the norm is EXACTLY blind to,
+        # and are otherwise dropped as basis noise.
+        neg_hard = s0 < -1e-8 * anorm
         neg = s0 < -1e-10 * max(s0max, anorm * 1e-3)
-        if bool(np.any(neg & absent)):
+        if bool(np.any(neg_hard)) or bool(np.any(neg & absent)):
             raise _shape_error(
                 label, f"the objective is unbounded below along "
-                       f"{int(np.sum(neg & absent))} direction(s) the "
+                       f"{int(np.sum(neg_hard | (neg & absent)))} direction(s) the "
                        "norm does not constrain")
         C = A01 @ u0                       # coupling, in A00's eigenbasis
         pos0 = s0 > 1e-12 * (s0max + 1e-300)
         flat = ~pos0 & ~neg
-        coupled = np.einsum("ij,ij->j", C, C) > (1e-8 * anorm) ** 2
-        if bool(np.any(flat & absent & coupled)):
+        cpl2 = np.einsum("ij,ij->j", C, C)
+        coupled_hard = cpl2 > (1e-4 * anorm) ** 2
+        coupled = cpl2 > (1e-8 * anorm) ** 2
+        if bool(np.any(flat & coupled_hard)) \
+                or bool(np.any(flat & absent & coupled)):
             raise _shape_error(
                 label, "the objective is unbounded below along a direction "
                        "the norm does not constrain (zero curvature with "

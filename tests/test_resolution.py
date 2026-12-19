@@ -136,3 +136,32 @@ def test_a_genuinely_large_answer_still_converges():
             "press via newton")
     assert w.converged is True
     np.testing.assert_allclose(float(w.objective), 0.0, atol=1e-6)
+
+
+def test_a_padded_valley_stall_is_refused_above_the_dense_probe_size():
+    # review F110, third round: padding the valley with 64 clean
+    # coordinates pushed the problem past the dense-Hessian probe's size
+    # cap and the stall certified again. The Newton direction now comes
+    # from conjugate gradients on Hessian-vector products above that
+    # size, so the probe runs at every n
+    w = run("press = @[x: R, y: R, z: [64]] 100.0*(y - exp(x))^2 "
+            "+ 0.1*(x - 10.0)^2 + sum((z-1.0)^2)\npress via lbfgs")
+    assert (not w.converged) or float(w.objective) < 1e-3
+    # a clean large quadratic still certifies through the same probe
+    w2 = run("press = @[z: [128]] sum((z-1.0)^2)\npress via lbfgs")
+    assert w2.converged is True
+    np.testing.assert_allclose(float(w2.objective), 0.0, atol=1e-8)
+
+
+def test_a_constraint_tying_growing_coordinates_does_not_hide_a_runaway():
+    # review F114, second round: x[1] - x[0] = 1.0 broke under the 10x
+    # coordinate stretch, switching the probe off. Extending the whole
+    # travel from the start keeps every affine constraint satisfied
+    w = run("press = @[x:[2]] 0.0 - log(1.0 + x[0]^2) st x[1] - x[0] = 1.0\n"
+            "press via lbfgs start x: [1.0,2.0]")
+    assert w.converged is False
+    assert "unbounded" in w.note or "ran away" in w.note
+    # a large answer reached by long travel is still a finished solve
+    w2 = run("press = @[x:[2]] (x[0]-3000000.0)^2 + (x[1]-1.0)^2 "
+             "st x[1] = 1.0\npress via newton start x: [1.0,1.0]")
+    assert w2.converged is True

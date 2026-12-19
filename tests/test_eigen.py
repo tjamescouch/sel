@@ -178,3 +178,25 @@ def test_extra_variable_beside_a_nearly_degenerate_basis_is_not_refused():
         # a sum of squares cannot fall below 0, and without s this basis
         # gives ~0.0122; s is minimised over, so it cannot raise it either
         assert 0.0 <= float(w.objective) < 0.0130, (n, float(w.objective))
+
+
+def test_truly_unbounded_problems_refuse_even_with_inexact_zeros():
+    """F130: the exact-zero gate alone let truly unbounded problems
+    through whenever the norm's zero along the direction was inexact
+    (0.3/0.7 coefficients, a projected linear constraint). Hard signals
+    -- order-anorm negative curvature or coupling, far above anything
+    basis rounding produces (measured: |s0| <= 1e-13 anorm and |C| <=
+    3e-8 anorm in the nearly degenerate sweeps) -- refuse regardless."""
+    cases = [
+        # negative curvature along an inexact null direction
+        "q = @[p:[2]] 0.0-(p[0])^2 st (0.3*p[0]+0.7*p[1])^2 = 1\nq via eigen",
+        # the same through a projected linear constraint
+        "q = @[p:[3]] p[0]^2 - p[2]^2 st p[0]^2 = 1, p[0]+p[1]+p[2] = 0.0\n"
+        "q via eigen",
+        # zero curvature with an order-anorm coupling (a bilinear form)
+        "q = @[p:[3]] (0.3*p[0]+0.7*p[1])*(p[0]-p[1]+p[2]) "
+        "st (0.3*p[0]+0.7*p[1])^2 = 1\nq via eigen",
+    ]
+    for src in cases:
+        with pytest.raises(SelError, match="unbounded"):
+            sel.Program(src).run("q")

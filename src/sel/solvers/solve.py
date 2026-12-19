@@ -349,11 +349,17 @@ def _equation_evidence(ev, node, env):
 
     body = node.body
     wdefs: dict = {}
+    caller_lets: set = set()
     for _open in range(8):
         while isinstance(body, Let):
             for d in body.defs:
                 if getattr(d, "params", None) and not getattr(d, "index", None):
                     wdefs.setdefault(d.name, d)
+                elif not getattr(d, "index", None):
+                    # a plain constant in the CALLER's where shadows the
+                    # program's name for the caller, never for the helper
+                    # (F84, third round)
+                    caller_lets.add(d.name)
             body = body.body
         # a selection whose whole body is one call to a program-level
         # helper, scan = @[v] res(v, lam0), hides the residual behind that
@@ -379,13 +385,38 @@ def _equation_evidence(ev, node, env):
                  - {wd.name for wd in (d.where or ())})
         caller_bound = {getattr(b, "name", None)
                         for b in (getattr(node, "binds", None) or ())}
-        unresolved = False
-        for nm in sorted(hfree & caller_bound):
+        # names that mean something else at the call site: the selection's
+        # unknowns and the caller's own where-constants (F84, third round)
+        shadow = caller_bound | caller_lets
+        helper_bound = (set(d.params) | _bound(*inner)
+                        | {wd.name for wd in (d.where or ())})
+
+        def _pin(nm, depth=0):
+            # the program's own plain definition for nm, with any name in
+            # it that the helper would capture (its integration variable)
+            # or that the caller shadows pinned in turn: x = y with the
+            # helper integrating over y must become the program's y, not
+            # the binder's (F84, third round). None = cannot be pinned.
             pd = getattr(getattr(ev, "prog", None),
                          "def_origin", {}).get(nm)
-            if isinstance(pd, N.Def) and not pd.params \
-                    and not getattr(pd, "index", None):
-                sub[nm] = pd.body
+            if depth > 4 or not (isinstance(pd, N.Def) and not pd.params
+                                 and not getattr(pd, "index", None)):
+                return None
+            e2 = pd.body
+            need = (_names(e2) - _bound(e2)) & (helper_bound | shadow)
+            psub = {}
+            for nm2 in sorted(need):
+                got = _pin(nm2, depth + 1)
+                if got is None:
+                    return None
+                psub[nm2] = got
+            return subst(e2, psub) if psub else e2
+
+        unresolved = False
+        for nm in sorted(hfree & shadow):
+            got = _pin(nm)
+            if got is not None:
+                sub[nm] = got
             else:
                 unresolved = True
         if unresolved:

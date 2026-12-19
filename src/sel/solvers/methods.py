@@ -313,21 +313,31 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
         elif xn >= 1e6:
             # an objective that falls slowly forever (-log(1+x^2), -eps*x)
             # also has a tiny ABSOLUTE gradient far out, so it slips past
-            # the test above (review F114). Probe a 10x stretch of the
-            # large coordinates: a finished solve does not improve there
-            # (a quadratic bowl explodes), while an unbounded one still
-            # falls. The probe only counts where it keeps the constraints.
+            # the test above (review F114). Two probes, each counting
+            # only where it keeps the constraints: a 10x stretch of the
+            # large coordinates, and a 10x extension of the whole travel
+            # from the start -- the second keeps every affine constraint
+            # satisfied, so a constraint that ties two growing
+            # coordinates together cannot switch the test off (F114,
+            # second round). A finished solve does not improve at either
+            # (a quadratic bowl explodes); an unbounded one still falls.
             xa = np.asarray(jnp.asarray(x), dtype=np.float64)
-            stretched = np.where(np.abs(xa) >= 1e5, xa * 10.0, xa)
-            zp = jnp.asarray(stretched.reshape(np.shape(xa)))
-            fp = float(F(zp))
-            eqp, inqp = Rval(zp)
-            violp = float(max(jnp.max(jnp.abs(eqp), initial=0.0),
-                              jnp.max(inqp, initial=0.0)))
-            if (np.isfinite(fp) and violp <= PRECISION.viol_tol
-                    and fp < fx - 1e-6 * (1.0 + abs(fx))):
-                info["converged"] = False
-                info["stop"] = "the iterates ran away"
+            probes = [np.where(np.abs(xa) >= 1e5, xa * 10.0, xa)]
+            x0a = np.asarray(jnp.asarray(x0), dtype=np.float64) \
+                if x0 is not None else None
+            if x0a is not None and x0a.shape == xa.shape:
+                probes.append(x0a + 10.0 * (xa - x0a))
+            for pr in probes:
+                zp = jnp.asarray(pr.reshape(np.shape(xa)))
+                fp = float(F(zp))
+                eqp, inqp = Rval(zp)
+                violp = float(max(jnp.max(jnp.abs(eqp), initial=0.0),
+                                  jnp.max(inqp, initial=0.0)))
+                if (np.isfinite(fp) and violp <= PRECISION.viol_tol
+                        and fp < fx - 1e-6 * (1.0 + abs(fx))):
+                    info["converged"] = False
+                    info["stop"] = "the iterates ran away"
+                    break
     if viol > PRECISION.viol_tol and rho >= 1e6:
         # the violation stayed bounded away from zero while the penalty ran up
         info["infeasible"] = True
@@ -613,15 +623,20 @@ def resolution_certified(F, x, g, fx: float, gn: float, probe=None) -> bool:
                 return False              # the restart descends: a stall, not a minimum
         except Exception:
             return False                  # an unprobeable point earns no certificate
-        if xs.size <= 64:
-            # the restart can stall exactly like the solve did (same
-            # method, same geometry), so on small problems also probe the
-            # NEWTON direction, which follows a curved valley's floor
-            # where -g only sees the walls; the Hessian comes from
-            # finite differences of the gradient (review F110)
-            try:
-                h = 1e-6 * (1.0 + xn)
-                g0 = np.asarray(probe(xs)[1], dtype=np.float64).ravel()
+        # the restart can stall exactly like the solve did (same method,
+        # same geometry), so also probe the NEWTON direction, which
+        # follows a curved valley's floor where -g only sees the walls
+        # (review F110). Up to 64 unknowns the Hessian comes from finite
+        # differences of the gradient; above that -- where assembling it
+        # would cost n gradient evaluations -- the step comes from
+        # conjugate gradients on Hessian-vector products, each one a
+        # single finite difference of the gradient, so the probe runs at
+        # every size and no stall slips through a size limit (the z:[64]
+        # padding of the valley did exactly that, F110 third round).
+        try:
+            h = 1e-6 * (1.0 + xn)
+            g0 = np.asarray(probe(xs)[1], dtype=np.float64).ravel()
+            if xs.size <= 64:
                 H = np.empty((xs.size, xs.size))
                 for i in range(xs.size):
                     zi = xs.copy()
@@ -630,13 +645,38 @@ def resolution_certified(F, x, g, fx: float, gn: float, probe=None) -> bool:
                                           dtype=np.float64).ravel() - g0) / h
                 H = 0.5 * (H + H.T)
                 p = np.linalg.lstsq(H, -g0, rcond=None)[0]
-                if np.all(np.isfinite(p)) and float(np.linalg.norm(p)) > 0.0:
-                    for d in (p, -p):     # an indefinite H can flip the step
-                        for t in (1.0, 0.5, 0.1, 1e-2, 1e-3):
-                            if val(xs + t * d) < fx - resolvable:
-                                return False
-            except Exception:
-                return False
+            else:
+                def hv(v):
+                    vn = float(np.linalg.norm(v))
+                    if not vn > 0.0:
+                        return np.zeros_like(v)
+                    gz = np.asarray(probe(xs + (h / vn) * v)[1],
+                                    dtype=np.float64).ravel()
+                    return (gz - g0) * (vn / h)
+                p = np.zeros_like(g0)
+                r = -g0.copy()
+                dcg = r.copy()
+                rr = float(r @ r)
+                for _ in range(min(40, xs.size)):
+                    if not np.isfinite(rr) or rr <= 1e-20 * (gn * gn):
+                        break
+                    Hd = hv(dcg)
+                    dHd = float(dcg @ Hd)
+                    if not np.isfinite(dHd) or abs(dHd) <= 1e-300:
+                        break
+                    a = rr / dHd
+                    p = p + a * dcg
+                    r = r - a * Hd
+                    rr2 = float(r @ r)
+                    dcg = r + (rr2 / rr) * dcg
+                    rr = rr2
+            if np.all(np.isfinite(p)) and float(np.linalg.norm(p)) > 0.0:
+                for d in (p, -p):         # an indefinite H can flip the step
+                    for t in (1.0, 0.5, 0.1, 1e-2, 1e-3):
+                        if val(xs + t * d) < fx - resolvable:
+                            return False
+        except Exception:
+            return False                  # an unprobeable point earns no certificate
     return True
 
 

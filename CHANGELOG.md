@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- **Review fixes F130 and the F110/F114/F84 third rounds**. via eigen
+  refuses truly unbounded problems again: hard signals -- negative
+  curvature below -1e-8 anorm or a coupling above 1e-4 anorm along a
+  norm-null direction, both far above anything basis rounding produces
+  (measured: |s0| <= 1e-13 anorm, |C| <= 3e-8 anorm across the nearly
+  degenerate sweeps) -- refuse regardless of whether the norm's zero
+  is exact, while soft signals still only refuse along exactly-absent
+  directions and are dropped otherwise (F130, keeping F102 solved).
+  The resolution certificate's Newton probe runs at every size: above
+  64 unknowns the direction comes from conjugate gradients on
+  Hessian-vector products, one gradient difference each, so padding a
+  valley with clean coordinates no longer slips the stall past a size
+  cap (F110); bec still certifies end to end. The runaway test gained
+  a second probe that extends the whole travel from the start 10x --
+  it keeps every affine constraint satisfied, so a constraint tying
+  two growing coordinates together cannot switch the test off (F114).
+  Helper-name pinning in the equation verdict recurses: a pinned
+  definition's own names are pinned too when the helper would capture
+  them (x = y under int[y]) or the caller shadows them (x = 2*c with
+  unknown c), and a constant in the caller's where shadows the program
+  for the caller only, never for the helper (F84).
+
 - **Review fixes F110, F114, F115, and the F102/F84 remainders**. The
   float64-resolution certificate measures the objective's noise with
   the smooth part subtracted (curvature from the gradient's central

@@ -909,3 +909,23 @@ def test_sweep_writes_numpy_values_as_sel_literals():
     assert abs(xs[0] - 3.5) < 1e-8 and abs(xs[1] - (-0.5)) < 1e-8
     s2 = p.sweep("fit", a=[np.array([0.123456789012345] * 2)])
     assert abs(float(np.asarray(s2.witnesses[0]["x"])) - 0.123456789012345) < 1e-14
+
+
+def test_helper_pinning_follows_captures_and_caller_wheres():
+    """F84, third round: pinning a helper's free name must recurse -- the
+    pinned definition's own names can be captured by the helper's
+    integration variable (x = y under int[y]) or shadowed by another
+    unknown (x = 2*c with c an unknown) -- and a constant in the CALLER's
+    where shadows the program for the caller only, never for the helper."""
+    w = Program("y = 4.0\nx = y\nres(a) = int[y: 0..1] (a^2 - x)^2\n"
+                "e = @[x: R] res(x)\ne via newton start x: 1.0").run("e")
+    assert len(w.residuals) == 1 and w.residuals[0][2] is True, w.residuals
+    w2 = Program("c = 2.0\nx = 2*c\n"
+                 "res(a, b) = int[y: 0..1] (a^2 - x + 0*b)^2\n"
+                 "e = @[x: R, c: R] res(x, c) st c = 7.0\n"
+                 "e via newton start x: 1.0").run("e")
+    assert len(w2.residuals) == 1 and w2.residuals[0][2] is True, w2.residuals
+    w3 = Program("x = 4.0\nres(a) = int[y: 0..1] (a^2 - x)^2\n"
+                 "e = @[b: R] res(b + 0*x) where x = 100.0\n"
+                 "e via newton start b: 1.0").run("e")
+    assert len(w3.residuals) == 1 and w3.residuals[0][2] is True, w3.residuals
