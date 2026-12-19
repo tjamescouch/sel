@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **`w.problem` keeps the solved problem open for questions**: the objective
+  and the constraint violation at any point, the curvature the saddle verdict
+  rests on, and the squared differences in the objective at the answer.
+  `w.spectrum` holds every eigenvalue `via eigen` found.
+
 - **A program can pick its own precision.** `dtype: f32` in the config runs
   that one program in float32 and leaves the rest of the process alone;
   `certify: f64` beside it judges the float32 answer once in float64 and the

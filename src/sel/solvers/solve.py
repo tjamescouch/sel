@@ -18,6 +18,7 @@ from .eigen import eigen_note, eigen_solve
 from .plan import EIGEN_METHODS, FREE_METHODS, GRADIENT_METHODS, Plan, SADDLE_METHODS, STOCHASTIC, describe, strategy_plan
 from .problem import Group, apply_start, box_bounds, call_bodies, declare, is_quadratic, is_saddle, nonsmooth_parts, setup
 from .methods import NEWTON_DENSE_MAX, _CONSTRAINED, _DEPTH, maybe_jit, bounds_saddle_check, constrained, derivative_free, grad_converged, lbfgs, measure_at
+from .solved import SolvedProblem
 from .rules import make_rule_solver, rule_apply, rule_arity
 
 
@@ -1050,7 +1051,12 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
                    grad_norm=info.get("grad_norm"), starts=starts if len(starts) > 1 else [],
                    note=note, inner=inner, distinct=distinct, scope=(ev, env3),
                    reason=reason, curvature=curvature, residuals=residuals,
-                   caveats=caveats, point=np.asarray(x, dtype=np.float64))
+                   caveats=caveats, point=np.asarray(x, dtype=np.float64),
+                   problem=SolvedProblem(
+                       ev, {"samples": ev.samples, "quad": ev.quad,
+                            "measure": plan.measure if method in STOCHASTIC else None},
+                       pb, env3, x),
+                   spectrum=None if method != "eigen" else sign * info["spectrum"])
 
 
 def solve_differentiable(ev, sel: Selection):

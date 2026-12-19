@@ -867,6 +867,11 @@ class Witness:
                                                    # Each has a sentence in the note.
     point: object = field(default=None, repr=False)   # the solver's flat iterate, for a second
                                                    # measurement at exactly this point
+    problem: object = field(default=None, repr=False)  # the objective and constraints, open for
+                                                   # questions around the answer (SolvedProblem);
+                                                   # None for min-max games
+    spectrum: object = field(default=None, repr=False)  # via eigen: every eigenvalue of the
+                                                   # discrete problem, the objective's first
 
     @property
     def certified(self):

@@ -521,6 +521,16 @@ Both precisions must accept a point for it to be certified. Solvers without
 a gradient test at the answer (`grid`, `nelder`, `eigen`, min-max games)
 refuse `certify`, and compiled programs refuse both keys.
 
+**Looking around an answer.** `w.problem` is the problem the witness was
+judged on. `q = w.problem`, then `q.point` and `q.names` are the answer as one
+flat vector and what each entry is; `q.objective(X)`, `q.constraints(X)` and
+`q.violation(X)` take one point or an array of them; `q.curvature()` gives the
+second derivative along orthogonal directions the constraints allow, smallest
+first, negative meaning a saddle; `q.residuals()` lists the squared differences
+in the objective, unsquared, at the answer. A `via eigen` witness also has
+`w.spectrum`, every eigenvalue of the discrete problem in the objective's
+units. Nothing here moves the answer.
+
 **Memory.** Expectations over large data sets are evaluated in chunks of
 `SEL_CHUNK` rows (default 4096) with activations recomputed in the backward
 pass. Peak memory is one chunk's backward pass, so for a big model on a

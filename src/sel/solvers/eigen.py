@@ -363,6 +363,7 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
         "converged": bool(np.isfinite(lam0) and resid <= 1e-10 * rscale),
         "iterations": 1,
         "grad_norm": resid,
+        "spectrum": 0.5 * lam,     # the objective at each eigenvector: F is x^T A x / 2
         "eigen": {"n": n, "free": int(S.size), "linear": len(rows),
                   "dropped": dropped, "eliminated": eliminated if dropped else False,
                   "cond": float(smax / np.min(S[keep])),

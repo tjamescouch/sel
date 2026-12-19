@@ -106,6 +106,47 @@ def bounds_saddle_check(F, resolve, x, info, lo, hi, retries: int = 3):
     return x, info
 
 
+def _lagrangian(F, RES, xs, lam, mu, act):
+    """(the Lagrangian, the active constraints' Jacobian, its rank)."""
+    mu_on = jnp.where(act, mu, 0.0) if act.size else mu
+
+    def lagr(z):
+        eqz, inz = RES(z)
+        val = F(z) + (lam @ eqz if eqz.size else 0.0)
+        if inz.size:
+            val = val + mu_on @ inz
+        return val
+
+    on = np.flatnonzero(np.asarray(act))    # concrete: act_res is compiled
+
+    def act_res(z):
+        eqz, inz = RES(z)
+        parts = [eqz] if eqz.size else []
+        if on.size:
+            parts.append(inz[on])
+        return jnp.concatenate(parts) if parts else jnp.zeros(0)
+
+    J = maybe_jit(jax.jacobian(act_res))(xs)
+    S = jnp.linalg.svd(J, compute_uv=False)
+    return lagr, J, int(jnp.sum(S > (float(S[0]) if S.size else 0.0) * 1e-10))
+
+
+def _on_tangent(lagr, xs, J, rank):
+    """(the Lagrangian's Hessian along the directions the constraints allow,
+    those directions as orthonormal rows)."""
+    H = (maybe_jit(jax.hessian(lagr))(xs) if xs.size <= SADDLE_ONE_PASS
+         else jnp.asarray(blocked_hessian(lagr, xs)))
+    _, _, Vt = jnp.linalg.svd(J, full_matrices=True)
+    N = Vt[rank:]
+    return N @ H @ N.T, N
+
+
+def reduced_hessian(F, RES, xs, lam, mu, act):
+    """The matrix behind the saddle verdict, and the basis it is written in."""
+    lagr, J, rank = _lagrangian(F, RES, xs, lam, mu, act)
+    return _on_tangent(lagr, xs, J, rank)
+
+
 def tangent_curvature(F, RES, xs, lam, mu, act, retry: int = 0):
     """Is a constrained stationary point a saddle? (verdict, way down).
 
@@ -122,37 +163,14 @@ def tangent_curvature(F, RES, xs, lam, mu, act, retry: int = 0):
     "clear": none, exactly; "searched": too large to diagonalize, and a search
     found none; "saddle"; None: the check did not run."""
     try:
-        mu_on = jnp.where(act, mu, 0.0) if act.size else mu
-
-        def lagr(z):
-            eqz, inz = RES(z)
-            val = F(z) + (lam @ eqz if eqz.size else 0.0)
-            if inz.size:
-                val = val + mu_on @ inz
-            return val
-
-        on = np.flatnonzero(np.asarray(act))    # concrete: act_res is compiled
-
-        def act_res(z):
-            eqz, inz = RES(z)
-            parts = [eqz] if eqz.size else []
-            if on.size:
-                parts.append(inz[on])
-            return jnp.concatenate(parts) if parts else jnp.zeros(0)
-
-        J = maybe_jit(jax.jacobian(act_res))(xs)
-        S = jnp.linalg.svd(J, compute_uv=False)
-        rank = int(jnp.sum(S > (float(S[0]) if S.size else 0.0) * 1e-10))
+        lagr, J, rank = _lagrangian(F, RES, xs, lam, mu, act)
         if xs.size > SADDLE_DENSE_MAX:
             R = np.asarray(jnp.linalg.svd(J, full_matrices=False)[2])[:rank]
             v = escape_direction(lagr, xs, lambda u: u - R.T @ (R @ u))
             return ("searched", None) if v is None else ("saddle", v)
-        H = (maybe_jit(jax.hessian(lagr))(xs) if xs.size <= SADDLE_ONE_PASS
-             else jnp.asarray(blocked_hessian(lagr, xs)))
-        _, _, Vt = jnp.linalg.svd(J, full_matrices=True)
-        N = Vt[rank:]
+        H, N = _on_tangent(lagr, xs, J, rank)
         if N.shape[0]:
-            evals, evecs = jnp.linalg.eigh(N @ H @ N.T)
+            evals, evecs = jnp.linalg.eigh(H)
             bar = -1e-8 * max(1.0, float(jnp.max(jnp.abs(evals))))
             if float(evals[0]) < bar:
                 return "saddle", N.T @ _way_down(evals, evecs, bar, retry)
@@ -172,47 +190,52 @@ def record_curvature(info, verdict, stop):
         info.pop("saddle_unchecked")
 
 
+def multipliers(F, RES, Rval, xs):
+    """(Lagrangian gradient, lam, mu, active) at a point: the multipliers
+    that make the gradient smallest (least squares; those of inequalities
+    nonnegative, and only where the constraint is tight)."""
+    g = np.asarray(maybe_jit(jax.grad(F))(xs), dtype=np.float64)
+    eq, ineq = Rval(xs)
+    if not (eq.size or ineq.size):
+        return g, jnp.zeros(0), jnp.zeros(0), ineq
+    from scipy.optimize import lsq_linear
+    # a float32 solve leaves a tight constraint up to its own violation
+    # tolerance away; the slackness test in measure_at keeps the net honest
+    act = ineq > -FLOAT32.viol_tol * (1.0 + jnp.abs(ineq)) if ineq.size else ineq
+    on = np.flatnonzero(np.asarray(act))
+
+    def tight(z):
+        eqz, inz = RES(z)
+        return jnp.concatenate([eqz, inz[on]])
+
+    J = np.asarray(maybe_jit(jax.jacobian(tight))(xs), dtype=np.float64)
+    m = np.zeros(J.shape[0])
+    if J.shape[0]:
+        lo = np.concatenate([np.full(eq.size, -np.inf), np.zeros(on.size)])
+        m = lsq_linear(J.T, -g, bounds=(lo, np.inf), tol=1e-14).x
+        g = g + J.T @ m
+    mu = np.zeros(ineq.size)
+    mu[on] = m[eq.size:]
+    return g, jnp.asarray(m[:eq.size]), jnp.asarray(mu), act
+
+
 def measure_at(F, RES, Rval, x):
     """Judge a point without moving it: the second opinion behind
     `certify: f64`. Stationarity, feasibility, complementary slackness and
     curvature, all in the precision in force here. Nothing is taken from the
-    solver that found the point: with constraints, the multipliers are the
-    ones that make the Lagrangian's gradient smallest (least squares, those
-    of inequalities nonnegative and only where the constraint is tight), so a
-    small gradient here is a proof and a large one cannot be their fault."""
+    solver that found the point, its multipliers included, so a small
+    gradient here is a proof and a large one cannot be their fault."""
     xs = jnp.asarray(x, dtype=jnp.float64)
     fx = float(F(xs))
-    g = np.asarray(maybe_jit(jax.grad(F))(xs), dtype=np.float64)
     eq, ineq = Rval(xs)
     viol = max(float(max(jnp.max(jnp.abs(eq), initial=0.0),
                          jnp.max(ineq, initial=0.0))), 0.0)
-    info = {"iterations": 0, "violation": viol}
-    gap, lam, mu, act = 0.0, jnp.zeros(eq.size), jnp.zeros(ineq.size), ineq
-    if eq.size or ineq.size:
-        from scipy.optimize import lsq_linear
-        # a float32 solve leaves a tight constraint up to its own violation
-        # tolerance away; the slackness test below keeps the wider net honest
-        act = ineq > -FLOAT32.viol_tol * (1.0 + jnp.abs(ineq)) if ineq.size else ineq
-        on = np.flatnonzero(np.asarray(act))
-
-        def tight(z):
-            eqz, inz = RES(z)
-            return jnp.concatenate([eqz, inz[on]])
-
-        J = np.asarray(maybe_jit(jax.jacobian(tight))(xs), dtype=np.float64)
-        if J.shape[0]:
-            lo = np.concatenate([np.full(eq.size, -np.inf), np.zeros(on.size)])
-            m = lsq_linear(J.T, -g, bounds=(lo, np.inf), tol=1e-14).x
-            g = g + J.T @ m
-            lam = jnp.asarray(m[:eq.size])
-            full = np.zeros(ineq.size)
-            full[on] = m[eq.size:]
-            mu = jnp.asarray(full)
-            gap = float(np.sum(full * np.maximum(0.0, -np.asarray(ineq))))
+    g, lam, mu, act = multipliers(F, RES, Rval, xs)
+    gap = float(np.sum(np.asarray(mu) * np.maximum(0.0, -np.asarray(ineq))))
     gn = float(np.linalg.norm(g))
-    info["grad_norm"] = gn
     grad_ok, slack_ok = grad_converged(gn, fx), grad_converged(gap, fx)
-    info["converged"] = bool(grad_ok and slack_ok and viol <= PRECISION.viol_tol)
+    info = {"iterations": 0, "violation": viol, "grad_norm": gn,
+            "converged": bool(grad_ok and slack_ok and viol <= PRECISION.viol_tol)}
     if not grad_ok:
         info["stop"] = f"the float64 gradient at the float32 solution is {gn:.2g}"
     elif viol > PRECISION.viol_tol:
