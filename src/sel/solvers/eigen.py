@@ -203,7 +203,15 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
                        f"{int(np.sum(neg_hard | (neg & absent)))} direction(s) the "
                        "norm does not constrain")
         C = A01 @ u0                       # coupling, in A00's eigenbasis
-        pos0 = s0 > 1e-12 * (s0max + 1e-300)
+        # "positive curvature" must be judged against the PROBLEM's
+        # scale, not only s0max: when every null-direction curvature is
+        # rounding, s0max is rounding too, and a +1e-16 then counted as
+        # positive -- the coupling test above was skipped and the
+        # elimination divided by that noise, so some unbounded problems
+        # with a linear coupling converged (review F131). The anorm
+        # term keeps rounding-scale curvature in the FLAT band, where
+        # the coupling refusals see it.
+        pos0 = s0 > 1e-12 * (max(s0max, 1e-2 * anorm) + 1e-300)
         flat = ~pos0 & ~neg
         cpl2 = np.einsum("ij,ij->j", C, C)
         coupled_hard = cpl2 > (1e-4 * anorm) ** 2

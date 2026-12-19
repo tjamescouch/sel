@@ -200,3 +200,24 @@ def test_truly_unbounded_problems_refuse_even_with_inexact_zeros():
     for src in cases:
         with pytest.raises(SelError, match="unbounded"):
             sel.Program(src).run("q")
+
+
+def test_rounding_scale_positive_curvature_does_not_hide_a_coupling():
+    """F131: the coupling refusal ran only along FLAT directions, and
+    flat was judged against s0max alone. When every null-direction
+    curvature is rounding, s0max is rounding too, so a +1e-16 counted
+    as positive curvature: the coupling test was skipped and the
+    elimination divided by noise -- some unbounded bilinear objectives
+    converged, one of them at an ordinary-looking 0.514. Flatness is
+    now judged against the problem's scale (anorm) as well."""
+    cases = [
+        # converged at -7.5e15 before the fix
+        "e = @[p:[2]] (0.3*p[0]+0.7*p[1])*(p[0]-p[1]) "
+        "st (0.3*p[0]+0.7*p[1])^2 = 1\ne via eigen",
+        # converged at 0.514 before the fix -- a normal-looking answer
+        "e = @[p:[2]] (0.92*p[0]+0.37*p[1])*(0.61*p[0]-0.15*p[1]) "
+        "st (0.92*p[0]+0.37*p[1])^2 = 1\ne via eigen",
+    ]
+    for src in cases:
+        with pytest.raises(SelError, match="unbounded"):
+            sel.Program(src).run("e")
