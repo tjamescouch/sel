@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Three examples about reading an answer**: `wells` (a certified minimum is
+  not always the lowest), `ring` (every level from one `via eigen` solve) and
+  `chirp` (residuals that name the missing mode).
+
 - **Recurrences work on JAX 0.6 and 0.7 again**: reading one at the top level
   raised "Evaluation rule for 'empty' not implemented". CI now also runs on
   the oldest JAX supported.

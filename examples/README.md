@@ -29,7 +29,7 @@ python examples/files/make_images.py        # regenerate every picture and verif
 
 ## At a glance
 
-Sixty-three programs, each checked against an independent reference. Click any
+Sixty-six programs, each checked against an independent reference. Click any
 tile for the program and its story; the full gallery, with the math and
 the sel for every example, continues below.
 
@@ -118,6 +118,9 @@ the sel for every example, continues below.
 <td align="center" width="140"><a href="files/tunneling/README.md"><img src="files/tunneling/tunneling.png" width="130"><br><sub><b>tunneling</b></sub></a></td>
 <td align="center" width="140"><a href="files/heavyfilm/README.md"><img src="files/heavyfilm/heavyfilm.png" width="130"><br><sub><b>heavyfilm</b></sub></a></td>
 <td align="center" width="140"><a href="files/arbitrage/README.md"><img src="files/arbitrage/arbitrage.png" width="130"><br><sub><b>arbitrage</b></sub></a></td>
+<td align="center" width="140"><a href="files/wells/README.md"><img src="files/wells/wells.png" width="130"><br><sub><b>wells</b></sub></a></td>
+<td align="center" width="140"><a href="files/ring/README.md"><img src="files/ring/ring.png" width="130"><br><sub><b>ring</b></sub></a></td>
+<td align="center" width="140"><a href="files/chirp/README.md"><img src="files/chirp/chirp.png" width="130"><br><sub><b>chirp</b></sub></a></td>
 </tr>
 </table>
 
@@ -131,6 +134,22 @@ Jump to:
 [Not pictured](#not-pictured)
 
 ## Physics and PDEs
+
+<p align="center">
+  <a href="files/ring/README.md"><img src="files/ring/ring.png" width="860" alt="Sixteen sites in a circle coloured by the lowest state, beside all sixteen energies"></a><br>
+  <b><a href="files/ring/README.md">ring</a></b> — sixteen coupled sites in a circle: the state of least energy, and every other level, from one eigen solve.<br>Check: the matrix written out by hand, and numpy's eigenvalues to 1e-12.
+</p>
+
+```math
+\min_{v}\ v^\top K v\quad\text{s.t.}\quad v^\top v = 1
+```
+
+```sel
+ground = @[v: [n]] v . (K v) st v . v = 1
+ground via eigen
+```
+
+---
 
 <p align="center">
   <a href="files/vortex/README.md"><img src="files/vortex/vortex.png" width="860" alt="Three 3D Navier-Stokes Burgers-Rott vortex regimes: inward-spiraling, axially-stretching streamlines, teal to orange with core speed"></a><br>
@@ -1300,6 +1319,38 @@ fit   via adam(0.003, 4000) batch 256
 ```
 
 ## Solvers and machinery
+
+<p align="center">
+  <a href="files/wells/README.md"><img src="files/wells/wells.png" width="860" alt="A surface with three valleys and lines from twelve starts to the valley each one reached"></a><br>
+  <b><a href="files/wells/README.md">wells</a></b> — twelve starts, twelve certified answers, three valleys: what a certificate does and does not say.<br>Check: a 601 by 601 grid search polished by scipy finds the same three minima.
+</p>
+
+```math
+\min_{x,y}\ V(x,y)
+```
+
+```sel
+well = @[x: R, y: R] V(x, y)
+well via lbfgs >> newton start x: 1.0, y: 0.8
+```
+
+---
+
+<p align="center">
+  <a href="files/chirp/README.md"><img src="files/chirp/chirp.png" width="860" alt="A one-mode fit leaving a clear wave behind, and a two-mode fit leaving only a small ripple"></a><br>
+  <b><a href="files/chirp/README.md">chirp</a></b> — the residuals of a one-mode fit name the mode it is missing; the second fit leaves only the ripple.<br>Check: scipy's least squares to 1e-6, and a Fourier scan of what each fit leaves.
+</p>
+
+```math
+\min_{a,b,d,\omega}\ \sum_i \Big(y_i - e^{-d\,t_i}\big(a\cos\omega t_i + b\sin\omega t_i\big)\Big)^2
+```
+
+```sel
+one = @[a: R, b: R, d: R, w: R] +[i] (y[i] - mode(a, b, d, w)[i])^2
+one via lbfgs >> newton start a: 1.0, b: 0.0, d: 0.15, w: 2.5
+```
+
+---
 
 <p align="center">
   <a href="files/optimizers/README.md"><img src="files/optimizers/optimizers.png" width="520" alt="Step rules on the Rosenbrock valley"></a><br>
