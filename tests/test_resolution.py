@@ -165,3 +165,25 @@ def test_a_constraint_tying_growing_coordinates_does_not_hide_a_runaway():
     w2 = run("press = @[x:[2]] (x[0]-3000000.0)^2 + (x[1]-1.0)^2 "
              "st x[1] = 1.0\npress via newton start x: [1.0,1.0]")
     assert w2.converged is True
+
+
+def test_the_travel_probe_survives_starts_off_the_constraint():
+    # review F114, third round: the whole-travel probe keeps an affine
+    # constraint only when the START satisfied it, and an inequality
+    # that becomes active bends the feasible set off the travel line.
+    # The projected-travel probe removes the part of the travel that
+    # changes the active constraints and probes from the final point.
+    for via in ("lbfgs", "newton"):
+        w = run("press = @[x:[2]] 0.0 - log(1.0 + x[0]^2) "
+                "st x[1] - x[0] = 1.0\n"
+                f"press via {via} start x: [1.0,1.0]")
+        assert w.converged is False, via
+    # the same tie written as two inequalities, from a feasible start
+    w = run("press = @[x:[2]] 0.0 - log(1.0 + x[0]^2) "
+            "st x[1] - x[0] <= 1.0, x[0] - x[1] <= 1.0\n"
+            "press via lbfgs start x: [1.0,1.0]")
+    assert w.converged is False
+    # and with no start at all (the default start is off the constraint)
+    w = run("press = @[x:[2]] 0.0 - log(1.0 + x[0]^2) "
+            "st x[1] - x[0] = 1.0\npress via lbfgs")
+    assert w.converged is False

@@ -327,6 +327,43 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
                 if x0 is not None else None
             if x0a is not None and x0a.shape == xa.shape:
                 probes.append(x0a + 10.0 * (xa - x0a))
+                # the travel probe above keeps an affine constraint only
+                # when the START satisfied it, and an inequality that
+                # became active on the way bends the feasible set away
+                # from the travel line -- from such starts the probe
+                # point is infeasible and ignored, so a slowly-falling
+                # objective tied by a constraint still certified (F114,
+                # third round). Remove from the travel the part that
+                # changes the constraints active at the answer, and
+                # probe along the rest from the final point: for affine
+                # constraints the projected step stays exactly feasible,
+                # and anything nonlinear is still guarded by the
+                # feasibility test below.
+                try:
+                    xs_p = jnp.asarray(xa.reshape(np.shape(xa)))
+                    eqp0, inp0 = Rval(xs_p)
+                    actp = inp0 > -1e-6 * (1.0 + jnp.abs(inp0)) \
+                        if inp0.size else inp0
+
+                    def _act_p(z):
+                        eqz, inz = RES(z)
+                        parts = [eqz] if eqz.size else []
+                        if inz.size and bool(jnp.any(actp)):
+                            parts.append(inz[actp])
+                        return jnp.concatenate(parts) if parts \
+                            else jnp.zeros(0)
+
+                    Jp = np.asarray(jax.jacobian(_act_p)(xs_p),
+                                    dtype=np.float64)
+                    dtr = (xa - x0a).reshape(-1)
+                    if Jp.size:
+                        Jm = Jp.reshape(-1, dtr.size)
+                        dtr = dtr - np.linalg.pinv(Jm) @ (Jm @ dtr)
+                    if float(np.max(np.abs(dtr))) \
+                            > 1e-6 * (1.0 + float(np.max(np.abs(xa)))):
+                        probes.append(xa + 10.0 * dtr.reshape(xa.shape))
+                except Exception:
+                    pass
             for pr in probes:
                 zp = jnp.asarray(pr.reshape(np.shape(xa)))
                 fp = float(F(zp))
