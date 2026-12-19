@@ -33,6 +33,7 @@ sel = ["*.sel"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src"]  # this checkout, whatever else is installed
 markers = [
     "network: needs to download a corpus (deselect with -m 'not network')",
     "slow: takes minutes even on a fast machine (deselect with -m 'not slow')",
