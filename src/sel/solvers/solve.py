@@ -350,11 +350,13 @@ def _equation_evidence(ev, node, env):
     body = node.body
     wdefs: dict = {}
     caller_lets: set = set()
+    caller_fns: set = set()
     for _open in range(8):
         while isinstance(body, Let):
             for d in body.defs:
                 if getattr(d, "params", None) and not getattr(d, "index", None):
                     wdefs.setdefault(d.name, d)
+                    caller_fns.add(d.name)
                 elif not getattr(d, "index", None):
                     # a plain constant in the CALLER's where shadows the
                     # program's name for the caller, never for the helper
@@ -413,6 +415,31 @@ def _equation_evidence(ev, node, env):
             return subst(e2, psub) if psub else e2
 
         unresolved = False
+        # a FUNCTION in the caller's where that shares a name the helper
+        # uses free: the helper's f is the PROGRAM's f(t), never the
+        # caller's -- constants were already pinned, functions were not,
+        # so the verdict was computed for a different equation in both
+        # directions (F84, fourth round). Pin by renaming the helper's
+        # call to a fresh name bound to the program's own definition;
+        # when the program has none, or its body reaches shadowed names,
+        # judge nothing rather than the wrong thing.
+        for nm in sorted(hfree & caller_fns):
+            pd = getattr(getattr(ev, "prog", None),
+                         "def_origin", {}).get(nm)
+            if not (isinstance(pd, N.Def) and pd.params
+                    and not getattr(pd, "index", None)):
+                unresolved = True
+                break
+            pinner = (pd.body,) + tuple(getattr(wd2, "body", wd2)
+                                        for wd2 in (pd.where or ()))
+            pfree = (_names(*pinner) - set(pd.params) - _bound(*pinner)
+                     - {wd2.name for wd2 in (pd.where or ())})
+            if pfree & (shadow | set(wdefs)):
+                unresolved = True
+                break
+            fresh = f"__prog__{nm}"
+            wdefs[fresh] = N.Def(fresh, pd.params, None, pd.body, pd.where)
+            sub[nm] = N.Name(fresh)
         for nm in sorted(hfree & shadow):
             got = _pin(nm)
             if got is not None:

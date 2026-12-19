@@ -115,3 +115,22 @@ e = @[u: R -> R] (int[x: 0..1] ((u'(x))^2 - (u(x))^2)) st u(0) = 0, u(1) = 1
 e via newton disc u: cheb(12)
 """).run("e")
     assert w.residuals == [] and "satisfied" not in (w.note or "")
+
+
+def test_helper_free_function_means_the_programs_not_the_callers():
+    """F84, fourth round: constants in the caller's where were already
+    pinned, functions were not -- the helper's free f inlined to the
+    CALLER's where-function, so the verdict was computed for a
+    different equation, wrongly satisfied in one direction and wrongly
+    NOT satisfied in the other."""
+    w = sel.Program("""f(t) = t
+res(a) = int[y: 0..1] ((a*f(y) - 4.0)^2)
+e = @[b: R] res(b) where f(t) = 2.0/3.0
+e via newton start b: 1.0""").run("e")
+    assert w.residuals and w.residuals[0][2] is False, w.residuals
+
+    w2 = sel.Program("""f(t) = 1.0
+res(a) = int[y: 0..1] ((a*f(y) - 4.0)^2)
+e = @[b: R] res(b) where f(t) = 100.0
+e via newton start b: 1.0""").run("e")
+    assert w2.residuals and w2.residuals[0][2] is True, w2.residuals
