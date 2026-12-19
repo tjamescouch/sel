@@ -857,6 +857,8 @@ class Witness:
                                                    # `certify: f64` it reads "solved in f32,
                                                    # certified in f64" (or "measured in f64",
                                                    # when the float64 pass does not certify)
+    x64: bool = field(repr=False, default_factory=lambda: bool(jax.config.jax_enable_x64))
+                                                   # the precision in force when it was made
     residuals: list = field(default_factory=list)  # equation evidence: one (rms, scale, satisfied,
                                                    # domain) per integral-of-squared-residuals term
                                                    # in the objective; [] when none qualify
@@ -892,6 +894,12 @@ class Witness:
     def __getitem__(self, name):
         return self.values[name]
 
+    def _in_its_precision(self, compute):
+        """compute() in the precision of the solve: the solved values are held
+        in it, and a float32 program's numbers do not mix with float64 ones."""
+        with precision_scope(self.x64):
+            return compute()
+
     def fn(self, name: str, grid: bool = False):
         """A definition from the selection's `where` block (or scope), callable
         from Python with the solved values. With grid=True, array arguments
@@ -899,11 +907,11 @@ class Witness:
         if self.scope is None:
             raise SelError(f"this witness keeps no scope to look '{name}' up in")
         ev, env = self.scope
-        v = ev.lookup(env, name)
+        v = self._in_its_precision(lambda: ev.lookup(env, name))
         if not isinstance(v, Fn):
-            return ev.value(v)
+            return self._in_its_precision(lambda: ev.value(v))
 
-        def call(*args):
+        def measure(args):
             ts = tuple(jnp.asarray(a, dtype=jnp.float64) for a in args)
             if grid and any(t.ndim for t in ts):
                 shape = jnp.broadcast_shapes(*(t.shape for t in ts))
@@ -911,6 +919,9 @@ class Witness:
                 out = jax.vmap(lambda *p: jnp.asarray(ev.value(v.call(ev, p))))(*flat)
                 return out.reshape(tuple(shape) + out.shape[1:])
             return ev.value(v.call(ev, ts))
+
+        def call(*args):
+            return self._in_its_precision(lambda: measure(args))
 
         call.__name__ = name
         return call

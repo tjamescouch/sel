@@ -1313,21 +1313,27 @@ def solve_unrolled(ev, sel: Selection, plan: Plan, label: str):
 
 
 class BoundFn:
-    """A solved function variable, callable from Python."""
+    """A solved function variable, callable from Python, in the precision it
+    was solved in."""
 
     def __init__(self, ev, fn: Fn):
         self.ev, self.fn = ev, fn
+        self._x64 = bool(jax.config.jax_enable_x64)
+
+    def _at(self, f: Fn, ts):
+        with precision_scope(self._x64):
+            return np.asarray(f.call(self.ev, tuple(jnp.asarray(t, dtype=jnp.float64)
+                                                    for t in ts)))
 
     def __call__(self, *ts):
-        return np.asarray(self.fn.call(self.ev, tuple(jnp.asarray(t, dtype=jnp.float64)
-                                                      for t in ts)))
+        return self._at(self.fn, ts)
 
     def derivative(self, t, order: int = 1):
         from ..values import DerivFn
         f = self.fn
         for _ in range(order):
             f = DerivFn(f)
-        return np.asarray(f.call(self.ev, (jnp.asarray(t, dtype=jnp.float64),)))
+        return self._at(f, (t,))
 
     @property
     def coefficients(self):

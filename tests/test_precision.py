@@ -141,3 +141,30 @@ def test_settings_are_checked():
         sel.Program("e = @[x: R] ^[y: R] x^2 + x y - y^2\n", config=BOTH).run("e")
     with pytest.raises(Exception, match="SEL_F32=1"):
         compile_source("e = @[x: R] (x - 1)^2\n", config=F32)
+
+
+def test_a_solved_function_is_called_in_the_precision_it_was_solved_in():
+    """F150: w["u"] and w.fn raised a dtype error after a float32 solve, the
+    solve being over and the process back in float64."""
+    src = ("e = @[u: R -> R] int[t: 0..1] (u(t) - t)^2 where h(x) = 2*u(x), k = u(0.25)\n"
+           "e via newton disc u: cheb(4)\n")
+    for config in (F32, BOTH, None):
+        w = sel.Program(src, config=config).run("e")
+        assert float(w["u"](0.5)) == pytest.approx(0.5, abs=1e-5)
+        assert float(w["u"].derivative(0.5)) == pytest.approx(1.0, abs=1e-4)
+        assert float(w.fn("h")(0.5)) == pytest.approx(1.0, abs=1e-5)
+        assert float(w.fn("k")) == pytest.approx(0.25, abs=1e-5)
+        grid = np.asarray(w.fn("h", grid=True)(np.array([0.1, 0.5])))
+        assert np.allclose(grid, [0.2, 1.0], atol=1e-5)
+        assert grid.dtype == (np.float32 if config is F32 else np.float64)
+        assert jnp.asarray(1.0).dtype == jnp.float64
+
+
+def test_an_f32_solve_does_not_certify_a_saddle():
+    """The curvature check needs float64, so in float32 the witness says it
+    did not run; a float64 second opinion settles it."""
+    src = "e = @[x: [2]] x[0]^2 - x[1]^2 + x[1]^4\ne via newton\n"
+    w = sel.Program(src, config=F32).run("e")
+    assert not w.certified and "saddle check skipped" in w.caveats and "did not run" in w.note
+    fine = sel.Program(FIT, data=ridge(0.25), config=BOTH).run("fit")
+    assert fine.certified and fine.caveats == []
