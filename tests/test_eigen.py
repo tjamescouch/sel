@@ -221,3 +221,23 @@ def test_rounding_scale_positive_curvature_does_not_hide_a_coupling():
     for src in cases:
         with pytest.raises(SelError, match="unbounded"):
             sel.Program(src).run("e")
+
+
+@pytest.mark.parametrize("small", [1.0, 1e-3, 1e-6, 1e-9])
+def test_an_unbounded_coupling_is_refused_beside_a_small_curvature(small):
+    """F131: one small real curvature among the directions the norm misses
+    lifted the bar's rounding floor, and whether the unbounded direction was
+    refused or "solved" came down to the sign of a rounding error."""
+    rng = np.random.default_rng(5)
+
+    def form(v):
+        return "(" + " + ".join(f"({c})*p[{i}]" for i, c in enumerate(v)) + ")"
+    for _ in range(6):
+        a, b, c = rng.uniform(-1, 1, (3, 4)).round(2)
+        with pytest.raises(SelError, match="unbounded below"):
+            sel.Program(f"e = @[p: [4]] {form(a)}*{form(b)} + {small:.9f}*{form(c)}^2 "
+                        f"st {form(a)}^2 = 1\ne via eigen\n").run("e")
+        # bounded: that small curvature itself carries the coupling
+        w = sel.Program(f"e = @[p: [4]] {form(a)}^2 + {small:.9f}*{form(a)}*{form(c)} "
+                        f"+ {small:.9f}*{form(c)}^2 st {form(a)}^2 = 1\ne via eigen\n").run("e")
+        assert w.converged and float(w.objective) == pytest.approx(1 - small / 4, abs=1e-6)

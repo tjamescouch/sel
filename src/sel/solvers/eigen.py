@@ -276,7 +276,15 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
             pos0 = np.zeros_like(s0, dtype=bool)
         else:
             pos0 = s0 > 1e-12 * (s0max + 1e-300)
-        flat = ~pos0 & ~neg
+        # "Flat", for the refusal below, needs a wider bar than pos0's. One
+        # small real curvature sets s0max, the rounding of the others then
+        # clears 1e-12 of it, and whether an unbounded problem was refused
+        # came down to the sign of that rounding (review F131, second round).
+        # A curvature under 1e-14 of the form's own size cannot be told from
+        # zero, and with a HARD coupling the minimum it would imply is at
+        # |v| > 1e10: refuse. z3d's small real curvatures are as small, but
+        # nothing couples to them hard, so they are still eliminated.
+        flat = (s0 <= 1e-12 * (max(s0max, 1e-2 * anorm) + 1e-300)) & ~neg
         cpl2 = np.einsum("ij,ij->j", C, C)
         coupled_hard = cpl2 > (1e-4 * anorm) ** 2
         coupled = cpl2 > (1e-8 * anorm) ** 2
