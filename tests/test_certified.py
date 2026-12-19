@@ -48,12 +48,14 @@ def test_nelder_and_grid_certify_clean_converged_solves():
     assert w2.certified
 
 
-def test_a_skipped_saddle_check_blocks_certification():
-    # F89: past 256 unknowns the saddle check along the constraints is
-    # skipped; the note said so but nothing outranked the boolean, and
-    # a constrained maximum was certified
-    src = ("e = @[x:[300]] (+[i:0..299] (x[i]^4 - x[i]^2)) st x[0] = 0.0\n"
+@pytest.mark.parametrize("n, exact", [(300, True), (2100, False)])
+def test_a_saddle_check_that_is_not_exact_blocks_certification(n, exact):
+    # F89: past 256 unknowns the saddle check along the constraints was
+    # skipped and a constrained maximum (x = 0) was certified. It is exact to
+    # 2048 now, and beyond that a search, which cannot certify
+    src = (f"e = @[x:[{n}]] (+[i:0..{n - 1}] (x[i]^4 - x[i]^2)) st x[0] = 0.0\n"
            "e via lbfgs")
     w = sel.Program(src).run("e")
-    assert any("saddle check skipped" in c for c in w.caveats)
-    assert not w.certified
+    assert float(w.objective) == pytest.approx(-0.25 * (n - 1), rel=1e-6)     # not 0
+    assert w.certified is exact
+    assert exact or any("saddle check skipped" in c for c in w.caveats)

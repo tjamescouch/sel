@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Saddles are caught on large problems**. Above 400 unknowns, or 256 with
+  bounds, curvature was not looked at and nothing said so: a solve that
+  started on a saddle was certified there. Unconstrained problems of any size
+  are now searched for a direction of negative curvature, and refused if there
+  is one. With bounds or constraints the check is exact up to 2048 unknowns,
+  and a search beyond; a search can refuse but not certify a constrained
+  solve. Compiled programs search too.
+
 - **`via eigen` takes up to 8192 coefficients**, from 2048. `cheb(16, 16, 16)`
   solves in half a minute on a laptop and `cheb(20, 20, 20)` in a minute and a
   half, with 3 and 8 GB of memory. Large problems are assembled in blocks;

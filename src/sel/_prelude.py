@@ -748,6 +748,68 @@ def _dense_hessian(f):
     return H
 
 
+def escape_direction(f, x, project=None, steps=96):
+    """Look for a direction of clearly negative curvature of f at x, where the
+    Hessian is too large to assemble: Lanczos on Hessian-vector products from
+    a random start. Returns a unit vector, or None.
+
+    One-sided on purpose. A direction it returns proves a saddle, because its
+    curvature is measured. None means only that this many products found no
+    such direction, which is not evidence that a point is a minimum.
+    `project` restricts the search to a subspace (active constraints)."""
+    x = jnp.asarray(x, dtype=jnp.float64)
+    keep = project or (lambda v: v)
+    product = jax.jit(lambda v: jax.jvp(jax.grad(f), (x,), (v,))[1])
+
+    def hv(v):
+        return keep(np.asarray(product(jnp.asarray(v)), dtype=np.float64))
+
+    q = keep(np.random.default_rng(0).standard_normal(x.size))
+    size = float(np.linalg.norm(q))
+    if size == 0.0:
+        return None
+    Q, diag, off = [q / size], [], []
+    for k in range(min(int(steps), x.size)):
+        w = hv(Q[k])
+        if not np.all(np.isfinite(w)):
+            return None
+        diag.append(float(w @ Q[k]))
+        basis = np.array(Q)
+        for _ in range(2):                  # full reorthogonalization, twice
+            w = w - basis.T @ (basis @ w)
+        b = float(np.linalg.norm(w))
+        done = k + 1 == min(int(steps), x.size) or b <= 1e-12 * (max(map(abs, diag)) + 1e-300)
+        if done or k % 8 == 7:
+            T = np.diag(diag) + np.diag(off, 1) + np.diag(off, -1)
+            lam, vec = np.linalg.eigh(T)
+            # the bar curvature_verdict calls a saddle by: symmetry modes sit
+            # near -1e-8 relative in floating point and are no escape
+            bar = -1e-5 * float(np.max(np.abs(lam)))
+            if lam[0] < bar:
+                v = keep(basis.T @ vec[:, 0])
+                v /= np.linalg.norm(v)
+                if float(v @ hv(v)) < bar:
+                    return v
+        if done:
+            return None
+        off.append(b)
+        Q.append(w / b)
+    return None
+
+
+SADDLE_NOTE = ("the gradient vanishes but this is a saddle point, not a {}: "
+               "the Hessian has a negative curvature direction -- try seeds 0..9 "
+               "or an explicit start (start x: v0 on the strategy line)")
+
+
+def curvature_search(f, x, kind: str):
+    """curvature_verdict where the Hessian is too large: it can say "saddle",
+    and otherwise it says nothing."""
+    if escape_direction(f, x) is None:
+        return None, ""
+    return "saddle", SADDLE_NOTE.format("maximum" if kind in ("argmax", "max") else "minimum")
+
+
 def curvature_verdict(F, x, kind: str, H=None):
     """Second-order evidence at the returned point. Returns (verdict, note).
 
@@ -787,9 +849,7 @@ def curvature_verdict(F, x, kind: str, H=None):
         # floating point, and calling those saddles branded a true local
         # minimum NOT CONVERGED. A real escape direction survives the
         # directional probe; a symmetry direction is flat along it.
-        return "saddle", (f"the gradient vanishes but this is a saddle point, not a {which}: "
-                          f"the Hessian has a negative curvature direction -- try seeds 0..9 "
-                          "or an explicit start (start x: v0 on the strategy line)")
+        return "saddle", SADDLE_NOTE.format(which)
     if lmin > 1e-8 * lmax:
         return "strict", (f"a strict local {which}: the Hessian at the solution is positive "
                           "definite; global optimality is still not checked")
@@ -1118,10 +1178,10 @@ def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, c
     # second-order evidence at the solution, as the interpreter applies it: a
     # vanished gradient at a saddle is not convergence (the interpreter and
     # this code share one curvature_verdict, so the verdicts cannot drift)
-    if curv and info.get("converged") and 0 < x.size <= 400 \
+    if curv and info.get("converged") and 0 < x.size \
             and np.isfinite(info["objective"]):
         try:
-            verdict, note = curvature_verdict(
+            verdict, note = (curvature_verdict if x.size <= 400 else curvature_search)(
                 f, x, "argmax" if sign < 0 else "argmin")
         except Exception:
             verdict, note = None, ""

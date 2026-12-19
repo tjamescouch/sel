@@ -53,24 +53,30 @@ EIGEN_ONE_PASS = 2048
 EIGEN_BLOCK = 256
 
 
-def _columns(g, n):
-    """Yield (slice, derivative of g along those unit vectors), n in all."""
-    z = jnp.zeros((n,), dtype=jnp.float64)
+def _columns(g, n, at=None):
+    """Yield (slice, derivative of g along those unit vectors), n in all,
+    at the point `at` (zero by default)."""
+    z = jnp.zeros((n,), dtype=jnp.float64) if at is None else at
     block = jax.jit(lambda V: jax.vmap(lambda v: jax.jvp(g, (z,), (v,))[1])(V))
     for i in range(0, n, EIGEN_BLOCK):
-        at = slice(i, min(i + EIGEN_BLOCK, n))
+        rows = slice(i, min(i + EIGEN_BLOCK, n))
         V = np.zeros((EIGEN_BLOCK, n))          # one shape, so one compile
-        V[np.arange(at.stop - i), np.arange(i, at.stop)] = 1.0
-        yield at, np.asarray(block(jnp.asarray(V)), dtype=np.float64)[:at.stop - i]
+        V[np.arange(rows.stop - i), np.arange(i, rows.stop)] = 1.0
+        yield rows, np.asarray(block(jnp.asarray(V)), dtype=np.float64)[:rows.stop - i]
+
+
+def blocked_hessian(F, z):
+    """The Hessian at z, a block of columns at a time."""
+    A = np.empty((z.size, z.size))
+    for at, cols in _columns(jax.grad(F), z.size, z):
+        A[at] = cols
+    return A
 
 
 def _objective_hessian(F, z):
     if z.size <= EIGEN_ONE_PASS:
         return np.asarray(jax.hessian(F)(z), dtype=np.float64)
-    A = np.empty((z.size, z.size))
-    for at, cols in _columns(jax.grad(F), z.size):
-        A[at] = cols
-    return A
+    return blocked_hessian(F, z)
 
 
 def _constraint_hessians(REQ, z, m):

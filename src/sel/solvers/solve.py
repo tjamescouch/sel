@@ -10,7 +10,7 @@ import numpy as np
 import scipy.optimize as so
 from jax.flatten_util import ravel_pytree
 from .. import nodes as N
-from .._prelude import curvature_verdict  # single-sourced: the compiler inlines the same code
+from .._prelude import curvature_search, curvature_verdict  # single-sourced: the compiler inlines the same code
 from ..evaluator import Let, group_defs, poison, push_where, src, walk
 from ..values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, Fn, Range, SelError,
                      Selection, Slot, SlotRef, Thunk, Uninit, Witness)
@@ -674,7 +674,7 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
             blist = list(zip(bounds[0], bounds[1]))
             xb = jnp.clip(jnp.asarray(xs, dtype=jnp.float64), bounds[0], bounds[1])
             x, info = lbfgs(F, xb, *plan.args, bounds=blist)
-            if info.get("converged") and int(jnp.asarray(x).size) <= 256:
+            if info.get("converged"):
                 # the projected gradient test cannot see curvature (F65)
                 x, info = bounds_saddle_check(
                     F, lambda z: lbfgs(F, z, *plan.args, bounds=blist),
@@ -826,10 +826,13 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     if (PRECISION.curvature     # the probe's differencing floors mean nothing in f32
             and method in GRADIENT_METHODS and method not in STOCHASTIC and not kinks
             and not pb.cons and info.get("converged") and np.isfinite(fx)
-            and (0 < x0.size <= NEWTON_DENSE_MAX or info.get("hessian") is not None)):
+            and x0.size > 0):
         curv_tried = True
         try:
-            verdict, curv_note = curvature_verdict(F, x, node.kind, H=info.get("hessian"))
+            if x0.size <= NEWTON_DENSE_MAX or info.get("hessian") is not None:
+                verdict, curv_note = curvature_verdict(F, x, node.kind, H=info.get("hessian"))
+            else:
+                verdict, curv_note = curvature_search(F, x, node.kind)
         except Exception:
             verdict = None
     if verdict == "saddle":
@@ -850,8 +853,11 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         note += (f"; the {len(starts)} starts reached {distinct} distinct solutions, "
                  "so the solution is not unique -- the reported one is the best found")
     if info.get("saddle_unchecked"):
-        note += ("; the saddle check along the constraints was skipped "
-                 "(over 256 unknowns), so the point may be a saddle")
+        note += ("; a search for a saddle along the constraints found none, but "
+                 "there are too many unknowns to rule one out"
+                 if info["saddle_unchecked"] == "searched" else
+                 "; the saddle check along the constraints did not run, so the "
+                 "point may be a saddle")
         caveats.append("saddle check skipped")
     if pb.nested and not pb.nested_constrained:
         note += "; gradients pass through inner selections by implicit differentiation"

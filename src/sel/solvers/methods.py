@@ -10,7 +10,8 @@ import numpy as np
 import scipy.optimize as so
 from jax.flatten_util import ravel_pytree
 from .. import nodes as N
-from .._prelude import curvature_verdict  # single-sourced: the compiler inlines the same code
+from .._prelude import curvature_verdict, escape_direction  # single-sourced: the compiler inlines the same code
+from .eigen import blocked_hessian
 from ..evaluator import Let, group_defs, poison, push_where, src, walk
 from ..values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, Fn, Range, SelError,
                      Selection, Slot, SlotRef, Thunk, Uninit, Witness)
@@ -33,6 +34,21 @@ def maybe_jit(f):
 
 # ---------------------------------------------------------------- constrained optimisation
 
+SADDLE_ONE_PASS = 256      # Hessians up to here are taken in one pass
+SADDLE_DENSE_MAX = 2048    # and up to here in blocks; beyond, saddles are searched for
+
+
+def _way_down(evals, evecs, bar, attempt):
+    """The nudge off a saddle: the steepest escape first. If that only led to
+    another saddle, every escape at once -- a point that is a maximum in many
+    directions would otherwise cost one retry for each."""
+    if attempt == 0:
+        return evecs[:, 0]
+    k = int(jnp.sum(evals < bar))
+    mix = evecs[:, :k] @ jnp.asarray(np.random.default_rng(0).choice([-1.0, 1.0], k))
+    return mix / jnp.linalg.norm(mix)
+
+
 def bounds_saddle_check(F, resolve, x, info, lo, hi, retries: int = 3):
     """A solve held only by simple bounds goes straight to L-BFGS-B, whose
     projected gradient test cannot see curvature -- a saddle on the free
@@ -48,15 +64,24 @@ def bounds_saddle_check(F, resolve, x, info, lo, hi, retries: int = 3):
             idx = jnp.where((xs > lo + tol) & (xs < hi - tol))[0]
             if idx.size == 0:
                 return x, info
-            H = jax.hessian(lambda z: F(z))(xs)
-            Hff = H[idx][:, idx]
-            evals, evecs = jnp.linalg.eigh(Hff)
-            low = float(evals[0])
-            if low >= -1e-8 * max(1.0, float(jnp.max(jnp.abs(evals)))):
-                return x, info
+            if xs.size > SADDLE_DENSE_MAX:
+                free = np.zeros(xs.size)
+                free[np.asarray(idx)] = 1.0
+                v = escape_direction(F, xs, lambda u: u * free)
+                if v is None:
+                    return x, info
+                v = jnp.asarray(v)
+            else:
+                H = (jax.hessian(lambda z: F(z))(xs) if xs.size <= SADDLE_ONE_PASS
+                     else jnp.asarray(blocked_hessian(F, xs)))
+                Hff = H[idx][:, idx]
+                evals, evecs = jnp.linalg.eigh(Hff)
+                bar = -1e-8 * max(1.0, float(jnp.max(jnp.abs(evals))))
+                if float(evals[0]) >= bar:
+                    return x, info
+                v = jnp.zeros_like(xs).at[idx].set(_way_down(evals, evecs, bar, k))
             if k == retries:
                 break      # the saddle survived every nudged re-solve
-            v = jnp.zeros_like(xs).at[idx].set(evecs[:, 0])
             step = 1e-2 * (1.0 + float(jnp.max(jnp.abs(xs))))
             x2, i2 = resolve(jnp.clip(xs + step * v, lo, hi))
             if float(F(x2)) < float(F(xs)):
@@ -439,12 +464,11 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
         info["infeasible"] = True
         info["converged"] = False
     if (not keyed and info.get("converged")
-            and int(jnp.asarray(x).size) > 256):
-        # the saddle check below is skipped on large problems: be honest
-        # about what that leaves unchecked (review F50)
+            and int(jnp.asarray(x).size) > SADDLE_ONE_PASS):
+        # until the exact check below has run to its end: be honest about
+        # what a large problem leaves unchecked (review F50)
         info["saddle_unchecked"] = True
-    if (not keyed and info.get("converged")
-            and int(jnp.asarray(x).size) <= 256):
+    if not keyed and info.get("converged"):
         # F50, widened by the exploration report (17 Dec 2026, elastica):
         # a constrained STATIONARY point that is a saddle of the
         # constrained problem can be certified from ANY start, not just a
@@ -478,29 +502,42 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
                     parts.append(inz[act])
                 return jnp.concatenate(parts) if parts else jnp.zeros(0)
 
-            H = jax.hessian(lagr)(xs)
             J = jax.jacobian(act_res)(xs)
             S = jnp.linalg.svd(J, compute_uv=False)
             rank = int(jnp.sum(S > (float(S[0]) if S.size else 0.0) * 1e-10))
-            _, _, Vt = jnp.linalg.svd(J, full_matrices=True)
-            N = Vt[rank:]
-            if N.shape[0]:
-                evals, evecs = jnp.linalg.eigh(N @ H @ N.T)
-                low = float(evals[0])
-                if low < -1e-8 * max(1.0, float(jnp.max(jnp.abs(evals)))):
-                    if _saddle_retry < 3:
-                        # the retried solve runs the same check (review
-                        # F65): a repeat that lands on another saddle is
-                        # nudged again, and the last one is refused below
-                        v = N.T @ evecs[:, 0]
-                        step = 1e-2 * (1.0 + float(jnp.max(jnp.abs(xs))))
-                        return constrained(method, F, RES, Rval, xs + step * v, args,
-                                           keyed=keyed, seed=seed, warmup=warmup,
-                                           decay=decay, inner=inner_fn, bounds=bounds,
-                                           _saddle_retry=_saddle_retry + 1)
-                    info["converged"] = False
-                    info["stop"] = ("a saddle: negative curvature along the "
-                                    "constraints survived the retries")
+            v, searched = None, xs.size > SADDLE_DENSE_MAX
+            if searched:
+                # too large to diagonalize: look for a saddle, and leave the
+                # witness saying the check was not exact if none turns up
+                R = np.asarray(jnp.linalg.svd(J, full_matrices=False)[2])[:rank]
+                v = escape_direction(lagr, xs, lambda u: u - R.T @ (R @ u))
+            else:
+                H = (jax.hessian(lagr)(xs) if xs.size <= SADDLE_ONE_PASS
+                     else jnp.asarray(blocked_hessian(lagr, xs)))
+                _, _, Vt = jnp.linalg.svd(J, full_matrices=True)
+                N = Vt[rank:]
+                if N.shape[0]:
+                    evals, evecs = jnp.linalg.eigh(N @ H @ N.T)
+                    bar = -1e-8 * max(1.0, float(jnp.max(jnp.abs(evals))))
+                    if float(evals[0]) < bar:
+                        v = N.T @ _way_down(evals, evecs, bar, _saddle_retry)
+            if v is not None:
+                if _saddle_retry < 3:
+                    # the retried solve runs the same check (review
+                    # F65): a repeat that lands on another saddle is
+                    # nudged again, and the last one is refused below
+                    step = 1e-2 * (1.0 + float(jnp.max(jnp.abs(xs))))
+                    return constrained(method, F, RES, Rval, xs + step * v, args,
+                                       keyed=keyed, seed=seed, warmup=warmup,
+                                       decay=decay, inner=inner_fn, bounds=bounds,
+                                       _saddle_retry=_saddle_retry + 1)
+                info["converged"] = False
+                info["stop"] = ("a saddle: negative curvature along the "
+                                "constraints survived the retries")
+            elif searched:
+                info["saddle_unchecked"] = "searched"
+            else:
+                info.pop("saddle_unchecked", None)
         except Exception:
             pass
     return x, info
