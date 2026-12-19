@@ -88,3 +88,13 @@ def test_cached_decoding_matches_the_unchanged_model():
     r = decode.main()
     assert r["steps"] == 6
     assert r["cached_evals"] < r["model_evals"] / 4
+
+
+def test_the_startup_split_accounts_for_the_whole_solve(capsys):
+    # startup.py asserts that its phases sum to the measured total
+    spec = importlib.util.spec_from_file_location("startup", EX / "startup.py")
+    startup = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(startup)
+    startup.main(1)
+    out = capsys.readouterr().out
+    assert "1 step(s)" in out and "500 step(s)" in out
