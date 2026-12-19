@@ -58,3 +58,20 @@ def test_compiled_training_matches_interpreter(trained, tmp_path):
     ns = m.program(base_dir=str(EX))
     params, _ = ns.fit_solve()
     assert float(ns.fit_objective(params)) == pytest.approx(w.objective, rel=1e-9)
+
+
+def test_no_tax_for_being_declarative():
+    """sel2rtl THESIS.md T5: the SEL transformer against a hand-written
+    jax.numpy twin, same task, same seed policy. Pins the stable
+    quantities: held-out loss inside the twin's own seed spread, and
+    SEL's marginal per-step cost within 1.5x of the twin's (measured
+    cold, in fresh processes, at two step counts). The end-to-end
+    ratio at 500 steps swings with compile-time variance (1.5x-2.5x
+    on one laptop), so tax.main() prints it rather than pinning it."""
+    spec = importlib.util.spec_from_file_location("tax", EX / "tax.py")
+    tax = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tax)
+    r = tax.main()
+    lo, hi = min(r["band"]), max(r["band"])
+    assert lo - 0.02 <= r["sel_loss"] <= hi + 0.02, r
+    assert r["marginal_ratio"] < 1.5, r
