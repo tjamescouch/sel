@@ -7,6 +7,40 @@
   true answer was another p; newton stayed near its start and hid that. The
   constraints now leave one state per shell, and `via eigen` finds it.
 
+- **A saddle check that proves nothing no longer certifies.** Unconstrained
+  problems above 400 unknowns, and bounded ones above 2048, were certified
+  when a one-sided search found no way down. The check is now exact up to 2048
+  unknowns everywhere. Beyond that, or when it fails or is not run (an
+  unconstrained float32 solve), the witness carries the caveat `saddle check
+  skipped` and is not certified. `converged` is unchanged.
+
+- **Compiled programs check curvature under bounds and constraints**, on the
+  directions those leave free. They returned before the check and reported
+  saddles as converged, contrary to what the 1.2.0 notes said. At a saddle
+  `info["converged"]` is now False and `info["note"]` says why; a check that
+  could not decide says so there.
+
+- **`via eigen` refuses every unbounded coupling**: with a small real curvature
+  beside it, a problem with no minimum was sometimes solved instead, depending
+  on a rounding error.
+
+- **Solved functions work after a float32 solve**: `w["u"](t)`,
+  `w["u"].derivative(t)` and `w.fn(name)` raised a dtype error.
+
+- **`w.problem.residuals()` lists every call** of a helper used on two data
+  sets, and finds a difference whatever the order of its terms:
+  `y - a x + b` was missed.
+
+- **The equation verdict follows names into helpers.** A helper's own function
+  was replaced by the caller's of the same name, a program function could pick
+  up the helper's integration variable, and a satisfied equation read NOT
+  satisfied.
+
+- **Correction: a SEL transformer step is not faster than plain JAX.**
+  `tax.py` timed its JAX twin from a Python loop. With both sides in one
+  compiled loop SEL's step costs about 1.3 times the twin's, and 500 steps
+  take about 2.1 times as long from a cold start.
+
 ## v1.2.0 — 2026-12-19
 
 - **Two examples about pictures**: `raytrace` fits a ball's centre, radius and

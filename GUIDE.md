@@ -498,7 +498,8 @@ silently broken: every witness stamps its precision (`via lbfgs
 [float32]`), solvers are judged by float32 tolerances (so a good solution
 is not declared NOT-converged for missing a float64 bar -- deterministic
 solvers work fine), and the curvature verdict is not attempted, since its
-differencing floors mean nothing at single precision. The float64
+differencing floors mean nothing at single precision: an unconstrained
+float32 witness says the saddle check did not run, and is not `certified`. The float64
 differential guarantees in the test suite apply to float64 runs only.
 
 One program can choose for itself, whatever the process uses: `dtype: f32`
@@ -527,7 +528,8 @@ flat vector and what each entry is; `q.objective(X)`, `q.constraints(X)` and
 `q.violation(X)` take one point or an array of them; `q.curvature()` gives the
 second derivative along orthogonal directions the constraints allow, smallest
 first, negative meaning a saddle; `q.residuals()` lists the squared differences
-in the objective, unsquared, at the answer. A `via eigen` witness also has
+in the objective, unsquared, at the answer, with one entry for each call of a
+helper. A `via eigen` witness also has
 `w.spectrum`, every eigenvalue of the discrete problem in the objective's
 units. Nothing here moves the answer.
 
@@ -595,12 +597,15 @@ bounded-memory blocks. A `where`-definition is read with `w.fn("psi")`, and
 Stochastic runs report a step budget ("ran 3000 steps"), with the objective
 and gradient norm measured on the full data.
 
-For smooth unconstrained problems up to the dense-Newton size (400 unknowns),
-the witness checks the Hessian's eigenvalues at the solution and says what it
+For smooth unconstrained problems up to 2048 unknowns, the witness checks the Hessian's eigenvalues at the solution and says what it
 found: a **strict local minimum** (positive definite), a **flat direction**
 (singular -- the minimiser is not unique, or the test is inconclusive, as for
 x^3), or a **saddle point** -- which is reported as NOT converged, with the
-advice to try `seeds`. Multi-start runs of an argmin also compare the *points*
+advice to try `seeds`. With bounds or constraints the same check covers the
+directions they leave free, and the solver first tries to walk off a saddle.
+Above 2048 unknowns a saddle is only searched for: a way down, if found, is
+proof, and finding none is not, so the witness says so and is not `certified`.
+Multi-start runs of an argmin also compare the *points*
 the starts reached, not just their objectives: "10 starts: objectives agree,
 but 4 distinct solutions (not unique)". A converged objective containing an
 integral is re-evaluated once at double quadrature; if the two disagree, the
@@ -686,6 +691,12 @@ as the interpreter (`solve_al`). Function unknowns of any arity compile as a
 coefficient tensor plus Clenshaw evaluation (`cheb_fn`); min-max games
 compile to gradient descent-ascent as one `lax.scan` (`gda_scan`); coupled
 recurrences in `where` blocks compile to one `lax.scan`.
+
+`fit_solve()` returns `(params, info)`. `info["converged"]` is False at a
+saddle, judged on the directions the bounds and constraints leave free, and
+`info["note"]` says what the check found or that it did not run. Unlike the
+interpreter, a compiled constrained solve does not walk off the saddle: start
+it somewhere else.
 
 Not compiled yet (they become stubs raising `NotImplementedError` with the
 reason, or an error with `--strict`): bare `@ ... ?w` *inside an expression*
