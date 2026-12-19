@@ -57,3 +57,16 @@ def test_the_search_is_one_sided():
     blocked = np.ones(3000)
     blocked[7] = 0.0
     assert escape_direction(lambda x: x @ (d * x), np.zeros(3000), lambda u: u * blocked) is None
+
+
+def test_a_check_that_crashes_is_not_a_check_that_passed(monkeypatch):
+    import importlib
+    methods = importlib.import_module("sel.solvers.methods")
+
+    def broken(*a):
+        raise RuntimeError("no")
+    src = "e = @[x:[3]] ||x||^2 st x[0] + x[1] = 1\ne via lbfgs\n"
+    assert sel.Program(src).run("e").certified
+    monkeypatch.setattr(methods.jax, "hessian", broken)
+    w = sel.Program(src).run("e")
+    assert not w.certified and "did not run" in w.note

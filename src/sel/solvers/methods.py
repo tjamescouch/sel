@@ -469,12 +469,10 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
         # the violation stayed bounded away from zero while the penalty ran up
         info["infeasible"] = True
         info["converged"] = False
-    if (not keyed and info.get("converged")
-            and int(jnp.asarray(x).size) > SADDLE_ONE_PASS):
-        # until the exact check below has run to its end: be honest about
-        # what a large problem leaves unchecked (review F50)
-        info["saddle_unchecked"] = True
     if not keyed and info.get("converged"):
+        # until the exact check below has run to its end: be honest about
+        # what is left unchecked (review F50), a check that failed included
+        info["saddle_unchecked"] = True
         # F50, widened by the exploration report (17 Dec 2026, elastica):
         # a constrained STATIONARY point that is a saddle of the
         # constrained problem can be certified from ANY start, not just a
@@ -501,11 +499,13 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
                     val = val + mu_u @ inz
                 return val
 
+            on = np.flatnonzero(np.asarray(act))    # concrete: act_res is compiled
+
             def act_res(z):
                 eqz, inz = RES(z)
                 parts = [eqz] if eqz.size else []
-                if inz.size and bool(jnp.any(act)):
-                    parts.append(inz[act])
+                if on.size:
+                    parts.append(inz[on])
                 return jnp.concatenate(parts) if parts else jnp.zeros(0)
 
             J = maybe_jit(jax.jacobian(act_res))(xs)
