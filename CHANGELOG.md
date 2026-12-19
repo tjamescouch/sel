@@ -10,6 +10,9 @@
   interpreted and compiled. A solve that cannot meet it reports NOT converged
   and says why.
 
+- **Example: arbitrage**. The best trade in a table of currency quotes, and
+  the fair prices that prove there is no better one.
+
 - **A name defined twice says so**. Two plain definitions of one name
   (`a = 1`, `a = 2`, or two `f(x) = ...`) reported a malformed recurrence;
   they now report `'a' is defined 2 times`. A repeated base case

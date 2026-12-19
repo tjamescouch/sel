@@ -29,7 +29,7 @@ python examples/files/make_images.py        # regenerate every picture and verif
 
 ## At a glance
 
-Sixty-two programs, each checked against an independent reference. Click any
+Sixty-three programs, each checked against an independent reference. Click any
 tile for the program and its story; the full gallery, with the math and
 the sel for every example, continues below.
 
@@ -117,6 +117,7 @@ the sel for every example, continues below.
 <tr>
 <td align="center" width="140"><a href="files/tunneling/README.md"><img src="files/tunneling/tunneling.png" width="130"><br><sub><b>tunneling</b></sub></a></td>
 <td align="center" width="140"><a href="files/heavyfilm/README.md"><img src="files/heavyfilm/heavyfilm.png" width="130"><br><sub><b>heavyfilm</b></sub></a></td>
+<td align="center" width="140"><a href="files/arbitrage/README.md"><img src="files/arbitrage/arbitrage.png" width="130"><br><sub><b>arbitrage</b></sub></a></td>
 </tr>
 </table>
 
@@ -680,6 +681,23 @@ catenoid via lbfgs(600) >> newton disc v: cheb(28) quad 64
 film = @[v: (R, R) -> R] int[x: 0..1, y: 0..1] (1 + k u(x, y)) sqrt(1 + dx(u)(x, y)^2 + dy(u)(x, y)^2)
   where u(x, y) = g(x, y) + x (1 - x) y (1 - y) v(x, y)
 film via newton disc v: cheb(12, 12)
+```
+
+---
+
+<p align="center">
+  <a href="files/arbitrage/README.md"><img src="files/arbitrage/arbitrage.png" width="860" alt="Four currencies with the profitable trades in red, and profit against the mispricing for SEL and a linear program"></a><br>
+  <b><a href="files/arbitrage/README.md">arbitrage</a></b> — free money in a table of currency quotes, or the fair prices that prove there is none.<br>Check: the two selections meet, scipy's linear program agrees, and every round trip is multiplied out in exact fractions.
+</p>
+
+```math
+\max_{0\le x\le 1}\ \sum_{ij}(G_{ij}-1)\,x_{ij}\ \ \text{s.t.}\ \ \sum_i G_{ij}x_{ij}\ge\sum_i x_{ji}\qquad=\qquad\min_{p\ge 1}\ \sum_{ij}\big(G_{ij}\,p_j-p_i\big)_+
+```
+
+```sel
+trade = ^[x: [4, 4]] +[i, j] (G[i, j] - 1) x[i, j]
+  st o (G * x) - x o >= 0, x >= 0, x <= 1
+trade via lbfgs
 ```
 
 ---
