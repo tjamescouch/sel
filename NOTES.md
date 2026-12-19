@@ -1097,6 +1097,15 @@ below); after SEL-19's ladder it runs in ~90 s locally, down from ~230 s.
 
 ### The nested KKT path retraces: deferred to future work
 
+**Resolved 19 Dec 2026, and the diagnosis below was wrong.** The outer solve
+traces and compiles once, in about 3 s. The time went to the *eager* solves of
+the inner selection, one during shape discovery and two in the closing checks:
+`maybe_jit` runs nested solves uncompiled, and a constrained one fills JAX's
+per-operation cache with some 3,000 single-use compiles (68 s for the first).
+Constrained inner solves are now compiled, about 2 s each. The test below went
+from 97 s to 15 s and is back in the default suite. Unconstrained inner solves
+still run eagerly: for a small ridge problem that is 0.02 s against 0.07 s.
+
 Differentiating an outer selection through an equality-constrained inner one
 (custom_root over the KKT system) costs ~15 s per outer iteration at
 cheb(8): the time is tracing/compilation, not the Newton steps (an early

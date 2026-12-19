@@ -17,7 +17,7 @@ from ..values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, F
 from .eigen import eigen_note, eigen_solve
 from .plan import FREE_METHODS, GRADIENT_METHODS, Plan, SADDLE_METHODS, STOCHASTIC, describe, strategy_plan
 from .problem import Group, apply_start, box_bounds, call_bodies, declare, is_quadratic, is_saddle, nonsmooth_parts, setup
-from .methods import NEWTON_DENSE_MAX, _DEPTH, maybe_jit, bounds_saddle_check, constrained, derivative_free, grad_converged, lbfgs
+from .methods import NEWTON_DENSE_MAX, _CONSTRAINED, _DEPTH, maybe_jit, bounds_saddle_check, constrained, derivative_free, grad_converged, lbfgs
 from .rules import make_rule_solver, rule_apply, rule_arity
 
 
@@ -67,12 +67,14 @@ def solve(ev, sel: Selection, via=None, fresh: bool = False, start: dict | None 
     if sel.witness is not None and via is None and not fresh:
         return sel.witness
     _DEPTH[0] += 1
+    _CONSTRAINED.append(False)
     try:
         with ev.mode(discovery=False, tracing=False, touched=None, uninit=None, nested_seen=False):
             w = _solve(ev, sel, via, start)
         w.dtype = PRECISION.name          # the witness names its working precision
     finally:
         _DEPTH[0] -= 1
+        _CONSTRAINED.pop()
     if (via is None and start is None) or fresh:
         # a top-level run stores its witness even under an override, so every
         # later reference to the selection sees the solution the run returned,
@@ -608,6 +610,7 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         Fval = lambda x: F(x, tracing=False)
         Rval = lambda x: RES(x, tracing=False)
     else:
+        _CONSTRAINED[-1] = bool(pb.cons)
         Fval, Rval = maybe_jit(F), maybe_jit(RES)
 
     # 4. solver

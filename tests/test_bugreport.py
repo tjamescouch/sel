@@ -130,8 +130,6 @@ def test_ftol_stop_far_from_stationarity_is_not_converged():
 
 # ---------------------------------------------------------------- BUG-5
 
-@pytest.mark.slow  # retraces the nested KKT solve per outer iterate: minutes of
-# compile time on CI hardware (bug report 2's performance note); run with -m slow
 def test_implicit_differentiation_through_equality_constraints():
     # -k u'' = 16 with u(0) = u(1) = 0 gives u(t) = (8/k) t (1 - t), so
     # u(0.5) = 2/k and the identified stiffness is exactly 4

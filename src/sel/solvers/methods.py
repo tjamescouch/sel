@@ -20,6 +20,7 @@ from ..values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, F
 # module state: assumes selections solve one at a time (Program.run is
 # sequential); concurrent solves would need this on the evaluator instead
 _DEPTH = [0]
+_CONSTRAINED = [False]     # per solve in progress: does it have constraints?
 
 
 def maybe_jit(f):
@@ -28,8 +29,13 @@ def maybe_jit(f):
     An inner selection is re-solved for every evaluation of the outer
     objective, each time with a new closure, so compiling it would mean
     recompiling every time. Eager execution reuses JAX's per-operation cache.
+
+    A constrained inner selection is compiled all the same: its multiplier
+    loop runs so many different small operations that filling that cache cost
+    68 s where compiling costs 2 (cheb(8), one inner solve), and a warm cache
+    was still slower, 6 s against 2.
     """
-    return jax.jit(f) if _DEPTH[0] <= 1 else f
+    return jax.jit(f) if _DEPTH[0] <= 1 or _CONSTRAINED[-1] else f
 
 
 # ---------------------------------------------------------------- constrained optimisation
@@ -72,7 +78,7 @@ def bounds_saddle_check(F, resolve, x, info, lo, hi, retries: int = 3):
                     return x, info
                 v = jnp.asarray(v)
             else:
-                H = (jax.hessian(lambda z: F(z))(xs) if xs.size <= SADDLE_ONE_PASS
+                H = (maybe_jit(jax.hessian(lambda z: F(z)))(xs) if xs.size <= SADDLE_ONE_PASS
                      else jnp.asarray(blocked_hessian(F, xs)))
                 Hff = H[idx][:, idx]
                 evals, evecs = jnp.linalg.eigh(Hff)
@@ -502,7 +508,7 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
                     parts.append(inz[act])
                 return jnp.concatenate(parts) if parts else jnp.zeros(0)
 
-            J = jax.jacobian(act_res)(xs)
+            J = maybe_jit(jax.jacobian(act_res))(xs)
             S = jnp.linalg.svd(J, compute_uv=False)
             rank = int(jnp.sum(S > (float(S[0]) if S.size else 0.0) * 1e-10))
             v, searched = None, xs.size > SADDLE_DENSE_MAX
@@ -512,7 +518,7 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
                 R = np.asarray(jnp.linalg.svd(J, full_matrices=False)[2])[:rank]
                 v = escape_direction(lagr, xs, lambda u: u - R.T @ (R @ u))
             else:
-                H = (jax.hessian(lagr)(xs) if xs.size <= SADDLE_ONE_PASS
+                H = (maybe_jit(jax.hessian(lagr))(xs) if xs.size <= SADDLE_ONE_PASS
                      else jnp.asarray(blocked_hessian(lagr, xs)))
                 _, _, Vt = jnp.linalg.svd(J, full_matrices=True)
                 N = Vt[rank:]

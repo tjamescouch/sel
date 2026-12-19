@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Optimizing through a constrained inner selection is about six times
+  faster** (97 s to 15 s on the suite's example). The inner solve is compiled
+  rather than run one operation at a time.
+
 - **Saddles are caught on large problems**. Above 400 unknowns, or 256 with
   bounds, curvature was not looked at and nothing said so: a solve that
   started on a saddle was certified there. Unconstrained problems of any size
