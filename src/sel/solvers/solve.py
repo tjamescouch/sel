@@ -24,6 +24,45 @@ from .rules import make_rule_solver, rule_apply, rule_arity
 # ---------------------------------------------------------------- solve
 
 
+def flat_tail(F, R, x, fx: float):
+    """Is a converged scalar unknown resting on a flat tail rather than at a
+    minimum? (largest move, objective one decade out) if so, else None.
+
+    The gradient test is local: an objective that descends forever toward
+    an asymptote passes it wherever its slope drops under the tolerance.
+    The missing fact is nonlocal, so look outward, at points up to one
+    decade away. The unknown is unlocalized if the objective rises at none
+    of them and moves by no more than 1e-3 (1 + |F|).
+
+    Not rising is the test that matters. Every minimum rises beyond
+    itself, however shallow it is or however small the objective's units;
+    several unevenly spaced points keep a periodic objective from looking
+    level. The inward side is no evidence either way: exp(-x) stopped at
+    23 is far below its value at 2.3, and 23 is still not its minimizer.
+
+    Where a constraint or a non-finite value excludes a point there is no
+    claim. |x| < 1 is not probed: a decade can stay inside the bowl."""
+    z = np.asarray(x, dtype=np.float64)
+    if not abs(float(z.ravel()[0])) >= 1.0:
+        return None
+    move, v = 0.0, fx
+    try:
+        for k in (1.37, 2.6, 5.3, 10.0):
+            p = jnp.asarray(z * k)
+            if R is not None:
+                eq, ineq = R(p)
+                if float(max(jnp.max(jnp.abs(eq), initial=0.0),
+                             jnp.max(ineq, initial=0.0))) > PRECISION.viol_tol:
+                    return None
+            v = float(F(p))
+            if not np.isfinite(v) or v - fx > 1e-12 * (1.0 + abs(fx)):
+                return None
+            move = max(move, abs(v - fx))
+    except Exception:
+        return None                 # an unprobeable point earns no claim
+    return (move, v) if move <= 1e-3 * (1.0 + abs(fx)) else None
+
+
 def solve(ev, sel: Selection, via=None, fresh: bool = False, start: dict | None = None) -> Witness:
     if sel.witness is not None and via is None and not fresh:
         return sel.witness
@@ -858,6 +897,19 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
             note += (f"; the Chebyshev series for '{g.name}' is not resolved (its trailing "
                      f"coefficients are not small) -- raise disc {g.name}: cheb(...) and quad N")
             caveats.append(f"unresolved basis for '{g.name}'")
+    tail = None
+    if (info.get("converged") and x0.size == 1 and len(groups) == 1
+            and groups[0].kind == "var" and method != "eigen" and np.isfinite(fx)):
+        tail = flat_tail(Fval, Rval if pb.cons else None, x, fx)
+    if tail is not None:
+        move, far = tail
+        at = float(np.asarray(x, dtype=np.float64).ravel()[0])
+        u = groups[0].name
+        note += (f"; scaling {u} by 10 changes the objective by at most {move:.2g} "
+                 f"({sign * fx:.6g} to {sign * far:.6g}) and never worsens it: {u} = {at:.5g} "
+                 "is where the gradient fell under the tolerance on a flat tail, not a "
+                 "determined value")
+        caveats.append("unlocalized")
     if "edge" in info:
         note += (f"; the best value is at the edge of the search grid ({info['edge']:g}), "
                  "so the optimum may lie outside it -- widen the grid with via grid(...)")

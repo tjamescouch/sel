@@ -10,7 +10,7 @@ wavy wire frame — the minimal-surface equation. The entire problem:
 ```
 area = @[v: (R, R) -> R] int[x: 0..1, y: 0..1] sqrt(1 + dx(u)(x, y)^2 + dy(u)(x, y)^2)
   where u(x, y) = g(x, y) + x (1 - x) y (1 - y) v(x, y)
-area via lbfgs disc v: cheb(14, 12)
+area via lbfgs(100) >> newton disc v: cheb(14, 12)
 ```
 
 ```
@@ -29,6 +29,11 @@ Three things worth noticing:
 * **The boundary condition costs nothing.** The bubble factor
   `x (1 - x) y (1 - y)` vanishes on the edges of the square, so `u = g`
   there exactly, by construction — no constraints, no penalty terms.
+* **A short start, then Newton.** L-BFGS alone spends its whole budget of
+  5000 steps almost stationary here, so whether it passes the gradient test
+  is luck. A hundred steps reach Newton's basin, and Newton ends at a
+  gradient of 1e-10 in about six more. That still holds for a taller wire
+  (`a = 0.6`).
 * **The check is independent.** `run.py` also minimises the *discrete* area
   on a 48x48 grid (scipy L-BFGS with exact gradients) and compares: the two
   areas agree to ~1e-4, and the pointwise gap concentrates in the one grid

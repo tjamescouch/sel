@@ -175,6 +175,24 @@ def group_defs(defs) -> dict:
     return {k: (v[0] if len(v) == 1 else tuple(v)) for k, v in groups.items()}
 
 
+def one_definition(name: str, defs, error=SelError):
+    """Refuse a name that is simply defined twice. Grouping reads several
+    definitions as a recurrence, and these are not one: none has an index,
+    or two give the same base case (where the later one used to win)."""
+    if len(defs) > 1 and not any(d.index for d in defs):
+        raise error(f"'{name}' is defined {len(defs)} times; a name has one definition "
+                    f"(a recurrence is the exception: one {name}[t] = ... plus base cases "
+                    f"{name}[0] = ...)")
+    seen = set()
+    for d in defs:
+        if d.index and len(d.index) == 1 and isinstance(d.index[0], N.Num) \
+                and d.index[0].text.isdigit():
+            k = int(d.index[0].text)
+            if k in seen:
+                raise error(f"'{name}[{k}]' is defined twice")
+            seen.add(k)
+
+
 def recurrence_sccs(groups: dict) -> list:
     """Mutually recursive recurrences: strongly connected components (size >= 2)
     among the names defined by several equations (base cases + a general one).
@@ -639,6 +657,7 @@ class Evaluator:
 
     def recurrence(self, defs: tuple, env: Env):
         """s[t] = f(s[t-1], ..., t) with base cases s[0] = ..., run as a scan."""
+        one_definition(defs[0].name, defs)
         general = [d for d in defs if d.index and all(isinstance(i, (N.Name, N.BindIn)) for i in d.index)]
         bases = [d for d in defs if d not in general]
         name = defs[0].name
@@ -704,6 +723,7 @@ class Evaluator:
         for nm in names:
             defs = groups[nm]
             defs = defs if isinstance(defs, tuple) else (defs,)
+            one_definition(nm, defs)
             general = [d for d in defs if d.index and all(isinstance(i, (N.Name, N.BindIn)) for i in d.index)]
             bases = [d for d in defs if d not in general]
             if len(general) != 1 or len(general[0].index) != 1 or any(d.params is not None for d in defs):

@@ -37,6 +37,17 @@ def test_soapfilm_matches_finite_differences():
     np.testing.assert_allclose(U[0, :], 0.0, atol=1e-12)
 
 
+@pytest.mark.parametrize("a", ["0.4", "0.6"])
+def test_the_film_certifies_with_budget_to_spare(a):
+    """L-BFGS alone ran out its 5000 steps, landing on either side of the
+    gradient test; the shipped chain must stop because it is done."""
+    text = (EX / "soapfilm.sel").read_text()
+    assert "a = 0.4 " in text or "a = 0.4\n" in text
+    w = sel.Program(text.replace("a = 0.4", f"a = {a}", 1)).run("area")
+    assert w.certified, w.note
+    assert w.grad_norm < 1e-8 and w.iterations < 50
+
+
 def test_pringle_matches_finite_differences():
     """The second wire (pringle.sel): all four edges sculpted, the film a
     hyperbolic-paraboloid vault; same independent FD check."""

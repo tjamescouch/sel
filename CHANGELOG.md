@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **A name defined twice says so**. Two plain definitions of one name
+  (`a = 1`, `a = 2`, or two `f(x) = ...`) reported a malformed recurrence;
+  they now report `'a' is defined 2 times`. A repeated base case
+  (`s[0] = 0`, `s[0] = 7`) is refused. Before, the interpreter kept the last
+  and compiled code the first.
+
+- **A flat tail is not a determined value**. A scalar unknown whose
+  objective descends forever toward an asymptote passes the gradient test
+  wherever the slope drops under the tolerance, and that point was
+  certified: a ridge penalty of 1e6 that means "ignore the training set",
+  or `@[x] exp(-x)` at 23. After a converged solve for one scalar with
+  |x| >= 1, the objective is now probed out to 10x. If it never rises and
+  barely moves, the witness carries the caveat `unlocalized` and the
+  measured change. `converged` stays true, `certified` is false.
+
+- **The soap-film example certifies with budget to spare**
+  (`lbfgs(100) >> newton`), also at `a = 0.6`.
+
 - **Review fixes F130 and the F110/F114/F84 third rounds**. via eigen
   refuses truly unbounded problems again: hard signals -- negative
   curvature below -1e-8 anorm or a coupling above 1e-4 anorm along a
