@@ -23,10 +23,11 @@ cost per training step. The marginal cost is the no-tax claim's
 stable core; the end-to-end ratio at the example's own 500 steps is
 the user's experience of it.
 
-Measured 2026-12-19 (M-series laptop, cold processes, three runs):
-2.5x end to end at 500 steps (3.5s against 1.4s), which misses the
-1.5x bar. SEL's marginal cost is 0.65-0.77x the twin's; its fixed
-cost is about 2.1s higher, and that is the whole tax.
+Measured 2026-12-19 (M-series laptop, cold processes) after shape
+discovery stopped compiling the objective: 1.83x end to end at 500
+steps (2.7s against 1.5s), which misses the 1.5x bar. It was 2.5x.
+SEL's marginal cost is 0.68x the twin's; its fixed cost is about 1.2s
+higher, and that is the whole tax.
 """
 import pathlib
 import subprocess

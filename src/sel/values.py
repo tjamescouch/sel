@@ -169,6 +169,7 @@ class Store:
         self.values: _SlotValues = _SlotValues()
         self.seed = seed
         self.key = jax.random.PRNGKey(seed)
+        self.pending = None      # while discovery is abstract: {slot: its key}
 
     def next_key(self):
         with jax.ensure_compile_time_eval():
@@ -177,6 +178,32 @@ class Store:
 
     def get(self, slot: Slot):
         return self.values.get(slot.id)
+
+    def defer(self, slot: Slot):
+        """Draw a slot's key now, in the order init would, and its value later."""
+        if self.get(slot) is None and slot not in self.pending:
+            self.pending[slot] = self.next_key()
+
+    def fill(self, pending: dict):
+        """Give deferred slots the values init would have given them, bit for
+        bit, from one compiled function rather than several per shape."""
+        drawn = []
+        for slot, key in pending.items():
+            if slot.init == "normal" or (slot.init == "glorot" and len(slot.shape) >= 2):
+                drawn.append((slot, key))
+            else:
+                self.values[slot.id] = jnp.asarray(np.zeros(slot.shape))
+        if len(drawn) < 2:
+            for slot, key in drawn:
+                self.init(slot, key)
+            return
+        shapes = [slot.shape for slot, _ in drawn]
+        draws = jax.jit(lambda ks: [jax.random.normal(k, s) for k, s in zip(ks, shapes)])(
+            [key for _, key in drawn])
+        for (slot, _), v in zip(drawn, draws):
+            # the scale is applied outside, as Slot.initial does: the compiler
+            # may divide differently inside, and starts must not move
+            self.values[slot.id] = v / math.sqrt(slot.shape[-1]) if slot.init == "glorot" else v
 
     def init(self, slot: Slot, key=None, randomize: bool = False):
         # Initial values never depend on traced inputs; keep them concrete even

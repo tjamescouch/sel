@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+- **Optimizing through a constrained inner selection is about six times
+  faster** (97 s to 15 s on the suite's example). The inner solve is compiled
+  rather than run one operation at a time.
+
+- **Saddles are caught on large problems**. Above 400 unknowns, or 256 with
+  bounds, curvature was not looked at and nothing said so: a solve that
+  started on a saddle was certified there. Unconstrained problems of any size
+  are now searched for a direction of negative curvature, and refused if there
+  is one. With bounds or constraints the check is exact up to 2048 unknowns,
+  and a search beyond; a search can refuse but not certify a constrained
+  solve. Compiled programs search too.
+
+- **`via eigen` takes up to 8192 coefficients**, from 2048. `cheb(16, 16, 16)`
+  solves in half a minute on a laptop and `cheb(20, 20, 20)` in a minute and a
+  half, with 3 and 8 GB of memory. Large problems are assembled in blocks;
+  nothing changes at 2048 and below.
+
+- **Solves start sooner**. Finding the unknowns' shapes no longer compiles the
+  objective one operation at a time. The transformer example's set-up falls
+  from 1.67 s to 0.69 s. Starting values and results are unchanged, bit for
+  bit.
+
+- **A definition first used inside your own `jax.jit` works afterwards**. It
+  was cached as that trace's tracer, and the next use raised
+  `UnexpectedTracerError`.
+
+- **`linspace` and `logspace` are exact where they can be**. An integer grid
+  now lands on the integers: `linspace(1, 7, 4)` gave 4.999999999999999 for
+  5, so a mask comparing two grids could be wrong at the boundary.
+  `logspace(-3, 3, 7)` gives 100, not 99.99999999999994. Interpreted and
+  compiled programs share one definition. Other grids can move by one bit.
+
 - **A constraint that is not tight cannot carry weight**. A constrained solve
   was certified once it was feasible and stationary, which is not enough: a
   multiplier could sit on a slack constraint and hold the answer short of the
