@@ -127,6 +127,11 @@ class Compiler:
                 raise CompileError(f"the data name '{k}' clashes with a name the generated code uses; rename it")
         self.prog = Program(source, self.data, seed=seed, samples=samples, base_dir=base_dir,
                             config=config)
+        for key in ("dtype", "certify"):
+            if key in self.prog.config:
+                raise CompileError(f"the config sets {key}, which compiled programs do not "
+                                   "support: they run in float64, or wholly in float32 "
+                                   "under SEL_F32=1")
         self.samples = samples
         self.stmts = parse(source)
         self.defs = group_defs([s for s in self.stmts if isinstance(s, N.Def)])

@@ -15,21 +15,42 @@ import jax.numpy as jnp
 import numpy as np
 
 X64 = os.environ.get("SEL_F32", "") != "1"
+
+
+def _quiet_f32():
+    # sel asks for float64 by name everywhere; under float32 JAX narrows each
+    # request and would warn about every one
+    import warnings
+    warnings.filterwarnings("ignore", message="Explicitly requested dtype")
+
+
 if X64:
     jax.config.update("jax_enable_x64", True)
 else:
     # single precision: 2-30x faster on GPUs, results match f64 to ~1e-6
-    import warnings
-    warnings.filterwarnings("ignore", message="Explicitly requested dtype")
+    _quiet_f32()
+
+
+def precision_scope(x64: bool | None):
+    """Work in float64 (True) or float32 (False) inside a `with`, leaving the
+    rest of the process alone. None: whatever the process already uses."""
+    import contextlib
+    if x64 is None:
+        return contextlib.nullcontext()
+    if not x64:
+        _quiet_f32()
+    enable = getattr(jax, "enable_x64", None)
+    if enable is None:
+        from jax.experimental import enable_x64 as enable
+    return enable(x64)
 
 
 @dataclass(frozen=True)
 class Precision:
     """The tolerances by which solvers judge their results, calibrated to the
-    working precision. Process-global today, because JAX's x64 flag is
-    process-global; a per-program dtype would hang an instance of this class
-    on the evaluator and thread it to the call sites, which all name their
-    tolerance through PRECISION rather than a literal."""
+    working precision. The call sites all name their tolerance through
+    PRECISION rather than a literal, and PRECISION answers for the precision
+    in force where it is read."""
     name: str
     grad_tol: float     # stationarity: ||g|| <= grad_tol (1 + |f|) (deterministic)
     loose_tol: float    # the forgiving variant stochastic witnesses are judged by
@@ -43,9 +64,19 @@ class Precision:
     curvature: bool     # is the two-scale curvature probe meaningful here?
 
 
-PRECISION = (Precision("float64", 1e-6, 1e-4, 1e-9, 1e-9, 1e-3, 1e-6, 1e-9, 1e-10, 1e-15, True)
-             if X64 else
-             Precision("float32", 1e-4, 1e-3, 1e-6, 1e-7, 1e-2, 1e-4, 1e-6, 1e-5, 3e-8, False))
+FLOAT64 = Precision("float64", 1e-6, 1e-4, 1e-9, 1e-9, 1e-3, 1e-6, 1e-9, 1e-10, 1e-15, True)
+FLOAT32 = Precision("float32", 1e-4, 1e-3, 1e-6, 1e-7, 1e-2, 1e-4, 1e-6, 1e-5, 3e-8, False)
+
+
+class _Working:
+    """The Precision in force here and now: the process's own, or the one a
+    program's `dtype` setting put in scope (see precision_scope)."""
+
+    def __getattr__(self, field):
+        return getattr(FLOAT64 if jax.config.jax_enable_x64 else FLOAT32, field)
+
+
+PRECISION = _Working()
 
 
 class SelError(Exception):
@@ -821,8 +852,11 @@ class Witness:
     via_origin: str | None = None                  # where the strategy came from when it was not the
                                                    # program's own via line: a sidecar config's name
     dtype: str = "float64"                         # the working precision this was solved at; under
-                                                   # SEL_F32=1 the witness says so and its evidence
-                                                   # is judged by float32 tolerances
+                                                   # float32 the witness says so and its evidence
+                                                   # is judged by float32 tolerances; under
+                                                   # `certify: f64` it reads "solved in f32,
+                                                   # certified in f64" (or "measured in f64",
+                                                   # when the float64 pass does not certify)
     residuals: list = field(default_factory=list)  # equation evidence: one (rms, scale, satisfied,
                                                    # domain) per integral-of-squared-residuals term
                                                    # in the objective; [] when none qualify
@@ -831,6 +865,8 @@ class Witness:
                                                    # "under-resolved quadrature", "unresolved
                                                    # basis for 'u'", "edge of the search grid", ...
                                                    # Each has a sentence in the note.
+    point: object = field(default=None, repr=False)   # the solver's flat iterate, for a second
+                                                   # measurement at exactly this point
 
     @property
     def certified(self):

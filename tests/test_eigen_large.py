@@ -51,3 +51,38 @@ def test_a_box_past_the_old_limit_hits_the_exact_energy():
 def test_past_the_new_limit_it_still_refuses():
     with pytest.raises(sel.SelError, match="9261 unknowns is past its 8192 limit"):
         sel.Program(BOX.replace("K", "21").replace("Q", "22")).run("first")
+
+
+def test_both_assembly_routes_agree_on_nearly_degenerate_bases(monkeypatch):
+    """Problems past EIGEN_ONE_PASS assemble their matrices in blocks. Force
+    that route on the aufbau's ill-conditioned radial bases and hold it to
+    the one-pass answers: same energies, same verdicts, same caveats. The
+    three orbitals the program gives to newton are asked for via eigen too,
+    because they are the hardest ones."""
+    import importlib
+    import pathlib
+    eigen = importlib.import_module("sel.solvers.eigen")
+    src = (pathlib.Path(__file__).parents[1]
+           / "examples/files/aufbau/aufbau.sel").read_text()
+    hard = {"c3d": "eigen disc dd3: cheb(72) quad 130",
+            "c4f": "eigen disc f4: cheb(72) quad 130",
+            "z3d": "eigen disc x3: cheb(88) quad 150"}
+
+    def orbitals():
+        p = sel.Program(src)
+        return {n: p.run(n, via=hard.get(n))
+                for n in ("c1s", "c2s", "c2p", "z1s", "z2p", *hard)}
+    one = orbitals()
+    monkeypatch.setattr(eigen, "EIGEN_ONE_PASS", 1)
+    blocks = orbitals()
+    for n, a in one.items():
+        b = blocks[n]
+        assert (a.converged, a.caveats) == (b.converged, b.caveats), n
+        # the hard three carry directions their norm form cannot see (c4f:
+        # condition 4e12), and how the rounding falls there moves the energy
+        # by up to 6e-10. Neither route certifies them, and both say why.
+        assert a.certified == (n not in hard), n
+        if n in hard:
+            assert a.caveats == ["numerically null norm directions"], n
+        bar = 1e-8 if n in hard else 1e-10
+        assert abs(a.objective - b.objective) <= bar * (1 + abs(a.objective)), n

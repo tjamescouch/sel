@@ -94,8 +94,8 @@ def test_unknown_entries_and_reserved_keys_are_errors():
         sel.Program(SRC, config={"fit": {"via": "lbfgs", "steps": 9}})
     with pytest.raises(SelError, match="not a setting"):
         sel.Program(SRC, config={"typo": 3})
-    with pytest.raises(SelError, match="reserved for future work"):
-        sel.Program(SRC, config={"dtype": "f32"})
+    with pytest.raises(SelError, match="dtype must be f32 or f64"):
+        sel.Program(SRC, config={"dtype": "single"})
     with pytest.raises(SelError, match="seed must be a non-negative integer"):
         sel.Program(SRC, config={"seed": "many"})
 

@@ -2,8 +2,9 @@
 witness stamps its precision, deterministic solvers are judged by float32
 tolerances (so a good solution is not declared NOT-converged for missing a
 float64 bar), and the curvature probe -- whose differencing floors mean
-nothing in f32 -- stays quiet. Everything f32 runs in a subprocess, because
-JAX's x64 flag is process-global."""
+nothing in f32 -- stays quiet. The environment switch covers the process, so
+everything here runs in a subprocess; one program's own `dtype` is in
+test_precision.py."""
 import os
 import subprocess
 import sys
@@ -56,10 +57,12 @@ def test_f64_default_is_untouched():
     assert PRECISION.name == "float64" and PRECISION.grad_tol == 1e-6
 
 
-def test_sidecar_dtype_points_at_the_env_switch():
-    from sel.values import SelError
-    with pytest.raises(SelError, match="SEL_F32=1"):
-        sel.Program("fit = @[x: R] x^2", config={"dtype": "f32"})
+def test_a_program_can_ask_for_f64_in_an_f32_process():
+    out = run_f32(
+        "import sel\n"
+        "w = sel.Program('fit = @[x: R] (x - 3)^2', config={'dtype': 'f64'}).run('fit')\n"
+        "print(w.dtype, sel.Program('fit = @[x: R] (x - 3)^2').run('fit').dtype)\n")
+    assert "float64 float32" in out
 
 
 def test_quadratic_detection_stays_active_in_f32():
