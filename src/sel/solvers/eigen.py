@@ -39,9 +39,54 @@ import scipy.linalg as sla
 
 from ..values import SelError
 
-# dense assembly: n^2 Hessian entries and an O(n^3) eigensolve -- a
-# 2048-coefficient basis is ~34 MB and well under a second of LAPACK
-EIGEN_DENSE_MAX = 2048
+# dense assembly: n^2 Hessian entries and an O(n^3) eigensolve. A laptop
+# takes cheb(16, 16, 16), 4096 coefficients, in half a minute and
+# cheb(20, 20, 20), 8000, in about two. An iterative eigensolver (lobpcg) was
+# tried instead (19 Dec 2026, a box eigenproblem at n = 216, 512 and 1000):
+# after 1000 iterations its backward error was still 6e-8, and the witness
+# asks 1e-10. A Chebyshev basis makes the norm form nearly singular, with
+# condition number 3e7, 8e8 and 1e10 at those sizes
+EIGEN_DENSE_MAX = 8192
+# above this the Hessians are built a block of columns at a time, so memory
+# is the matrices themselves and not every tangent of the integrand at once
+EIGEN_ONE_PASS = 2048
+EIGEN_BLOCK = 256
+
+
+def _columns(g, n):
+    """Yield (slice, derivative of g along those unit vectors), n in all."""
+    z = jnp.zeros((n,), dtype=jnp.float64)
+    block = jax.jit(lambda V: jax.vmap(lambda v: jax.jvp(g, (z,), (v,))[1])(V))
+    for i in range(0, n, EIGEN_BLOCK):
+        at = slice(i, min(i + EIGEN_BLOCK, n))
+        V = np.zeros((EIGEN_BLOCK, n))          # one shape, so one compile
+        V[np.arange(at.stop - i), np.arange(i, at.stop)] = 1.0
+        yield at, np.asarray(block(jnp.asarray(V)), dtype=np.float64)[:at.stop - i]
+
+
+def _objective_hessian(F, z):
+    if z.size <= EIGEN_ONE_PASS:
+        return np.asarray(jax.hessian(F)(z), dtype=np.float64)
+    A = np.empty((z.size, z.size))
+    for at, cols in _columns(jax.grad(F), z.size):
+        A[at] = cols
+    return A
+
+
+def _constraint_hessians(REQ, z, m):
+    """One matrix per constraint, or None for one that is exactly linear."""
+    n = z.size
+    if n <= EIGEN_ONE_PASS:
+        return list(np.asarray(jax.hessian(REQ)(z), dtype=np.float64).reshape(m, n, n))
+    H = [None] * m
+    for at, cols in _columns(jax.jacrev(REQ), n):
+        cols = cols.reshape(-1, m, n)
+        for i in range(m):
+            if H[i] is None and np.any(cols[:, i]):
+                H[i] = np.zeros((n, n))
+            if H[i] is not None:
+                H[i][at] = cols[:, i]
+    return H
 
 
 def _shape_error(label, what):
@@ -60,7 +105,8 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
     if n > EIGEN_DENSE_MAX:
         raise SelError(
             f"'{label}': via eigen assembles dense matrices and {n} unknowns "
-            f"is past its {EIGEN_DENSE_MAX} limit; use lbfgs >> newton")
+            f"is past its {EIGEN_DENSE_MAX} limit; use a smaller disc, "
+            "or lbfgs >> newton")
     if n_ineq:
         raise _shape_error(label, "it has inequality constraints")
     z = jnp.zeros((n,), dtype=jnp.float64)
@@ -68,7 +114,7 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
     # ---- the objective: f(x) = 1/2 x^T A x, verified not assumed
     f0 = float(F(z))
     g0 = np.asarray(jax.grad(F)(z), dtype=np.float64)
-    A = np.asarray(jax.hessian(F)(z), dtype=np.float64)
+    A = _objective_hessian(F, z)
     A = 0.5 * (A + A.T)
     sA = float(np.max(np.abs(A))) if A.size else 0.0
     if sA == 0.0 or not np.isfinite(sA):
@@ -92,19 +138,21 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
         raise _shape_error(label, "it has no constraints, so the minimum is v = 0; "
                                   "eigen needs the unit norm st <quadratic> = 1")
     J0 = np.atleast_2d(np.asarray(jax.jacobian(REQ)(z), dtype=np.float64)).reshape(m, n)
-    Hc = np.asarray(jax.hessian(REQ)(z), dtype=np.float64).reshape(m, n, n)
+    Hc = _constraint_hessians(REQ, z, m)
     for k in range(2):
         xp = jax.random.normal(jax.random.fold_in(key, 7 + k), (n,), dtype=jnp.float64)
-        rq = 0.5 * np.einsum("i,mij,j->m", np.asarray(xp), Hc, np.asarray(xp)) \
-            + J0 @ np.asarray(xp) + r0
+        xq = np.asarray(xp)
+        rq = 0.5 * np.array([0.0 if H is None else xq @ (H @ xq) for H in Hc]) \
+            + J0 @ xq + r0
         rp = np.atleast_1d(np.asarray(REQ(xp), dtype=np.float64))
         if float(np.max(np.abs(rp - rq))) > 1e-8 * (1.0 + float(np.max(np.abs(rq)))):
             raise _shape_error(label, "a constraint is not quadratic in the unknown")
 
     B, rows = None, []
     for i in range(m):
-        Hi = 0.5 * (Hc[i] + Hc[i].T)
-        hn, jn = float(np.max(np.abs(Hi))), float(np.max(np.abs(J0[i])))
+        Hi = None if Hc[i] is None else 0.5 * (Hc[i] + Hc[i].T)
+        hn = 0.0 if Hi is None else float(np.max(np.abs(Hi)))
+        jn = float(np.max(np.abs(J0[i])))
         scale = max(hn, jn, 1e-300)
         if hn <= 1e-9 * scale and abs(r0[i]) <= 1e-9 * max(jn, 1e-300):
             rows.append(J0[i])                      # homogeneous linear
@@ -123,11 +171,12 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
                                   "st <quadratic> = 1")
 
     # ---- project, whiten, solve
-    Z = sla.null_space(np.vstack(rows)) if rows else np.eye(n)
-    if Z.shape[1] == 0:
+    del Hc, Hi
+    Z = sla.null_space(np.vstack(rows)) if rows else None
+    if Z is not None and Z.shape[1] == 0:
         raise _shape_error(label, "the linear constraints leave no freedom")
-    Ap = Z.T @ A @ Z
-    Bp = Z.T @ B @ Z
+    Ap = A if Z is None else Z.T @ A @ Z
+    Bp = B if Z is None else Z.T @ B @ Z
     Ap, Bp = 0.5 * (Ap + Ap.T), 0.5 * (Bp + Bp.T)
     S, U = np.linalg.eigh(Bp)
     smax = float(S[-1]) if S.size else 0.0
@@ -137,7 +186,7 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
     if n_neg:                        # indefinite: it is not a norm at all (F98)
         raise _shape_error(label, f"the norm form is negative along {n_neg} "
                                   "direction(s), so it is not a norm")
-    keep = S > max(Z.shape[1] * np.finfo(np.float64).eps, 1e-14) * smax
+    keep = S > max(S.size * np.finfo(np.float64).eps, 1e-14) * smax
     dropped = int(np.sum(~keep))
     if not bool(np.any(keep)):
         raise _shape_error(label, "the norm form is numerically zero")
@@ -282,7 +331,7 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
             A11s, lam, ya, y, cbn = _solve_reduced(mask)
             lam0 = float(lam[0])
     eliminated = bool(dropped) and bool(np.any(mask))
-    x = Z @ y
+    x = y if Z is None else Z @ y
     j = int(np.argmax(np.abs(x)))
     if x[j] < 0:                     # deterministic sign for the eigenvector
         x = -x
@@ -308,7 +357,7 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
         "converged": bool(np.isfinite(lam0) and resid <= 1e-10 * rscale),
         "iterations": 1,
         "grad_norm": resid,
-        "eigen": {"n": n, "free": int(Z.shape[1]), "linear": len(rows),
+        "eigen": {"n": n, "free": int(S.size), "linear": len(rows),
                   "dropped": dropped, "eliminated": eliminated if dropped else False,
                   "cond": float(smax / np.min(S[keep])),
                   "gap": gap, "scale": abs(lam0) + 1e-300},

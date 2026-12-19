@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **`via eigen` takes up to 8192 coefficients**, from 2048. `cheb(16, 16, 16)`
+  solves in half a minute on a laptop and `cheb(20, 20, 20)` in a minute and a
+  half, with 3 and 8 GB of memory. Large problems are assembled in blocks;
+  nothing changes at 2048 and below.
+
 - **Solves start sooner**. Finding the unknowns' shapes no longer compiles the
   objective one operation at a time. The transformer example's set-up falls
   from 1.67 s to 0.69 s. Starting values and results are unchanged, bit for
