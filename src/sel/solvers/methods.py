@@ -342,23 +342,41 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
                 try:
                     xs_p = jnp.asarray(xa.reshape(np.shape(xa)))
                     eqp0, inp0 = Rval(xs_p)
-                    actp = inp0 > -1e-6 * (1.0 + jnp.abs(inp0)) \
-                        if inp0.size else inp0
+                    actp = np.asarray(
+                        inp0 > -1e-6 * (1.0 + jnp.abs(inp0))) \
+                        if inp0.size else np.zeros(0, dtype=bool)
+                    dtr0 = (xa - x0a).reshape(-1)
+                    dtr = dtr0.copy()
+                    # a solver may stop NEAR a tying inequality without
+                    # touching it (jax 0.12's lbfgs leaves 0.09 of
+                    # slack on the two-inequality tie), so a margin
+                    # test alone misses the constraint that shaped the
+                    # runaway and the scaled travel violates it. Grow
+                    # the active set from the constraints the probe
+                    # itself would break, and re-project.
+                    for _ in range(1 + int(np.size(actp))):
+                        def _act_p(z, _a=actp):
+                            eqz, inz = RES(z)
+                            parts = [eqz] if eqz.size else []
+                            if inz.size and bool(np.any(_a)):
+                                parts.append(inz[np.where(_a)[0]])
+                            return jnp.concatenate(parts) if parts \
+                                else jnp.zeros(0)
 
-                    def _act_p(z):
-                        eqz, inz = RES(z)
-                        parts = [eqz] if eqz.size else []
-                        if inz.size and bool(jnp.any(actp)):
-                            parts.append(inz[actp])
-                        return jnp.concatenate(parts) if parts \
-                            else jnp.zeros(0)
-
-                    Jp = np.asarray(jax.jacobian(_act_p)(xs_p),
-                                    dtype=np.float64)
-                    dtr = (xa - x0a).reshape(-1)
-                    if Jp.size:
-                        Jm = Jp.reshape(-1, dtr.size)
-                        dtr = dtr - np.linalg.pinv(Jm) @ (Jm @ dtr)
+                        Jp = np.asarray(jax.jacobian(_act_p)(xs_p),
+                                        dtype=np.float64)
+                        dtr = dtr0.copy()
+                        if Jp.size:
+                            Jm = Jp.reshape(-1, dtr.size)
+                            dtr = dtr0 - np.linalg.pinv(Jm) @ (Jm @ dtr0)
+                        cand = xa + 10.0 * dtr.reshape(xa.shape)
+                        _, inc = Rval(jnp.asarray(cand))
+                        if not inc.size:
+                            break
+                        bad = np.asarray(inc > PRECISION.viol_tol)
+                        if not bool(np.any(bad & ~actp)):
+                            break
+                        actp = actp | bad
                     if float(np.max(np.abs(dtr))) \
                             > 1e-6 * (1.0 + float(np.max(np.abs(xa)))):
                         probes.append(xa + 10.0 * dtr.reshape(xa.shape))
