@@ -17,6 +17,7 @@ import pytest
 jax = pytest.importorskip("jax")
 
 import sel  # noqa: E402
+import sel.data as sdata  # noqa: E402
 from sel import Program, SelError  # noqa: E402
 from sel._prelude import (  # noqa: E402
     _INT32_LIMIT,
@@ -28,7 +29,7 @@ from sel._prelude import (  # noqa: E402
     split,
 )
 from sel.compiler import compile_source  # noqa: E402
-from sel.data import Corpus, WindowSet, read_text, test, train  # noqa: E402
+from sel.data import Corpus, WindowSet, read_text  # noqa: E402
 
 
 def run_f32(code: str) -> str:
@@ -72,8 +73,8 @@ def test_paged_split_preserves_contiguity_without_leakage():
     plain = WindowSet(toks, 12)
     paged = WindowSet(toks, 12, page_step=50)
 
-    tr_p, te_p = train(plain, 0.75), test(plain, 0.75)
-    tr_q, te_q = train(paged, 0.75), test(paged, 0.75)
+    tr_p, te_p = sdata.train(plain, 0.75), sdata.test(plain, 0.75)
+    tr_q, te_q = sdata.train(paged, 0.75), sdata.test(paged, 0.75)
     np.testing.assert_array_equal(np.asarray(tr_p.arrays[0]), np.asarray(tr_q.arrays[0]))
     np.testing.assert_array_equal(np.asarray(te_p.arrays[0]), np.asarray(te_q.arrays[0]))
 
@@ -114,7 +115,7 @@ def test_paged_training_and_full_eval_guard_in_f32():
         "toks = rng.integers(0, 8, size=320, dtype=np.uint8)\n"
         "D = WindowSet(toks, 8, page_step=64)\n"
         "src = '''\n"
-        "emb(v, d) ? E[v, d] = \\\\i. E[i]\n"
+        "emb(v, d) ? Em[v, d] = \\\\i. Em[i]\n"
         "lin(d, v) ? W[v, d], b[v] = \\\\x. W x + b\n"
         "net = map(emb(8, 12)) >> map(lin(12, 8))\n"
         "loss(x, y) = (+[t] xent((net x)[t], y[t])) / 8\n"
