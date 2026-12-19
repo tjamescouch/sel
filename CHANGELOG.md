@@ -20,6 +20,10 @@
 - **The soap-film example certifies with budget to spare**
   (`lbfgs(100) >> newton`), also at `a = 0.6`.
 
+- **Example: heavyfilm**. A soap film under its own weight, checked against
+  a closed-form catenary and a triangulated film, up to the load past which
+  none exists.
+
 - **Review fixes F130 and the F110/F114/F84 third rounds**. via eigen
   refuses truly unbounded problems again: hard signals -- negative
   curvature below -1e-8 anorm or a coupling above 1e-4 anorm along a

@@ -29,7 +29,7 @@ python examples/files/make_images.py        # regenerate every picture and verif
 
 ## At a glance
 
-Sixty programs, each checked against an independent reference. Click any
+Sixty-two programs, each checked against an independent reference. Click any
 tile for the program and its story; the full gallery, with the math and
 the sel for every example, continues below.
 
@@ -116,6 +116,7 @@ the sel for every example, continues below.
 </tr>
 <tr>
 <td align="center" width="140"><a href="files/tunneling/README.md"><img src="files/tunneling/tunneling.png" width="130"><br><sub><b>tunneling</b></sub></a></td>
+<td align="center" width="140"><a href="files/heavyfilm/README.md"><img src="files/heavyfilm/heavyfilm.png" width="130"><br><sub><b>heavyfilm</b></sub></a></td>
 </tr>
 </table>
 
@@ -662,6 +663,23 @@ catenoid = @[v: R -> R]
   where r(t)  = exp(-log(1.0 + exp(v(t))) * (1.0 - t^2))
         rp(t) = '[t] r(t)
 catenoid via lbfgs(600) >> newton disc v: cheb(28) quad 64
+```
+
+---
+
+<p align="center">
+  <a href="files/heavyfilm/README.md"><img src="files/heavyfilm/heavyfilm.png" width="860" alt="A soap film sagging under its own weight, and its sag against the load up to the limit"></a><br>
+  <b><a href="files/heavyfilm/README.md">heavyfilm</a></b> — a soap film under gravity, loaded until no film can hang; SEL certifies k = 1.99 and refuses 2.00.<br>Check: a closed-form catenary to 1e-10, and an independent triangulated film whose limit is 1.992.
+</p>
+
+```math
+\min_{v}\ \int_0^1\int_0^1 (1 + k\,u)\,\sqrt{1 + u_x^2 + u_y^2}\;dx\,dy,\qquad u = x(1-x)\,y(1-y)\,v(x,y)
+```
+
+```sel
+film = @[v: (R, R) -> R] int[x: 0..1, y: 0..1] (1 + k u(x, y)) sqrt(1 + dx(u)(x, y)^2 + dy(u)(x, y)^2)
+  where u(x, y) = g(x, y) + x (1 - x) y (1 - y) v(x, y)
+film via newton disc v: cheb(12, 12)
 ```
 
 ---
