@@ -22,6 +22,7 @@ def test_an_argmax_keeps_its_sign_and_its_curvature_is_positive():
     w = sel.Program("e = @+[x: [2]] 3 - x[0]^2 - 4 x[1]^2\n").run("e")
     q = w.problem
     assert q.objective([1.0, 1.0]) == pytest.approx(-2.0)
+    assert q.violation(np.zeros((5, 2))).tolist() == [0.0] * 5      # no constraints
     vals, dirs = q.curvature()
     assert np.allclose(vals, [2, 8]) and np.allclose(np.abs(dirs), np.eye(2))
 
@@ -84,3 +85,14 @@ def test_the_eigen_spectrum_is_the_energy_ladder(norm):
     ks = np.arange(1, 5)
     assert w.spectrum[0] == pytest.approx(w.objective, rel=1e-12)
     assert np.allclose(w.spectrum[:4], norm * np.pi ** 2 * ks ** 2, rtol=1e-8)
+
+
+def test_pull_back_lands_on_the_equalities():
+    w = sel.Program("e = @[x: [2]] x[0] st ||x||^2 = 1\n"
+                    "e via lbfgs start x: [-1.0, 0.1]\n").run("e")
+    q = w.problem
+    X = q.pull_back(q.point + np.linspace(-1, 1, 9)[:, None] * q.curvature()[1][0])
+    assert np.allclose((X ** 2).sum(axis=1), 1, atol=1e-12)
+    assert np.ptp(X[:, 1]) > 1.3 and q.objective(X).argmin() == 4
+    free = sel.Program("e = @[x: R] x^2 st x >= 1\n").run("e").problem
+    assert free.pull_back([[0.0]]) == [[0.0]]        # no equality, no move

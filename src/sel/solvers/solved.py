@@ -17,7 +17,7 @@ from ..values import PRECISION, DataSet, Range, SelError, precision_scope
 from .methods import SADDLE_DENSE_MAX, multipliers, reduced_hessian
 from .problem import call_bodies
 
-BLOCK = 256         # points evaluated together
+BLOCK = 64          # points evaluated together
 
 
 def coordinate_names(groups) -> list[str]:
@@ -41,7 +41,7 @@ class SolvedProblem:
         self._modes = {"discovery": False, "touched": None, "uninit": None,
                        "nested_seen": False, **modes}
         self._x64 = bool(jax.config.jax_enable_x64)
-        self._curvature = None
+        self._curvature = self._sizes = None
         self.point = np.asarray(point, dtype=np.float64)
         self.names = coordinate_names(pb.groups)
         self.constrained = bool(pb.cons)
@@ -70,13 +70,38 @@ class SolvedProblem:
     def constraints(self, X):
         """(equalities, inequalities) at each point: feasible where the first
         are 0 and the second are <= 0."""
-        return self._each(lambda z, t: self._pb.RES(z, tracing=t), X)
+        X = np.asarray(X, dtype=np.float64)
+        if self._sizes is None:
+            with precision_scope(self._x64), self._ev.mode(**self._modes):
+                parts = self._pb.RES(jnp.asarray(self.point), tracing=False)
+            self._sizes = tuple(int(p.size) for p in parts)
+        n_eq, n_in = self._sizes
+        if not n_eq + n_in:             # a map over rows needs something in each
+            none = np.zeros(X.shape[:-1] + (0,))
+            return none, none
+        both = self._each(lambda z, t: jnp.concatenate(self._pb.RES(z, tracing=t)), X)
+        return both[..., :n_eq], both[..., n_eq:]
 
     def violation(self, X):
         """The largest constraint violation at each point."""
         eq, ineq = self.constraints(X)
         return np.maximum(np.abs(eq).max(axis=-1, initial=0.0),
                           ineq.max(axis=-1, initial=0.0))
+
+    def pull_back(self, X, steps: int = 12):
+        """Each point moved the least distance (Newton, to first order) onto
+        the equality constraints. A straight line leaves a curved constraint
+        at once, so a slice of a constrained problem is taken this way."""
+        X = np.asarray(X, dtype=np.float64)
+        if not self._pb.cons or not self.constraints(self.point)[0].size:
+            return X
+
+        def onto(z, t):
+            res = lambda y: self._pb.RES(y, tracing=t)[0]
+            for _ in range(steps):
+                z = z - jnp.linalg.pinv(jax.jacobian(res)(z)) @ res(z)
+            return z
+        return self._each(onto, X)
 
     @property
     def tolerance(self) -> float:
