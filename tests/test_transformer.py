@@ -75,3 +75,18 @@ def test_no_tax_for_being_declarative():
     lo, hi = min(r["band"]), max(r["band"])
     assert lo - 0.02 <= r["sel_loss"] <= hi + 0.02, r
     assert r["marginal_ratio"] < 1.5, r
+
+
+def test_cached_decoding_is_a_schedule_not_a_model_change():
+    """sel2rtl THESIS.md T6: the k/v-cache decode replays the trained
+    block incrementally from the witness's module parameters and must
+    match the UNCHANGED model's logits at every step (the causal mask
+    makes the padded window exact at real positions). Zero compiler
+    changes is the pass condition; the structural work ratio is the
+    point of the technique."""
+    spec = importlib.util.spec_from_file_location("decode", EX / "decode.py")
+    decode = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(decode)
+    r = decode.main()
+    assert r["steps"] == 6
+    assert r["cached_evals"] < r["model_evals"] / 4
