@@ -1209,3 +1209,54 @@ print(to_unicode(tree))   # argmin ‖y - X ?w‖^2 + l ‖w‖^2
 * Definition indices may be values, for recurrence base cases: `s[0] = 0`.
 * Type declarations are statements: `x : R[n]`, `D : Data[(R[n], R)]`.
 * `--` always starts a comment, so `a--b` is `a` followed by a comment.
+
+## Where the transformer's fixed start-up goes (2026-12-19)
+
+`examples/files/transformer/tax.py` finds about 2.1 s of fixed cost over the
+hand-written JAX twin. `startup.py` beside it splits the SEL side. Median of
+five fresh processes at the example's 500 steps, seconds (Apple laptop):
+
+| phase | trace | lower | compile | rest | sum |
+|---|---|---|---|---|---|
+| load (read, parse, bind) | 0.00 | 0.01 | 0.01 | 0.01 | 0.03 |
+| setup (find unknowns, shapes, starts) | 0.03 | 0.19 | 1.39 | 0.06 | 1.67 |
+| train (500 steps) | 0.16 | 0.04 | 0.18 | 0.15 | 0.52 |
+| measure (full-data objective and gradient) | 0.18 | 0.03 | 0.20 | 0.15 | 0.56 |
+| witness (the rest) | 0.00 | 0.01 | 0.05 | 0.01 | 0.07 |
+| sum | 0.37 | 0.28 | 1.83 | 0.38 | 2.86 |
+
+Training is not the cost, and neither is the witness. Over half is `setup`,
+and that is XLA compiling 110 small operations one at a time: shape discovery
+(`Evaluator.discover`) runs the objective eagerly, so each operation and shape
+it meets is compiled, used once and dropped.
+
+**`tax.py` overstates the gap.** `import sel` does not import JAX, so the SEL
+cell's clock includes 0.75 s of importing it; the twin imports JAX before its
+clock starts. Five runs each: SEL 3.60 s as `tax.py` times it, 2.85 s with the
+imports done first, twin 1.41 s. Counted alike the ratio is 2.0x, not 2.5x:
+still over the 1.5x bar, which needs 2.1 s, or 0.74 s less. `tax.py` and the
+recorded status are left as they are; changing a published comparison in our
+own favour deserves a second reader.
+
+Candidate cuts, largest first. The savings are the time now spent there, so
+they are upper bounds; none has been tried except the cache.
+
+1. **A persistent XLA cache.** Setting JAX's own
+   `JAX_COMPILATION_CACHE_DIR` (with the minimum compile time set to 0) takes
+   the second run from 2.85 s to 1.05 s with no change to SEL. It does nothing
+   for a first run, and it helps the twin as well (1.41 to 0.44 s), so it makes
+   start-up shorter and the ratio worse. Good for users, no answer to T5.
+2. **Draw the starting values with fewer compiles: up to 0.76 s.** 23 of the
+   110 compiles are in `Slot.initial`, mostly `jax.random.normal` once per
+   distinct shape at about 0.1 s each. Any replacement must keep the draws bit
+   for bit, or every seeded example changes.
+3. **Discover shapes without computing: up to 0.59 s.** The other 87 compiles
+   run the body for values that are thrown away. `jax.eval_shape` gives shapes
+   alone, but discovery also solves inner selections and reads concrete
+   values, so it needs an eager fallback.
+4. **Measure once: some of 0.56 s.** The objective at the witness is traced
+   and compiled apart from its gradient; `value_and_grad` gives both. The
+   check at the starting point would still need the objective alone.
+
+Cut 2 alone would only just reach the bar, and only if all of it were saved.
+Cuts 2 and 3 together leave room.
