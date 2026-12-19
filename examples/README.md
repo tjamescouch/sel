@@ -194,7 +194,7 @@ V[t: 0..T] = V[t-1] + dt (Dv (A V[t-1] + V[t-1] A) + U[t-1] * V[t-1]^2 - (f + k)
 
 <p align="center">
   <a href="files/orbitals/README.md"><img src="files/orbitals/orbitals.png" width="860" alt="The 1s, 2p and 3d electron clouds of an artificial atom"></a><br>
-  <b><a href="files/orbitals/README.md">orbitals</a></b> — the s, p and d shells of an artificial atom, each a selection over a function of three variables.<br>Check: the energies match the closed forms to ~2e-5; the clouds are draws from each solved orbital's own |ψ|².
+  <b><a href="files/orbitals/README.md">orbitals</a></b> — the s, p and d shells of an artificial atom, each a selection over a function of three variables.<br>Check: the energies match the closed forms to 5e-5; the clouds are draws from each solved orbital's own |ψ|².
 </p>
 
 ```math

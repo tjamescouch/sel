@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **`orbitals` runs in about a minute** and asks the right question. Its d
+  orbital was the lowest state above only one of the three p orbitals, so the
+  true answer was another p; newton stayed near its start and hid that. The
+  constraints now leave one state per shell, and `via eigen` finds it.
+
 ## v1.2.0 — 2026-12-19
 
 - **Two examples about pictures**: `raytrace` fits a ball's centre, radius and

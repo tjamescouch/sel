@@ -3,9 +3,8 @@
 -- A quantum dot is an electron in a (roughly harmonic) trap: an atom built
 -- inside a semiconductor, with s, p and d shells like any other atom. Each
 -- orbital is a selection -- the lowest-energy normalised wavefunction
--- orthogonal to the shells below it -- over a function of THREE variables:
--- 16^3 = 4,096 Chebyshev coefficients per orbital, so Newton runs
--- matrix-free. The witness objective is the energy level, and the trap has
+-- orthogonal to the states below it -- over a function of THREE variables:
+-- 16^3 = 4,096 Chebyshev coefficients per orbital. The witness objective is the energy level, and the trap has
 -- exact answers: E = 3/2, 5/2, 7/2 and Gaussian-times-polynomial orbitals.
 
 -- math: \min_{u}\ \int_{[-4,4]^3}\Big(\tfrac12|\nabla u|^2+\tfrac12 r^2u^2\Big)\quad\text{s.t.}\quad\int u^2=1\ \ \big(\text{and }\textstyle\int u\,u_j=0\text{ against the states below}\big)
@@ -13,32 +12,40 @@
 V(x, y, z) = 0.5 (x^2 + y^2 + z^2)
 
 
--- separable sketches of each shell (zero is a symmetric saddle): a
--- Gaussian cloud, and the same cloud with the right angular factor
-gs3(x, y, z) = exp(-(x^2 + y^2 + z^2) / 2)
-gp3(x, y, z) = z gs3(x, y, z)
-gd3(x, y, z) = x y gs3(x, y, z)
-
 s1 = @[us: (R, R, R) -> R]
   int[x: -4..4, y: -4..4, z: -4..4]
     (0.5 (('[x] us(x, y, z))^2 + ('[y] us(x, y, z))^2 + ('[z] us(x, y, z))^2)
      + V(x, y, z) us(x, y, z)^2)
   st int[x: -4..4, y: -4..4, z: -4..4] us(x, y, z)^2 = 1
-s1 via newton disc us: cheb(16, 16, 16) quad 20 start us: gs3
+s1 via eigen disc us: cheb(16, 16, 16) quad 20
 
+-- The p shell has three members of equal energy. In this trap the two that
+-- point along x and y are x us and y us; ruling them out leaves the one along z.
 p2 = @[up: (R, R, R) -> R]
   int[x: -4..4, y: -4..4, z: -4..4]
     (0.5 (('[x] up(x, y, z))^2 + ('[y] up(x, y, z))^2 + ('[z] up(x, y, z))^2)
      + V(x, y, z) up(x, y, z)^2)
   st int[x: -4..4, y: -4..4, z: -4..4] up(x, y, z)^2 = 1,
-     int[x: -4..4, y: -4..4, z: -4..4] up(x, y, z) us(x, y, z) = 0
-p2 via newton disc up: cheb(16, 16, 16) quad 20 start up: gp3
+     int[x: -4..4, y: -4..4, z: -4..4] up(x, y, z) us(x, y, z) = 0,
+     int[x: -4..4, y: -4..4, z: -4..4] up(x, y, z) x us(x, y, z) = 0,
+     int[x: -4..4, y: -4..4, z: -4..4] up(x, y, z) y us(x, y, z) = 0
+p2 via eigen disc up: cheb(16, 16, 16) quad 20
 
+-- The d shell lies above those: six states of equal energy, with the factors
+-- x^2, y^2, z^2, x y, x z and y z. The same trick leaves x y (up is z us,
+-- rescaled, so z up stands for z^2).
 d3 = @[ud: (R, R, R) -> R]
   int[x: -4..4, y: -4..4, z: -4..4]
     (0.5 (('[x] ud(x, y, z))^2 + ('[y] ud(x, y, z))^2 + ('[z] ud(x, y, z))^2)
      + V(x, y, z) ud(x, y, z)^2)
   st int[x: -4..4, y: -4..4, z: -4..4] ud(x, y, z)^2 = 1,
      int[x: -4..4, y: -4..4, z: -4..4] ud(x, y, z) us(x, y, z) = 0,
-     int[x: -4..4, y: -4..4, z: -4..4] ud(x, y, z) up(x, y, z) = 0
-d3 via newton disc ud: cheb(16, 16, 16) quad 20 start ud: gd3
+     int[x: -4..4, y: -4..4, z: -4..4] ud(x, y, z) x us(x, y, z) = 0,
+     int[x: -4..4, y: -4..4, z: -4..4] ud(x, y, z) y us(x, y, z) = 0,
+     int[x: -4..4, y: -4..4, z: -4..4] ud(x, y, z) up(x, y, z) = 0,
+     int[x: -4..4, y: -4..4, z: -4..4] ud(x, y, z) x^2 us(x, y, z) = 0,
+     int[x: -4..4, y: -4..4, z: -4..4] ud(x, y, z) y^2 us(x, y, z) = 0,
+     int[x: -4..4, y: -4..4, z: -4..4] ud(x, y, z) z up(x, y, z) = 0,
+     int[x: -4..4, y: -4..4, z: -4..4] ud(x, y, z) x up(x, y, z) = 0,
+     int[x: -4..4, y: -4..4, z: -4..4] ud(x, y, z) y up(x, y, z) = 0
+d3 via eigen disc ud: cheb(16, 16, 16) quad 20
