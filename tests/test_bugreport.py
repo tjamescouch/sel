@@ -54,8 +54,8 @@ def test_reduction_across_additive_is_an_error(src):
     # the binder decision (17 Dec 2026): a sum, product or integral
     # multiplies a trailing penalty by the term count or domain size --
     # the silent-wrong-answer trap -- so the ambiguous form refuses
-    # instead of guessing. This is the migration release; 1.1.0 flips
-    # these binders to stop at a top-level '+'/'-'.
+    # instead of guessing. A later release may let
+    # these binders stop at a top-level '+'/'-'.
     with pytest.raises(Exception, match="reaches across"):
         parse(src)
 

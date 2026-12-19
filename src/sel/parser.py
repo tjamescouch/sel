@@ -725,8 +725,8 @@ class Parser:
             # property) -- UNLESS a sum, product or integral is wrapped
             # around them, which multiplies the swallowed term once per
             # index; that nested case is refused above (review F58).
-            # This is the migration release; 1.1.0 flips sum/prod/int
-            # to stop at a top-level additive, and today's mandatory
+            # A later release may let sum/prod/int
+            # stop at a top-level additive, and today's mandatory
             # parentheses mean the same thing under both rules.
             sym = {"sum": "+", "prod": "*", "int": "int"}[kind]
             idx = ", ".join(sorted(names))

@@ -209,8 +209,8 @@ change of meaning is possible -- unless a sum, product or integral is
 wrapped around them: `+[i] _[j] f(i,j) + c` would sum the swallowed `c`
 once per `i`, so a sum whose body ends in a greedy reduction over an
 unparenthesized additive is an error too; parenthesize the inner body,
-or keep the trailing term outside. In 1.1.0 the sum family will stop at a
-top-level additive; today's mandatory parentheses mean the same thing
+or keep the trailing term outside. A later release may let the sum family
+stop at a top-level additive; today's mandatory parentheses mean the same thing
 under both rules.
 
 ### Softmin distributions

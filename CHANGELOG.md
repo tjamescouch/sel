@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v1.2.0 — 2026-12-19
+
 - **Two examples about pictures**: `raytrace` fits a ball's centre, radius and
   colour through a ray tracer, and shows why a picture cannot give its
   distance; `teapot` is a teapot of distance formulas with its renderer in sel.
