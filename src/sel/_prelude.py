@@ -60,6 +60,42 @@ class Ctx:
         return key
 
 
+# ---- grids ------------------------------------------------------------------
+
+def linspace(a, b, n):
+    """n evenly spaced points from a to b, exact wherever the division is:
+    an integer grid lands on the integers, so a mask comparing two grids is
+    right at the boundary. jnp.linspace rounds the weights first and gives
+    linspace(1, 7, 4)[2] = 4.999999999999999."""
+    n = int(n)
+    if n < 2:
+        return jnp.linspace(a, b, n)
+    traced = isinstance(a, jax.core.Tracer) or isinstance(b, jax.core.Tracer)
+    if not traced:
+        # numpy divides as IEEE does; XLA turns x / 49 into x * (1 / 49),
+        # and 49 * (1 / 49) is not 1
+        a, b = np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
+        k = np.arange(n, dtype=np.float64).reshape((n,) + (1,) * max(a.ndim, b.ndim))
+        v = ((n - 1 - k) * a + k * b) / (n - 1)
+        v[0], v[-1] = a, b
+        return jnp.asarray(v)
+    a, b = jnp.asarray(a, dtype=float), jnp.asarray(b, dtype=float)
+    k = jnp.arange(n, dtype=float).reshape((n,) + (1,) * max(a.ndim, b.ndim))
+    num = (n - 1 - k) * a + k * b
+    v = num / (n - 1)                       # may be one bit off: the reciprocal
+    whole = jnp.round(v)                    # exact if it multiplies back exactly
+    v = v + jax.lax.stop_gradient(jnp.where(whole * (n - 1) == num, whole - v, 0.0))
+    return v.at[0].set(a).at[-1].set(b)
+
+
+def logspace(a, b, n):
+    """Powers of ten at the points of linspace, so whole decades are exact."""
+    grid = linspace(a, b, n)
+    if isinstance(grid, jax.core.Tracer):
+        return 10.0 ** grid
+    return jnp.asarray(np.power(10.0, np.asarray(grid, dtype=np.float64)))
+
+
 # ---- tensors ----------------------------------------------------------------
 
 def ap(a, b):

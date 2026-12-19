@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **`linspace` and `logspace` are exact where they can be**. An integer grid
+  now lands on the integers: `linspace(1, 7, 4)` gave 4.999999999999999 for
+  5, so a mask comparing two grids could be wrong at the boundary.
+  `logspace(-3, 3, 7)` gives 100, not 99.99999999999994. Interpreted and
+  compiled programs share one definition. Other grids can move by one bit.
+
 - **A constraint that is not tight cannot carry weight**. A constrained solve
   was certified once it was feasible and stationary, which is not enough: a
   multiplier could sit on a slack constraint and hold the answer short of the

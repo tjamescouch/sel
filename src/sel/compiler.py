@@ -534,7 +534,7 @@ class Compiler:
         if name in ("zeros", "ones"):
             return f"jnp.{name}(({', '.join(args)},))"
         if name in ("logspace", "linspace"):
-            return f"jnp.{name}({args[0]}, {args[1]}, int({args[2]}))"
+            return f"{name}({args[0]}, {args[1]}, {args[2]})"
         if name == "windows":
             ids = args[0] + ".ids" if self.kind(e.args[0], sc) == "corpus" else args[0]
             return f"Windows({ids}, {args[1]})"

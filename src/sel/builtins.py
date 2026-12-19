@@ -5,6 +5,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from ._prelude import linspace, logspace
 from .values import (Builtin, DataSet, DrawFn, Env, MappedFn, Normal, NormalFamily,
                      PathBuiltin, Probe, ProbeOffset, SelError, UniformFamily)
 
@@ -136,8 +137,8 @@ FUNCTIONS = {
     "topk": _topk, "sort": lambda v: jnp.sort(jnp.asarray(v), axis=-1),
     "concat": _concat, "reshape": _reshape, "len": _length, "logdet": _logdet,
     # construction
-    "logspace": lambda a, b, n: jnp.logspace(a, b, int(n)),
-    "linspace": lambda a, b, n: jnp.linspace(a, b, int(n)),
+    "logspace": logspace,
+    "linspace": linspace,
     "zeros": lambda *shape: jnp.zeros(tuple(int(s) for s in shape)),
     "ones": lambda *shape: jnp.ones(tuple(int(s) for s in shape)),
     "data": DataSet,
