@@ -666,13 +666,19 @@ def solve_al(f, res_eq, res_ineq, x0, inner="newton", outer=25):
         viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
         lam = lam + rho * eq
         mu = jnp.maximum(0.0, mu + rho * ineq)
-        if viol < 1e-9:
+        # complementary slackness: a multiplier on a constraint that is not
+        # tight is objective left on the table, so feasible is not yet done
+        gap = float(jnp.sum(mu * jnp.maximum(0.0, -ineq)))
+        slack_ok = grad_converged(gap, float(f(x)))
+        if viol < 1e-9 and slack_ok:
             break
-        if viol > 0.25 * prev:
+        if viol > 0.25 * prev and viol >= 1e-9:
             rho *= 10.0
         prev = viol
     info["iterations"] = total
     info["violation"] = max(viol, 0.0)
+    if not slack_ok:
+        info["converged"] = False
     if viol > 1e-6 and rho >= 1e6:
         info["infeasible"] = True
         info["converged"] = False

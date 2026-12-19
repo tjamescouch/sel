@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A constraint that is not tight cannot carry weight**. A constrained solve
+  was certified once it was feasible and stationary, which is not enough: a
+  multiplier could sit on a slack constraint and hold the answer short of the
+  optimum. A four-currency linear program was certified at half its true
+  profit. Complementary slackness is now part of the solve and of the verdict,
+  interpreted and compiled. A solve that cannot meet it reports NOT converged
+  and says why.
+
 - **A name defined twice says so**. Two plain definitions of one name
   (`a = 1`, `a = 2`, or two `f(x) = ...`) reported a malformed recurrence;
   they now report `'a' is defined 2 times`. A repeated base case

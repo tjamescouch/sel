@@ -256,6 +256,43 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
                               compiled=compiled, **extra)
             eq, ineq = Rval(x)
             viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
+        # Complementary slackness. Feasible and stationary is not yet optimal:
+        # the polish is stationary under the multipliers it WOULD update to,
+        # mu + rho g, and one of those can be positive on a constraint that is
+        # not tight -- a weight held off its bound by nothing. Each such pair
+        # is objective left on the table (for a convex problem the sum of
+        # multiplier times slack is exactly the duality gap), so more
+        # multiplier rounds close it, and what is left is in the verdict.
+        # A solve that already satisfies it passes through untouched.
+        def slack_gap(rho_):
+            if not ineq.size:
+                return 0.0
+            m = jnp.maximum(0.0, mu + rho_ * ineq)
+            return float(jnp.sum(m * jnp.maximum(0.0, -ineq))) / scale
+
+        def slack_met(g):
+            return grad_converged(g, float(F(x)))
+
+        gap = slack_gap(10.0)
+        if not slack_met(gap):
+            rho3, prev3 = 10.0, gap
+            for k in range(20):
+                lam = lam + rho3 * eq
+                mu = jnp.maximum(0.0, mu + rho3 * ineq)
+                if k and gap > 0.25 * prev3:
+                    rho3 = min(rho3 * 10.0, 1e4)
+                prev3 = gap
+                x, polish = inner(L, x, *args,
+                                  params=(lam, mu, jnp.asarray(rho3), jnp.asarray(scale)),
+                                  compiled=compiled, **extra)
+                total += polish["iterations"]
+                eq, ineq = Rval(x)
+                viol = float(max(jnp.max(jnp.abs(eq), initial=0.0),
+                                 jnp.max(ineq, initial=0.0)))
+                gap = slack_gap(rho3)
+                if viol <= PRECISION.viol_tol and slack_met(gap):
+                    break
+        slack_ok = slack_met(gap)
         if rescaled:
             # the inner solves ran per-unit, but the verdict and the reported
             # gradient are in the problem's own units: the unscaled Lagrangian
@@ -284,12 +321,16 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
         # feasibility is part of the verdict on BOTH paths (review F64):
         # a gradient-stationary point with a violation above tolerance is
         # not a solution, and the stop reason says so
-        polish["converged"] = grad_ok and viol <= PRECISION.viol_tol
+        polish["converged"] = (grad_ok and slack_ok
+                               and viol <= PRECISION.viol_tol)
         if polish["converged"]:
             polish.pop("stop", None)
-        elif grad_ok:
+        elif grad_ok and viol > PRECISION.viol_tol:
             polish["stop"] = (f"constraint violation {viol:.2g} above the "
                               f"tolerance {PRECISION.viol_tol:.0e}")
+        elif grad_ok:
+            polish["stop"] = (f"complementary slackness: constraints that are "
+                              f"not tight still carry {gap:.2g} of the objective")
         info = polish
         info["iterations"] = total + polish["iterations"]
         viol = float(max(jnp.max(jnp.abs(eq), initial=0.0), jnp.max(ineq, initial=0.0)))
