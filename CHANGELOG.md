@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## v1.2.1 — 2026-12-19
+
+- **Large character corpora stream and page past $2^{31}$ tokens**: `WindowSet`
+  and `Windows` store large token buffers in `f32`/64-bit offsets without
+  32-bit index overflow, and `sel.data.test` is excluded from pytest
+  collection.
 
 - **`orbitals` runs in about a minute** and asks the right question. Its d
   orbital was the lowest state above only one of the three p orbitals, so the
