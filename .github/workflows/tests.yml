@@ -43,7 +43,7 @@ jobs:
       - name: pytest (${{ matrix.group }})
         run: |
           runtime="tests/test_runtime.py tests/test_witness.py tests/test_bilevel.py tests/test_vector.py"
-          pde="tests/test_pde.py tests/test_soapfilm.py tests/test_pendulum.py"
+          pde="tests/test_pde.py tests/test_soapfilm.py tests/test_heavyfilm.py tests/test_pendulum.py"
           nd="tests/test_nd.py"
           training="tests/test_zoo.py tests/test_transformer.py tests/test_compile.py tests/test_compile_v08.py"
           ift="tests/test_bugreport.py"
