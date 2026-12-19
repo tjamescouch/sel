@@ -1212,6 +1212,15 @@ print(to_unicode(tree))   # argmin ‖y - X ?w‖^2 + l ‖w‖^2
 
 ## Where the transformer's fixed start-up goes (2026-12-19)
 
+**Update, the same day: cuts 2 and 3 below are in, and setup takes 0.69 s
+instead of 1.67 s.** Discovery now runs on abstract unknowns, with data and
+constants still computed for real. Starting values are drawn in one compiled
+function, bit for bit as before. An objective that needs an unknown's actual
+value, such as one with an inner selection, goes the eager way. In all, 72
+compiles instead of 127 and 1.89 s instead of 2.86 s (median of three). By
+`tax.py`'s own clock the ratio at 500 steps is 1.83x, down from 2.5x and still
+over the 1.5x bar. The rest of this section is the measurement before that.
+
 `examples/files/transformer/tax.py` finds about 2.1 s of fixed cost over the
 hand-written JAX twin. `startup.py` beside it splits the SEL side. Median of
 five fresh processes at the example's 500 steps, seconds (Apple laptop):

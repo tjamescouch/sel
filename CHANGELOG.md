@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Solves start sooner**. Finding the unknowns' shapes no longer compiles the
+  objective one operation at a time. The transformer example's set-up falls
+  from 1.67 s to 0.69 s. Starting values and results are unchanged, bit for
+  bit.
+
+- **A definition first used inside your own `jax.jit` works afterwards**. It
+  was cached as that trace's tracer, and the next use raised
+  `UnexpectedTracerError`.
+
 - **`linspace` and `logspace` are exact where they can be**. An integer grid
   now lands on the integers: `linspace(1, 7, 4)` gave 4.999999999999999 for
   5, so a mask comparing two grids could be wrong at the boundary.

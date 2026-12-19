@@ -106,6 +106,16 @@ def push_where(body, where):
     return Let(tuple(where), body)
 
 
+class NeedsValues(Exception):
+    """Abstract discovery met something that needs an unknown's actual value."""
+
+
+def holds_tracer(d: DataSet) -> bool:
+    """Data built inside a trace belongs to it and must not outlive it."""
+    columns = d.tokens if hasattr(d, "tokens") else d.arrays
+    return any(isinstance(a, jax.core.Tracer) for a in jax.tree_util.tree_leaves(columns))
+
+
 def poison(v) -> bool:
     return v is UNKNOWN or isinstance(v, Uninit)
 
@@ -287,6 +297,7 @@ class Evaluator:
         self.overrides: dict = {}
         self.discovery = False      # evaluating only to learn shapes
         self.tracing = False        # inside a function JAX is differentiating
+        self.abstract = None        # in abstract discovery: the traced scalar slots are made of
         self.touched = None         # dict of slots read during discovery
         self.uninit = None          # dict of slots seen without a shape
         self.inferred = False
@@ -339,6 +350,9 @@ class Evaluator:
             self.touched[slot.id] = slot
         if slot.id in self.overrides:
             return self.overrides[slot.id]
+        if self.abstract is not None and slot.shape is not None:
+            self.store.defer(slot)
+            return jnp.broadcast_to(self.abstract, slot.shape)
         v = self.store.get(slot)
         if v is not None:
             return v
@@ -356,11 +370,38 @@ class Evaluator:
             slot.shape = tuple(int(s) for s in shape)
             self.inferred = True
             self.uninit.pop(slot.id, None)
-            return self.store.init(slot)
+            return self.read(slot) if self.abstract is not None else self.store.init(slot)
         return self.read(slot)
 
     def discover(self, fn, max_passes: int = 8) -> dict:
-        """Evaluate fn in discovery mode until every decision variable has a shape."""
+        """Evaluate fn in discovery mode until every decision variable has a shape.
+
+        Only shapes are wanted, so the unknowns are first tried as abstract
+        values: whatever depends on them is traced, not compiled and run one
+        operation at a time. Everything else (data, grids, constants) is still
+        computed for real. An objective that needs an unknown's actual value,
+        as an inner selection does, is evaluated eagerly instead, and so is
+        one that fails, so errors are raised by the eager path alone."""
+        if (self.discovery or self.tracing or self.overrides or self.step_key is not None
+                or self.store.pending is not None):
+            return self._discover(fn, max_passes)
+        found, pending = {}, {}
+
+        def trace(token):
+            with self.mode(abstract=token), jax.ensure_compile_time_eval():
+                found["touched"] = self._discover(fn, max_passes)
+
+        self.store.pending = pending
+        try:
+            jax.eval_shape(trace, jax.ShapeDtypeStruct((), jnp.zeros(()).dtype))
+        except Exception:
+            found.clear()
+        finally:
+            self.store.pending = None
+        self.store.fill(pending)
+        return found["touched"] if found else self._discover(fn, max_passes)
+
+    def _discover(self, fn, max_passes: int = 8) -> dict:
         for _ in range(max_passes):
             touched, uninit = {}, {}
             with self.mode(discovery=True, touched=touched, uninit=uninit, inferred=False):
@@ -380,7 +421,10 @@ class Evaluator:
                     break
                 for s in defaulted:
                     s.shape = tuple(s.fallback)
-                    self.store.init(s)
+                    if self.abstract is not None:
+                        self.store.defer(s)
+                    else:
+                        self.store.init(s)
         names = ", ".join(sorted({s.name for s in uninit.values()}))
         first = next(iter(uninit.values())).name
         raise SelError(f"cannot infer the shape of {names}; give it a type, "
@@ -469,10 +513,18 @@ class Evaluator:
         t.running = True
         reads = self.slot_reads
         try:
-            v = t.compute()
+            if self.plain_state():
+                # forced inside a caller's own jax.jit, a constant definition
+                # would come out as that trace's tracer and be cached past it;
+                # nothing in _mode_key can tell the two apart
+                with jax.ensure_compile_time_eval():
+                    v = t.compute()
+            else:
+                v = t.compute()
         finally:
             t.running = False
-        structural = isinstance(v, (Fn, Selection, DataSet))
+        structural = isinstance(v, (Fn, Selection)) \
+            or (isinstance(v, DataSet) and not holds_tracer(v))
         plain = (not self.discovery and self.slot_reads == reads
                  and not isinstance(v, jax.core.Tracer) and not poison(v))
         # Permanent replacement is only sound in the plain state: a value
@@ -504,6 +556,8 @@ class Evaluator:
     def value(self, v, keep_probe: bool = False):
         """Coerce to something usable as data: selections become their witness."""
         if isinstance(v, Selection):
+            if self.abstract is not None:
+                raise NeedsValues     # solving takes numbers: discover() goes eager
             self.nested_seen = True
             if has_inequalities(v.node):
                 self.nested_constrained = True
@@ -1036,7 +1090,10 @@ class Evaluator:
         for d in s.decls:
             shape = tuple(int(np.asarray(self.value(self.eval(e, env_c)))) for e in d.shape)
             slot = Slot(f"{s.name}{k}.{d.name}", shape, init="glorot", owner=f"{s.name}{k}")
-            self.store.init(slot)      # eagerly, so parameters draw keys in declaration order
+            if self.abstract is not None:
+                self.store.defer(slot)
+            else:
+                self.store.init(slot)  # eagerly, so parameters draw keys in declaration order
             own.append(slot)
             refs[d.name] = SlotRef(slot)
         inner = self.eval(push_where(s.body, s.where), env_c.child(refs))
