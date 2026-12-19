@@ -25,6 +25,17 @@ else:
 
 # ---- context: where randomness comes from --------------------------------
 
+_WINDOW_PAGE = 1 << 30
+_INT32_LIMIT = 1 << 31
+_LARGE_CHAR_STREAM = 1 << 26
+
+
+def _fold_ctx(key, k):
+    if getattr(k, "ndim", 0) == 1:
+        return jax.random.fold_in(jax.random.fold_in(key, k[0]), k[1])
+    return jax.random.fold_in(key, k)
+
+
 class Ctx:
     """seed + the indices of enclosing data rows / iterations, and (for stochastic
     solvers) the step key and minibatch size."""
@@ -47,16 +58,16 @@ class Ctx:
         key = jax.random.fold_in(jax.random.PRNGKey(self.seed), 7919)
         key = jax.random.fold_in(key, int(site))
         for k in self.noise:
-            key = jax.random.fold_in(key, k)
+            key = _fold_ctx(key, k)
         for k in dk:
-            key = jax.random.fold_in(key, k)
+            key = _fold_ctx(key, k)
         return key
 
     def noise_key(self, tag):
         key = self.step if self.step is not None else jax.random.PRNGKey(self.seed)
         key = jax.random.fold_in(key, tag)
         for k in self.noise:
-            key = jax.random.fold_in(key, k)
+            key = _fold_ctx(key, k)
         return key
 
 
@@ -331,49 +342,167 @@ class Data:
         return tuple(a[idx] for a in self.arrays)
 
 
+def _build_window_pages(tokens, width: int, page_step: int = _WINDOW_PAGE):
+    """Partition a >= 2^31 (or custom-paged) token stream into overlapping
+    int32-addressable JAX pages of at most page_step + width tokens."""
+    total = len(tokens)
+    n = int(total - width)
+    P = int(page_step)
+    num_pages = (n + P - 1) // P
+    dt = jnp.uint8 if getattr(tokens, "dtype", None) == np.uint8 else jnp.int32
+    pages = tuple(
+        jnp.asarray(tokens[p * P : min((p + 1) * P, n) + width], dtype=dt)
+        for p in range(num_pages)
+    )
+    return n, P, pages
+
+
+def _slice_window_pages_pairs(pages, width: int, pairs):
+    n = int(width)
+    branches = tuple(
+        (lambda pg=page: lambda off: (
+            jax.lax.dynamic_slice(pg, (off,), (n,)).astype(jnp.int32),
+            jax.lax.dynamic_slice(pg, (off + 1,), (n,)).astype(jnp.int32),
+        ))()
+        for page in pages
+    )
+
+    def one(pair):
+        x, y = jax.lax.switch(pair[0], branches, pair[1])
+        return (x[0], y[0]) if n == 1 else (x, y)
+
+    pairs = jnp.asarray(pairs, dtype=jnp.int32)
+    if pairs.ndim == 1:
+        return one(pairs)
+    return jax.vmap(one)(pairs)
+
+
+def _sample_rows(D, key, count: int):
+    """Uniform row indices in [0, D.n): 1-D array normally, or (count, 2)
+    int32 (page, offset) pairs when D is a paged >= 2^31 window set."""
+    count = int(count)
+    if not getattr(D, "paged", False):
+        return jax.random.randint(key, (count,), 0, D.n)
+    P = int(D.page_step)
+    full, rem = divmod(int(D.n), P)
+    if rem == 0:
+        kp, ko = jax.random.split(key)
+        p = jax.random.randint(kp, (count,), 0, full, dtype=jnp.int32)
+        o = jax.random.randint(ko, (count,), 0, P, dtype=jnp.int32)
+        return jnp.stack([p, o], axis=-1)
+    if full == 0:
+        p = jnp.zeros((count,), dtype=jnp.int32)
+        o = jax.random.randint(key, (count,), 0, rem, dtype=jnp.int32)
+        return jnp.stack([p, o], axis=-1)
+    num_pages = full + 1
+    k, kp, ko = jax.random.split(key, 3)
+    p0 = jax.random.randint(kp, (count,), 0, num_pages, dtype=jnp.int32)
+    o0 = jax.random.randint(ko, (count,), 0, P, dtype=jnp.int32)
+
+    def cond(state):
+        _, p, o = state
+        return jnp.any((p == full) & (o >= rem))
+
+    def step(state):
+        ck, p, o = state
+        ck, kp2, ko2 = jax.random.split(ck, 3)
+        bad = (p == full) & (o >= rem)
+        p2 = jax.random.randint(kp2, (count,), 0, num_pages, dtype=jnp.int32)
+        o2 = jax.random.randint(ko2, (count,), 0, P, dtype=jnp.int32)
+        return ck, jnp.where(bad, p2, p), jnp.where(bad, o2, o)
+
+    _, p, o = jax.lax.while_loop(cond, step, (k, p0, o0))
+    return jnp.stack([p, o], axis=-1)
+
+
+def _take_rows(D, idx):
+    if getattr(D, "paged", False):
+        return D.take_pairs(idx)
+    return D.take(idx)
+
+
 class Windows(Data):
     """Every window of n tokens and the window one step on, cut on demand."""
 
-    def __init__(self, tokens, n):
-        self.tokens, self.width = jnp.asarray(tokens, dtype=jnp.int32), int(n)
-        self.n = int(self.tokens.shape[0] - n)
+    def __init__(self, tokens, n, *, page_step=_WINDOW_PAGE):
+        self.width = int(n)
+        total = len(tokens)
+        self.n = int(total - self.width)
+        self.page_step = int(page_step)
+        self.paged = bool(total >= _INT32_LIMIT or (self.page_step != _WINDOW_PAGE and self.page_step < self.n))
+        if self.paged:
+            self._raw = tokens
+            _, self.page_step, self.pages = _build_window_pages(tokens, self.width, self.page_step)
+        else:
+            dt = jnp.uint8 if getattr(tokens, "dtype", None) == np.uint8 else jnp.int32
+            self.tokens = jnp.asarray(tokens, dtype=dt)
+            self.pages = None
         self._arrays = None
+
+    @classmethod
+    def from_pages(cls, pages, n, *, total_tokens, page_step=_WINDOW_PAGE):
+        obj = cls.__new__(cls)
+        obj.width = int(n)
+        obj.n = int(total_tokens) - obj.width
+        obj.page_step = int(page_step)
+        obj.paged = True
+        obj._raw = None
+        obj.pages = tuple(jnp.asarray(pg) for pg in pages)
+        obj._arrays = None
+        return obj
 
     @property
     def arrays(self):
         if self._arrays is None:
-            self._arrays = self.take(jnp.arange(self.n))
+            if self.n >= _INT32_LIMIT:
+                raise ValueError(f"cannot materialise all {self.n:,} windows at once")
+            self._arrays = self.take(np.arange(self.n, dtype=np.int64) if self.paged else jnp.arange(self.n))
         return self._arrays
 
+    def take_pairs(self, pairs):
+        return _slice_window_pages_pairs(self.pages, self.width, pairs)
+
     def take(self, idx):
+        if self.paged:
+            arr = np.asarray(idx, dtype=np.int64)
+            if arr.ndim == 0:
+                q, r = divmod(int(arr), self.page_step)
+                return self.take_pairs(jnp.array([q, r], dtype=jnp.int32))
+            pairs = np.stack([arr // self.page_step, arr % self.page_step], axis=-1).astype(np.int32)
+            return self.take_pairs(jnp.asarray(pairs))
         n = self.width
 
         def one(k):
-            x = jax.lax.dynamic_slice(self.tokens, (k,), (n,))
-            y = jax.lax.dynamic_slice(self.tokens, (k + 1,), (n,))
+            x = jax.lax.dynamic_slice(self.tokens, (k,), (n,)).astype(jnp.int32)
+            y = jax.lax.dynamic_slice(self.tokens, (k + 1,), (n,)).astype(jnp.int32)
             return (x[0], y[0]) if n == 1 else (x, y)
 
-        return jax.vmap(one)(jnp.asarray(idx))
+        idx = jnp.asarray(idx)
+        if idx.ndim == 0:
+            return one(idx)
+        return jax.vmap(one)(idx)
 
 
 def expect_data(D, fn, cx, tag):
     """E[row ~ D] fn(row): the mean over all rows, or over a fresh minibatch in stochastic solvers."""
     if cx.step is not None and cx.batch and cx.batch < D.n:
-        idx = jax.random.randint(cx.noise_key(tag), (int(cx.batch),), 0, D.n)
+        idx = _sample_rows(D, cx.noise_key(tag), int(cx.batch))
     elif cx.measure and cx.measure < D.n:
         # measure N: a FIXED subsample, so the measured objective is deterministic;
         # chunked like the full path, so memory stays bounded for any N
         key = jax.random.fold_in(cx.noise_key(tag), 1217)
-        idx = jax.random.randint(key, (int(cx.measure),), 0, D.n)
+        idx = _sample_rows(D, key, int(cx.measure))
         if int(cx.measure) > CHUNK:
-            return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: jnp.asarray(fn(cx.push(k), *D.take(k)))),
+            return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: jnp.asarray(fn(cx.push(k), *_take_rows(D, k)))),
                                         idx, batch_size=CHUNK), axis=0)
     else:
+        if D.n >= _INT32_LIMIT:
+            raise ValueError(f"data set has {D.n:,} rows (>= 2^31): use a minibatch ('batch B') or 'measure N'")
         idx = jnp.arange(D.n)
         if D.n > CHUNK_ROWS:      # bound memory: vectorise in chunks, recompute in the backward pass
-            return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: jnp.asarray(fn(cx.push(k), *D.take(k)))), idx,
+            return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: jnp.asarray(fn(cx.push(k), *_take_rows(D, k)))), idx,
                                         batch_size=CHUNK), axis=0)
-    vals = jax.vmap(lambda k, *row: jnp.asarray(fn(cx.push(k), *row)))(idx, *D.take(idx))
+    vals = jax.vmap(lambda k, *row: jnp.asarray(fn(cx.push(k), *row)))(idx, *_take_rows(D, idx))
     return jnp.mean(vals, axis=0)
 
 
@@ -1355,11 +1484,14 @@ def split(d, frac, part, seed=0):
         # contiguous, with the straddling windows dropped, so no test target
         # ever appears in a training window (SEL-7); each part is again a
         # window set, so splitting it again stays contiguous (SEL-18)
-        toks = d.tokens[:cut] if part == "train" else d.tokens[cut:]
-        if toks.shape[0] > d.width:
-            return Windows(toks, d.width)
-        idx = np.arange(0, max(cut - d.width, 0)) if part == "train" else np.arange(cut, n)
-        return Data(*d.take(jnp.asarray(idx)))
+        raw = d._raw if d.paged else d.tokens
+        if raw is None:
+            raise ValueError("cannot split a virtual paged Windows without a backing token stream")
+        toks = raw[:cut] if part == "train" else raw[cut:]
+        if len(toks) > d.width:
+            return Windows(toks, d.width, page_step=d.page_step)
+        idx = np.arange(0, max(cut - d.width, 0), dtype=np.int64) if part == "train" else np.arange(cut, n, dtype=np.int64)
+        return Data(*d.take(idx if d.paged else jnp.asarray(idx)))
     order = np.random.default_rng(seed).permutation(n)
     idx = order[:cut] if part == "train" else order[cut:]
     if isinstance(d, Data):
@@ -1369,18 +1501,78 @@ def split(d, frac, part, seed=0):
 
 # ---- loaders (paths relative to base_dir) ------------------------------------------
 
+def _encode_char_text(raw: str):
+    vocab = sorted(set(raw))
+    index = {t: i for i, t in enumerate(vocab)}
+    dt = np.uint8 if (len(raw) >= _LARGE_CHAR_STREAM and len(vocab) <= 256) else np.int32
+    if raw and all(ord(c) < 256 for c in vocab):
+        lut = np.zeros(256, dtype=dt)
+        for c, i in index.items():
+            lut[ord(c)] = i
+        ids = np.empty(len(raw), dtype=dt)
+        step = 1 << 24
+        for pos in range(0, len(raw), step):
+            chunk = raw[pos : pos + step]
+            ids[pos : pos + len(chunk)] = lut[np.frombuffer(chunk.encode("latin-1"), dtype=np.uint8)]
+        return vocab, index, ids
+    return vocab, index, np.fromiter((index[c] for c in raw), dtype=dt, count=len(raw))
+
+
+def _stream_char_file(path):
+    vocab_set = set()
+    total = 0
+    step = 1 << 24
+    with open(path, encoding="utf-8") as fh:
+        while True:
+            chunk = fh.read(step)
+            if not chunk:
+                break
+            vocab_set.update(chunk)
+            total += len(chunk)
+    vocab = sorted(vocab_set)
+    index = {t: i for i, t in enumerate(vocab)}
+    dt = np.uint8 if len(vocab) <= 256 else np.int32
+    lut = None
+    if all(ord(c) < 256 for c in vocab):
+        lut = np.zeros(256, dtype=dt)
+        for c, i in index.items():
+            lut[ord(c)] = i
+    ids = np.empty(total, dtype=dt)
+    pos = 0
+    with open(path, encoding="utf-8") as fh:
+        while True:
+            chunk = fh.read(step)
+            if not chunk:
+                break
+            m = len(chunk)
+            if lut is not None:
+                ids[pos : pos + m] = lut[np.frombuffer(chunk.encode("latin-1"), dtype=np.uint8)]
+            else:
+                ids[pos : pos + m] = np.fromiter((index[c] for c in chunk), dtype=dt, count=m)
+            pos += m
+    return vocab, index, ids
+
+
 class Corpus:
-    def __init__(self, tokens, level):
-        self.level, self.vocab = level, sorted(set(tokens))
-        index = {t: i for i, t in enumerate(self.vocab)}
-        self.ids = np.array([index[t] for t in tokens], dtype=np.int32)
+    def __init__(self, tokens, level, *, _precomputed=None):
+        self.level = level
+        if _precomputed is not None:
+            self.vocab, self.index, self.ids = _precomputed
+        elif level == "char" and isinstance(tokens, str):
+            self.vocab, self.index, self.ids = _encode_char_text(tokens)
+        else:
+            self.vocab = sorted(set(tokens))
+            self.index = {t: i for i, t in enumerate(self.vocab)}
+            self.ids = np.array([self.index[t] for t in tokens], dtype=np.int32)
 
 
 def read_text(path, level="char"):
     import re
+    if level == "char" and os.path.getsize(path) >= _LARGE_CHAR_STREAM:
+        return Corpus(None, "char", _precomputed=_stream_char_file(path))
     with open(path, encoding="utf-8") as fh:
         raw = fh.read()
-    return Corpus(list(raw) if level == "char" else re.findall(r"\w+|[^\w\s]", raw), level)
+    return Corpus(raw if level == "char" else re.findall(r"\w+|[^\w\s]", raw), level)
 
 
 CORPORA = {"tinyshakespeare": (

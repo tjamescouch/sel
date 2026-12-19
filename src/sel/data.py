@@ -21,6 +21,8 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from ._prelude import (_INT32_LIMIT, _LARGE_CHAR_STREAM, _WINDOW_PAGE, _build_window_pages,
+                       _encode_char_text, _slice_window_pages_pairs, _stream_char_file)
 from .values import DataSet, SelError
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp"}
@@ -32,31 +34,68 @@ class WindowSet(DataSet):
     """Every window of n consecutive tokens and the n tokens one step later.
 
     Rows are cut from the token stream on demand, so a large corpus is never
-    copied into an N x n array.
+    copied into an N x n array. Streams of 2^31 or more tokens are paged into
+    2^30-token overlapping slabs so 32-bit JAX (SEL_F32=1) never overflows
+    signed int32 indices.
     """
 
-    def __init__(self, tokens, n: int):
-        self.tokens = jnp.asarray(tokens, dtype=jnp.int32)
+    def __init__(self, tokens, n: int, *, page_step: int = _WINDOW_PAGE):
         self.width = int(n)
-        if self.tokens.shape[0] <= n:
-            raise SelError(f"the corpus has {self.tokens.shape[0]} tokens; windows of {n} need more")
-        self.n = int(self.tokens.shape[0] - n)
+        total = len(tokens)
+        if total <= self.width:
+            raise SelError(f"the corpus has {total} tokens; windows of {n} need more")
+        self.n = int(total - self.width)
+        self.page_step = int(page_step)
+        self.paged = bool(total >= _INT32_LIMIT or (self.page_step != _WINDOW_PAGE and self.page_step < self.n))
+        if self.paged:
+            self._raw = tokens
+            _, self.page_step, self.pages = _build_window_pages(tokens, self.width, self.page_step)
+        else:
+            dt = jnp.uint8 if getattr(tokens, "dtype", None) == np.uint8 else jnp.int32
+            self.tokens = jnp.asarray(tokens, dtype=dt)
+            self.pages = None
         self._arrays = None
+
+    @classmethod
+    def from_pages(cls, pages, n: int, *, total_tokens: int, page_step: int = _WINDOW_PAGE) -> WindowSet:
+        if int(total_tokens) <= int(n):
+            raise SelError(f"the corpus has {total_tokens} tokens; windows of {n} need more")
+        obj = cls.__new__(cls)
+        obj.width = int(n)
+        obj.n = int(total_tokens) - obj.width
+        obj.page_step = int(page_step)
+        obj.paged = True
+        obj._raw = None
+        obj.pages = tuple(jnp.asarray(pg) for pg in pages)
+        obj._arrays = None
+        return obj
 
     @property
     def arrays(self):
         # materialised only if someone actually reads the rows wholesale
         # (train/test splits stay lazy window sets -- SEL-18)
         if self._arrays is None:
-            self._arrays = self.take(jnp.arange(self.n))
+            if self.n >= _INT32_LIMIT:
+                raise SelError(f"cannot materialise all {self.n:,} windows at once")
+            self._arrays = self.take(np.arange(self.n, dtype=np.int64) if self.paged else jnp.arange(self.n))
         return self._arrays
 
+    def take_pairs(self, pairs):
+        return _slice_window_pages_pairs(self.pages, self.width, pairs)
+
     def take(self, idx):
+        if self.paged:
+            arr = np.asarray(idx, dtype=np.int64)
+            if arr.ndim == 0:
+                q, r = divmod(int(arr), self.page_step)
+                return self.take_pairs(jnp.array([q, r], dtype=jnp.int32))
+            pairs = np.stack([arr // self.page_step, arr % self.page_step], axis=-1).astype(np.int32)
+            return self.take_pairs(jnp.asarray(pairs))
         n = self.width
 
         def one(k):
-            x = jax.lax.dynamic_slice(self.tokens, (k,), (n,))
-            y = jax.lax.dynamic_slice(self.tokens, (k + 1,), (n,))
+            x = jax.lax.dynamic_slice(self.tokens, (k,), (n,)).astype(jnp.int32)
+            y = jax.lax.dynamic_slice(self.tokens, (k + 1,), (n,)).astype(jnp.int32)
             return (x[0], y[0]) if n == 1 else (x, y)
 
         idx = jnp.asarray(idx)
@@ -65,7 +104,7 @@ class WindowSet(DataSet):
         return jax.vmap(one)(idx)
 
     def first(self):
-        return tuple(a[0] for a in self.take(jnp.arange(1)))
+        return tuple(a[0] for a in self.take(np.arange(1, dtype=np.int64) if self.paged else jnp.arange(1)))
 
     def __repr__(self) -> str:
         return f"<{self.n} windows of {self.width} tokens>"
@@ -76,11 +115,16 @@ class WindowSet(DataSet):
 class Corpus:
     """A tokenised text: integer ids plus the vocabulary that decodes them."""
 
-    def __init__(self, tokens: list, level: str):
+    def __init__(self, tokens, level: str, *, _precomputed=None):
         self.level = level
-        self.vocab = sorted(set(tokens))
-        self.index = {t: i for i, t in enumerate(self.vocab)}
-        self.ids = np.array([self.index[t] for t in tokens], dtype=np.int32)
+        if _precomputed is not None:
+            self.vocab, self.index, self.ids = _precomputed
+        elif level == "char" and isinstance(tokens, str):
+            self.vocab, self.index, self.ids = _encode_char_text(tokens)
+        else:
+            self.vocab = sorted(set(tokens))
+            self.index = {t: i for i, t in enumerate(self.vocab)}
+            self.ids = np.array([self.index[t] for t in tokens], dtype=np.int32)
 
     def __len__(self) -> int:
         return len(self.ids)
@@ -159,9 +203,11 @@ def read_corpus(name: str, level: str = "char") -> Corpus:
 def read_text(path, level: str = "char") -> Corpus:
     if level not in ("char", "word"):
         raise SelError('text(path, level): level is "char" or "word"')
+    if level == "char" and os.path.getsize(path) >= _LARGE_CHAR_STREAM:
+        return Corpus(None, "char", _precomputed=_stream_char_file(path))
     with open(path, encoding="utf-8") as fh:
         raw = fh.read()
-    return Corpus(list(raw) if level == "char" else _words(raw), level)
+    return Corpus(raw if level == "char" else _words(raw), level)
 
 
 def windows(source, n) -> DataSet:
@@ -270,11 +316,14 @@ def _split(d, frac, part: str, seed: int = 0):
         # windows that would straddle the cut. The part is again a window set
         # over its slice of the stream, so splitting it again stays contiguous
         # instead of shuffling overlapping rows (SEL-18)
-        toks = d.tokens[:cut] if part == "train" else d.tokens[cut:]
-        if toks.shape[0] > d.width:
-            return WindowSet(toks, d.width)
-        idx = np.arange(0, max(cut - d.width, 0)) if part == "train" else np.arange(cut, n)
-        return DataSet(*d.take(jnp.asarray(idx)))
+        raw = d._raw if d.paged else d.tokens
+        if raw is None:
+            raise SelError("cannot split a virtual paged WindowSet without a backing token stream")
+        toks = raw[:cut] if part == "train" else raw[cut:]
+        if len(toks) > d.width:
+            return WindowSet(toks, d.width, page_step=d.page_step)
+        idx = np.arange(0, max(cut - d.width, 0), dtype=np.int64) if part == "train" else np.arange(cut, n, dtype=np.int64)
+        return DataSet(*d.take(idx if d.paged else jnp.asarray(idx)))
     order = np.random.default_rng(seed).permutation(n)
     idx = order[:cut] if part == "train" else order[cut:]
     if isinstance(d, DataSet):

@@ -28,7 +28,8 @@ import jax.numpy as jnp
 import numpy as np
 
 from . import nodes as N
-from ._prelude import EAGER_SCAN_FAILS, holds_trace, outside_any_trace
+from ._prelude import (EAGER_SCAN_FAILS, _INT32_LIMIT, _fold_ctx, _sample_rows, _take_rows,
+                       holds_trace, outside_any_trace)
 from .printer import to_ascii
 from .values import (UNKNOWN, Builtin, ChebFn, Closure, Compose, DataSet, DerivFn, Discrete,
                      Distribution, DrawFn, Env, FanOut, Fn, LogDensity, ModuleCtor, ModuleInstance,
@@ -113,7 +114,7 @@ class NeedsValues(Exception):
 
 def holds_tracer(d: DataSet) -> bool:
     """Data built inside a trace belongs to it and must not outlive it."""
-    columns = d.tokens if hasattr(d, "tokens") else d.arrays
+    columns = d.pages if getattr(d, "paged", False) else (d.tokens if hasattr(d, "tokens") else d.arrays)
     return any(isinstance(a, jax.core.Tracer) for a in jax.tree_util.tree_leaves(columns))
 
 
@@ -584,7 +585,7 @@ class Evaluator:
         key = self.step_key if self.step_key is not None else jax.random.PRNGKey(int(self.store.seed))
         key = jax.random.fold_in(key, zlib.crc32(tag.encode()) % (2 ** 31))
         for k in self.noise_ctx:
-            key = jax.random.fold_in(key, k)
+            key = _fold_ctx(key, k)
         return key
 
     def solve(self, sel: Selection, via=None, fresh: bool = False, start: dict | None = None,
@@ -932,9 +933,9 @@ class Evaluator:
         key = jax.random.fold_in(jax.random.PRNGKey(int(self.store.seed)), 7919)
         key = jax.random.fold_in(key, int(site))
         for k in self.noise_ctx:
-            key = jax.random.fold_in(key, k)
+            key = _fold_ctx(key, k)
         for k in self.draw_ctx:
-            key = jax.random.fold_in(key, k)
+            key = _fold_ctx(key, k)
         return key
 
     def _draw_maps(self):
@@ -1617,21 +1618,24 @@ class Evaluator:
 
             if self.step_key is not None and self.batch and self.batch < dist.n:
                 # stochastic solvers: a fresh minibatch each step
-                idx = jax.random.randint(self.noise_key(f"batch|{src(body)}"), (int(self.batch),), 0, dist.n)
+                idx = _sample_rows(dist, self.noise_key(f"batch|{src(body)}"), int(self.batch))
             elif self.measure and self.measure < dist.n:
                 # measure N: a FIXED subsample, so the measured objective is deterministic;
                 # chunked like the full path, so memory stays bounded for any N
                 key = jax.random.fold_in(self.noise_key(f"batch|{src(body)}"), 1217)
-                idx = jax.random.randint(key, (int(self.measure),), 0, dist.n)
+                idx = _sample_rows(dist, key, int(self.measure))
                 if int(self.measure) > self.chunk:
-                    return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: per_row(k, *dist.take(k))), idx,
+                    return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: per_row(k, *_take_rows(dist, k))), idx,
                                                 batch_size=self.chunk), axis=0)
             else:
+                if dist.n >= _INT32_LIMIT:
+                    raise SelError(f"data set has {dist.n:,} rows (>= 2^31): "
+                                   "use a minibatch ('batch B') or 'measure N'")
                 idx = jnp.arange(dist.n)
                 if dist.n > CHUNK_ROWS:      # bound memory: chunks, recomputed in the backward pass
-                    return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: per_row(k, *dist.take(k))), idx,
+                    return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: per_row(k, *_take_rows(dist, k))), idx,
                                                 batch_size=self.chunk), axis=0)
-            return jnp.mean(jax.vmap(per_row)(idx, *dist.take(idx)), axis=0)
+            return jnp.mean(jax.vmap(per_row)(idx, *_take_rows(dist, idx)), axis=0)
 
         if isinstance(dist, Discrete):
             n = jnp.shape(dist.probs)[0]
