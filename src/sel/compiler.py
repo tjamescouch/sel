@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 
 from . import nodes as N
-from .evaluator import Let, group_defs, lag_of, push_where, src, walk
+from .evaluator import Let, group_defs, lag_of, one_definition, push_where, src, walk
 from .parser import parse
 from .values import SelError
 
@@ -1000,6 +1000,7 @@ class Compiler:
         for nm in names:
             defs = groups[nm]
             defs = defs if isinstance(defs, tuple) else (defs,)
+            one_definition(nm, defs, CompileError)
             general = [d for d in defs if d.index and all(isinstance(i, (N.Name, N.BindIn)) for i in d.index)]
             bases = sorted((d for d in defs if d not in general),
                            key=lambda d: int(d.index[0].text) if isinstance(d.index[0], N.Num) else 0)
@@ -1085,6 +1086,7 @@ class Compiler:
             sc.syms[m] = Sym(py, "tensor")
 
     def recurrence(self, name, defs, sc: Scope, py: str):
+        one_definition(name, defs, CompileError)
         general = [d for d in defs if all(isinstance(i, (N.Name, N.BindIn)) for i in d.index)]
         bases = sorted((d for d in defs if d not in general), key=lambda d: int(d.index[0].text))
         g = general[0]
