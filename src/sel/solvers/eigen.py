@@ -203,15 +203,24 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
                        f"{int(np.sum(neg_hard | (neg & absent)))} direction(s) the "
                        "norm does not constrain")
         C = A01 @ u0                       # coupling, in A00's eigenbasis
-        # "positive curvature" must be judged against the PROBLEM's
-        # scale, not only s0max: when every null-direction curvature is
-        # rounding, s0max is rounding too, and a +1e-16 then counted as
-        # positive -- the coupling test above was skipped and the
-        # elimination divided by that noise, so some unbounded problems
-        # with a linear coupling converged (review F131). The anorm
-        # term keeps rounding-scale curvature in the FLAT band, where
-        # the coupling refusals see it.
-        pos0 = s0 > 1e-12 * (max(s0max, 1e-2 * anorm) + 1e-300)
+        # "positive curvature" must clear the matrix's own rounding
+        # floor: when every null-direction curvature is rounding, s0max
+        # is rounding too, and a +1e-16 then counted as positive -- the
+        # coupling test below was skipped and the elimination divided
+        # by that noise, so some unbounded problems with a linear
+        # coupling converged (review F131). The floor is eps*anorm, the
+        # size of cancellation noise in the projected block: s0max at
+        # or under it means every curvature is noise and ALL stay flat,
+        # where the coupling refusals see them. Above the floor the
+        # original relative rule stands -- aufbau's z3d carries real
+        # curvatures of 1e-13 against an anorm of 884 (4700x the
+        # floor), and a bar at any fixed fraction of anorm would throw
+        # them away and move the answer by 4e-6 (CI caught exactly
+        # that).
+        if s0max <= 10.0 * np.finfo(float).eps * anorm:
+            pos0 = np.zeros_like(s0, dtype=bool)
+        else:
+            pos0 = s0 > 1e-12 * (s0max + 1e-300)
         flat = ~pos0 & ~neg
         cpl2 = np.einsum("ij,ij->j", C, C)
         coupled_hard = cpl2 > (1e-4 * anorm) ** 2
