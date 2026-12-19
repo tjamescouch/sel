@@ -20,6 +20,8 @@ FREE_METHODS = {"grid", "nelder"}
 EIGEN_METHODS = {"eigen"}                   # dense generalized eigensolve
 SADDLE_METHODS = {"eg"}                     # extragradient: min-max games only
 SELECTING = {"argmin", "argmax"}
+OPTIONS = ("batch", "seeds", "disc", "samples", "iterations", "steps", "start", "inner",
+           "warmup", "decay", "measure", "quad")     # what may follow the solver on a via line
 
 
 # ---------------------------------------------------------------- strategies
@@ -166,7 +168,8 @@ def strategy_plan(ev, label: str, via, origin=_ANY_ORIGIN) -> Plan:
         elif opt.key == "inner":
             pass            # inner strategies are chosen by the inner selection's own label
         else:
-            raise SelError(f"unknown strategy option '{opt.key}'")
+            raise SelError(f"unknown strategy option '{opt.key}'; available: "
+                           + ", ".join(sorted(OPTIONS)))
     if plan.steps is not None and plan.method != "rule":
         raise SelError("'steps' sets the step count of a step rule (via rule(step) steps 500); "
                        "adam and sgd take it as their second argument (via adam(lr, steps)), "

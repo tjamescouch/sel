@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The cheat sheet is generated** ([CHEATSHEET.md](CHEATSHEET.md), and a
+  one-page PDF with each release). Every row is parsed, round-tripped and run
+  against its mathematics by the tests, so it fails instead of drifting. An
+  unknown option on a `via` line now lists the ones there are.
+
 - **`w.problem` keeps the solved problem open for questions**: the objective
   and the constraint violation at any point, the curvature the saddle verdict
   rests on, and the squared differences in the objective at the answer.
