@@ -6,7 +6,7 @@
 --
 -- dx, dy, dz: one unit direction per pixel (run.py makes them).
 
--- math: \operatorname{smin}_k(a,b)=\min(a,b)-\frac{\max(k-|a-b|,0)^2}{4k},\qquad t_{j}=t_{j-1}+0.9\,d(o+t_{j-1}r),\qquad n=\frac{\nabla d}{\lVert\nabla d\rVert}
+-- math: \mathrm{smin}_k(a,b)=\min(a,b)-\frac{\max(k-|a-b|,0)^2}{4k},\qquad t_{j}=t_{j-1}+0.9\,d(o+t_{j-1}r),\qquad n=\frac{\nabla d}{\lVert\nabla d\rVert}
 
 clamp(t, lo, hi) = max(lo, min(hi, t))
 smin(a, b, k) = min(a, b) - max(k - abs(a - b), 0.0)^2 / (4.0 * k)

@@ -5,7 +5,7 @@ mechanics. The trick that makes it one smooth selection is **perimetric
 coordinates** (Pekeris 1958): $x = -r_1+r_2+r_{12}$,
 $y = r_1-r_2+r_{12}$, $z = r_1+r_2-r_{12}$ turn the triangle
 inequalities into a box $x,y,z \ge 0$, and the volume element
-$r_1 r_2 r_{12}\,dx\,dy\,dz$ **cancels every Coulomb singularity** —
+$`r_1 r_2 r_{12}\,dx\,dy\,dz`$ **cancels every Coulomb singularity** —
 both nuclear cusps and the electron–electron cusp — leaving a
 polynomial-weighted integrand a Chebyshev basis can love.
 
@@ -46,7 +46,7 @@ python examples/files/helium/run.py          # ~8 min; writes helium.png
   216-coefficient basis, and the test asserts the sign: a variational
   energy must sit above the exact one.
 - **The experiment**: the first ionization energy
-  $\chi = (E_{\mathrm{He}^+} - E)\,\mu/m_e$ = 24.5881 eV against the
+  $`\chi = (E_{\mathrm{He}^+} - E)\,\mu/m_e`$ = 24.5881 eV against the
   measured 24.587389 — the small remainder is mass polarization,
   relativity and QED, none of which this functional contains.
 - **H⁻ is bound, by correlation alone**: without correlation the best

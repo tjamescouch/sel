@@ -6,7 +6,7 @@ and the program that follows them to a picture is sel as well: the walk along
 each ray, the shadows and the colours.
 
 ```math
-\operatorname{smin}_k(a,b)=\min(a,b)-\frac{\max(k-|a-b|,0)^2}{4k},\qquad
+\mathrm{smin}_k(a,b)=\min(a,b)-\frac{\max(k-|a-b|,0)^2}{4k},\qquad
 t_{j}=t_{j-1}+0.9\,d(o+t_{j-1}r),\qquad n=\frac{\nabla d}{\lVert\nabla d\rVert}
 ```
 

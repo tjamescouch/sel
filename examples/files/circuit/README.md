@@ -31,7 +31,7 @@ op = @[v: [nf]] 0.5 * sum(g * (B v)^2) - sum(I * v)
 
 * **`bridge.sel` -- Millar 1951.** For voltage-controlled monotone
   elements the operating point minimises the circuit's *co-content*: half
-  $g\,(\Delta v)^2$ per resistor plus $\int i\,dv$ per diode -- and
+  $`g\,(\Delta v)^2`$ per resistor plus $`\int i\,dv`$ per diode -- and
   Shockley's law makes the diode term convex, so a full diode bridge
   solves with a convergence certificate. The checks assemble Kirchhoff's
   law directly (`|KCL| = 6e-11`) and reproduce the folklore: **scipy's

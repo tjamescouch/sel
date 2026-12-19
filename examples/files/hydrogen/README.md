@@ -45,7 +45,7 @@ python examples/files/hydrogen/run.py          # ~15 s; writes hydrogen.png
   $g_e=2$ it gives 1418.8, so the line visibly *sees* the electron's
   anomalous magnetic moment (the test asserts the anomalous value is
   the closer one).
-- **Polarizability** $-2E^{(2)} = 4.500000\,a_0^3$ vs the exact $9/2$
+- **Polarizability** $`-2E^{(2)} = 4.500000\,a_0^3`$ vs the exact $9/2$
   (0.667 Å³), to 2e-5.
 
 A note on the ansatz: the envelope that pins $u$ at both ends is divided

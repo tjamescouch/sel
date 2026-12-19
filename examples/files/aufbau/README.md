@@ -1,7 +1,7 @@
 # The shells, and why 4s fills before 3d
 
 Every orbital $(n, l)$ of hydrogen is one selection: minimise the radial
-energy at angular momentum $l$, orthogonal to the same-$l$ states below.
+energy at angular momentum $l$, orthogonal to the states below it with the same $l$.
 For the bare Coulomb potential every $l$ at the same $n$ lands on
 $E = -1/(2n^2)$ — the accidental degeneracy, reproduced here to 1e-7
 across eight states up to 4f. Then screen the nucleus (charge $Z_c$ up
@@ -31,7 +31,7 @@ divided by its own maximum to stay O(1).
 Every rung is a quadratic energy with a unit norm and orthogonality to
 the states below — exactly a generalized eigenproblem — so twelve of
 the fifteen are solved `via eigen`: the global optimum of the discrete
-problem, no starting sketch, no iteration. The three high-$l$ rungs
+problem, no starting sketch, no iteration. The three rungs at high $l$
 (c3d, c4f, z3d) stay on `newton`: their $r^3$ and $r^4$ envelopes
 leave the norm form with numerically null directions, and the eigen
 witness **refuses to certify** them by name. The caveat is the
@@ -60,8 +60,8 @@ python examples/files/aufbau/run.py          # ~45 s; writes aufbau.png
   matters: the raw 16,000-point FD value for the deep 1s is 7e-3 *above*
   the variational solve, and the extrapolation closes exactly that gap;
   the solve was right and the naive yardstick was not.
-- **Penetration orders the split shell**: $E_{3s} < E_{3p} < E_{3d}$,
-  and the inversion $E_{4s} = -0.0932 < E_{3d} = -0.0769$ — while the
+- **Penetration orders the split shell**: $`E_{3s} \lt E_{3p} \lt E_{3d}`$,
+  and the inversion $`E_{4s} = -0.0932 \lt E_{3d} = -0.0769`$ — while the
   Coulomb column keeps 4s a full shell above 3d.
 - Every witness is converged, and every rung solved `via eigen` or
   `via newton` on an $l \le 1$ envelope is *certified* (no caveats),
