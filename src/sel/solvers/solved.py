@@ -134,21 +134,24 @@ class SolvedProblem:
 
     def residuals(self) -> list:
         """[(expression, values)]: every squared difference in the objective,
-        at the answer. y - X w from ||y - X w||^2 or sum((y - X w)^2), and one
+        at the answer, once for each place it is used. y - X w from ||y - X w||^2 or sum((y - X w)^2), and one
         value per row or index from a sum or an average of (y - f(x))^2."""
-        found, seen = [], set()
+        found = []
         with precision_scope(self._x64), self._ev.mode(tracing=False, **self._modes):
-            for tree, env in call_bodies(self._ev, self._pb.node.body, self._env):
+            for tree, env in call_bodies(self._ev, self._pb.node.body, self._env,
+                                         every_call=True):
                 for e, around in _squared_differences(tree):
-                    text = src(e)
-                    if text in seen or env is None:
+                    if env is None:
                         continue
                     try:
                         v = np.asarray(_over(self._ev, e, around, env), dtype=np.float64)
                     except Exception:
                         continue        # reads a local name that is not visible here
-                    seen.add(text)
-                    if v.size > 1:
+                    text = src(e)
+                    # the same text can be two residuals (a helper called on
+                    # two data sets): only the same numbers make it a repeat
+                    if v.size > 1 and not any(t == text and np.array_equal(v, u, equal_nan=True)
+                                              for t, u in found):
                         found.append((text, v))
         return found
 
@@ -160,6 +163,13 @@ def _squared_differences(tree):
     def is_two(e):
         return isinstance(e, N.Num) and float(e.text) == 2.0
 
+    def subtracts(e):
+        """y - f, in whatever order its terms are written: y - a x + b."""
+        if isinstance(e, N.Neg):
+            return True
+        return isinstance(e, N.BinOp) and (e.op == "-" or e.op == "+" and (
+            subtracts(e.left) or subtracts(e.right)))
+
     def visit(e, around):
         if isinstance(e, N.Binder):
             if e.kind not in ("sum", "E"):
@@ -169,7 +179,7 @@ def _squared_differences(tree):
             base = e.left
             if isinstance(base, N.Norm) and base.sub in (None, "2"):
                 base = base.expr
-            if isinstance(base, N.BinOp) and base.op == "-":
+            if isinstance(base, N.BinOp) and subtracts(base):
                 out.append((base, around))
         if hasattr(e, "__dataclass_fields__"):
             for f in e.__dataclass_fields__:

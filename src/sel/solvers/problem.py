@@ -49,15 +49,20 @@ def collect_params(node) -> list:
 KINKED = {"relu", "abs", "min", "max", "clip", "sign", "floor", "mod"}
 
 
-def call_bodies(ev, body, env) -> list:
+def call_bodies(ev, body, env, every_call: bool = False) -> list:
     """(tree, env) pairs: the body itself, then the bodies of the program-
     defined functions it calls, followed transitively (the seen set bounds the
     walk, so there is no depth limit to fall off -- SEL-23). The solver's
     syntax scans -- integrals, domains, kinks -- iterate over these, so moving
     an expression into a helper changes nothing (SEL-11). A call's evaluable
     arguments are bound to the helper's parameters, so a bound passed as an
-    argument (J(u, 10)) can still be read (SEL-23)."""
+    argument (J(u, 10)) can still be read (SEL-23).
+
+    `every_call` gives a body for each call, not one for each function:
+    fid(w, X, y) + fid(w, U, v) has two, with different arguments (F151). A
+    function is then not entered again from inside itself."""
     out, seen, seen_names = [(body, env)], set(), set()
+    inside = {id(env): frozenset()}     # env -> the functions entered to get there
     frontier = out
     while frontier:
         nxt = []
@@ -68,7 +73,7 @@ def call_bodies(ev, body, env) -> list:
                 # a bare name can hide a definition's whole body (s = int[...]
                 # referenced as s), so the syntax scans must read through it the
                 # way they read through helper calls; the thunk carries its Def
-                if isinstance(n, N.Name) and n.id not in seen_names:
+                if isinstance(n, N.Name) and (every_call or n.id not in seen_names):
                     seen_names.add(n.id)
                     v, e2 = None, e
                     while e2 is not None:
@@ -76,6 +81,10 @@ def call_bodies(ev, body, env) -> list:
                             v = e2.vars[n.id]
                             break
                         e2 = e2.parent
+                    if every_call:      # one helper's local name per call of it
+                        if (n.id, id(e2)) in seen_names:
+                            continue
+                        seen_names.add((n.id, id(e2)))
                     node = v.node if isinstance(v, Thunk) else None
                     if node is not None:
                         for d in (node if isinstance(node, tuple) else (node,)):
@@ -84,7 +93,8 @@ def call_bodies(ev, body, env) -> list:
                 fn = getattr(n, "fn", None)
                 if not (isinstance(n, (N.App, N.Call)) and isinstance(fn, N.Name)):
                     continue
-                if fn.id in seen:
+                entered = inside.get(id(e), frozenset())
+                if fn.id in (entered if every_call else seen):
                     continue
                 seen.add(fn.id)
                 try:
@@ -94,15 +104,17 @@ def call_bodies(ev, body, env) -> list:
                 if isinstance(v, Closure):
                     henv = v.env
                     bound = {}
-                    for p, a in zip(v.params, getattr(n, "args", ())):
+                    given = n.args if isinstance(n, N.Call) else (n.arg,)
+                    for p, a in zip(v.params, given):
                         try:
                             av = ev.value(ev.eval(a, e))
                             if not poison(av) and not isinstance(av, jax.core.Tracer):
                                 bound[p] = av
                         except Exception:
                             continue
-                    if bound:
+                    if bound or every_call:
                         henv = henv.child(bound)
+                    inside[id(henv)] = entered | {fn.id}
                     nxt.append((v.body, henv))
         out += nxt
         frontier = nxt

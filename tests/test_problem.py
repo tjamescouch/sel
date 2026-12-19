@@ -107,3 +107,30 @@ def test_residuals_take_the_ranges_the_sum_has():
     (_, r), = w.problem.residuals()
     a, b = float(w["a"]), float(w["b"])
     assert np.allclose(r, M[:, 1:] - a * M[:, :-1] - b, atol=1e-9)
+
+
+def test_residuals_of_one_helper_called_twice():
+    """F151: the second call was taken for a repeat of the first."""
+    rng = np.random.default_rng(2)
+    X, U = rng.normal(size=(6, 2)), rng.normal(size=(4, 2))
+    y, v = rng.normal(size=6), 50 + rng.normal(size=4)
+    src = ("fid(w, A, b) = ||b - A w||^2\n"
+           "fit = @[w: [2]] fid(w, X, y) + fid(w, U, v) + fid(w, X, y)\n")
+    w = sel.Program(src, data=dict(X=X, y=y, U=U, v=v)).run("fit")
+    got = [r for _, r in w.problem.residuals()]
+    assert len(got) == 2                    # the repeat is one residual
+    assert np.allclose(got[0], y - X @ w["w"]) and np.allclose(got[1], v - U @ w["w"])
+
+
+@pytest.mark.parametrize("line", ["y[i] - a x[i] + b", "b + y[i] - a x[i]",
+                                  "b - (a x[i] - y[i])", "-(a x[i]) + (b + y[i])"])
+def test_residuals_whatever_the_order_of_the_terms(line):
+    x, y = np.arange(5.0), np.array([1.0, 2, 4, 3, 7])
+    w = sel.Program(f"fit = @[a: R, b: R] +[i] ({line})^2\n", data=dict(x=x, y=y)).run("fit")
+    (_, r), = w.problem.residuals()
+    assert np.allclose(r, y - w["a"] * x + w["b"])
+
+
+def test_a_sum_squared_is_no_residual():
+    w = sel.Program("fit = @[a: [3]] +[i] (a[i] + 1)^2\n").run("fit")
+    assert w.problem.residuals() == []
