@@ -585,9 +585,10 @@ class Evaluator:
             key = jax.random.fold_in(key, k)
         return key
 
-    def solve(self, sel: Selection, via=None, fresh: bool = False, start: dict | None = None):
+    def solve(self, sel: Selection, via=None, fresh: bool = False, start: dict | None = None,
+              held=None):
         from .solvers import solve
-        return solve(self, sel, via=via, fresh=fresh, start=start)
+        return solve(self, sel, via=via, fresh=fresh, start=start, held=held)
 
     def scalar(self, v, label: str):
         v = self.value(v)

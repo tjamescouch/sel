@@ -15,9 +15,10 @@ from ..evaluator import Let, group_defs, poison, push_where, src, walk
 from ..values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, Fn, Range, SelError,
                      Selection, Slot, SlotRef, Thunk, Uninit, Witness)
 from .eigen import eigen_note, eigen_solve
-from .plan import FREE_METHODS, GRADIENT_METHODS, Plan, SADDLE_METHODS, STOCHASTIC, describe, strategy_plan
+from .plan import EIGEN_METHODS, FREE_METHODS, GRADIENT_METHODS, Plan, SADDLE_METHODS, STOCHASTIC, describe, strategy_plan
 from .problem import Group, apply_start, box_bounds, call_bodies, declare, is_quadratic, is_saddle, nonsmooth_parts, setup
-from .methods import NEWTON_DENSE_MAX, _CONSTRAINED, _DEPTH, maybe_jit, bounds_saddle_check, constrained, derivative_free, grad_converged, lbfgs
+from .methods import NEWTON_DENSE_MAX, _CONSTRAINED, _DEPTH, maybe_jit, bounds_saddle_check, constrained, derivative_free, grad_converged, lbfgs, measure_at
+from .solved import SolvedProblem
 from .rules import make_rule_solver, rule_apply, rule_arity
 
 
@@ -63,15 +64,21 @@ def flat_tail(F, R, x, fx: float):
     return (move, v) if move <= 1e-3 * (1.0 + abs(fx)) else None
 
 
-def solve(ev, sel: Selection, via=None, fresh: bool = False, start: dict | None = None) -> Witness:
+def solve(ev, sel: Selection, via=None, fresh: bool = False, start: dict | None = None,
+          held: Witness | None = None) -> Witness:
+    """Solve a selection. With `held`, a float32 witness of the same selection,
+    do not solve: measure and judge its point in the precision in force."""
     if sel.witness is not None and via is None and not fresh:
         return sel.witness
     _DEPTH[0] += 1
     _CONSTRAINED.append(False)
     try:
         with ev.mode(discovery=False, tracing=False, touched=None, uninit=None, nested_seen=False):
-            w = _solve(ev, sel, via, start)
+            w = _solve(ev, sel, via, start, held)
         w.dtype = PRECISION.name          # the witness names its working precision
+        if held is not None:
+            w.dtype = ("solved in f32, certified in f64" if w.certified
+                       else "solved in f32, measured in f64")
     finally:
         _DEPTH[0] -= 1
         _CONSTRAINED.pop()
@@ -83,7 +90,8 @@ def solve(ev, sel: Selection, via=None, fresh: bool = False, start: dict | None 
     return w
 
 
-def _solve(ev, sel: Selection, via, start: dict | None = None) -> Witness:
+def _solve(ev, sel: Selection, via, start: dict | None = None,
+           held: Witness | None = None) -> Witness:
     label = sel.label or sel.node.kind
     plan = strategy_plan(ev, label, via, origin=sel.origin)
     if start:
@@ -96,8 +104,8 @@ def _solve(ev, sel: Selection, via, start: dict | None = None) -> Witness:
         modes["quad"] = plan.quad
     if modes:
         with ev.mode(**modes):
-            return _solve_plan(ev, sel, plan, label)
-    return _solve_plan(ev, sel, plan, label)
+            return _solve_plan(ev, sel, plan, label, held)
+    return _solve_plan(ev, sel, plan, label, held)
 
 
 def solve_saddle(ev, sel: Selection, plan: Plan, label: str) -> Witness:
@@ -594,7 +602,11 @@ def _equation_evidence(ev, node, env):
     return entries, ("; " + "; ".join(frags) if frags else "")
 
 
-def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
+def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
+                held: Witness | None = None) -> Witness:
+    if held is not None and held.point is None:
+        raise SelError(f"'{label}': certify: f64 cannot judge a min-max game; "
+                       "drop certify, or solve it with dtype: f64")
     if is_saddle(ev, sel.node, sel.env):
         return solve_saddle(ev, sel, plan, label)
     pb = setup(ev, sel, plan, label)
@@ -640,6 +652,13 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         raise SelError(f"'{label}': warmup and decay schedule the learning rate of adam or sgd; "
                        "a step rule writes its own schedule")
 
+    if held is not None and method in FREE_METHODS | EIGEN_METHODS:
+        raise SelError(
+            f"'{label}': certify: f64 judges a point by its gradient, and via {method} "
+            + ("does not produce one that passes by design" if method in FREE_METHODS
+               else "has its own float64 verdict")
+            + "; drop certify, or solve it with dtype: f64")
+
     rule_inner, solver_args = None, plan.args
     if method == "rule":
         if not plan.args:
@@ -651,10 +670,10 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
 
     bounds = box_bounds(ev, pb) if (pb.cons and method == "lbfgs" and not nested) else None
     starts, points, best = [], [], None
-    for seed in (plan.seeds or [None]):
+    for seed in ((plan.seeds or [None]) if held is None else [None]):
         if seed is None:
             xs = x0
-            if method in GRADIENT_METHODS:
+            if method in GRADIENT_METHODS and held is None:
                 # measure (stochastic only): trace F once on a fixed subsample, so this
                 # check and the final witness measurement avoid a full-data pass
                 with ev.mode(measure=plan.measure if method in STOCHASTIC else None):
@@ -672,7 +691,24 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
                 key, k = jax.random.split(key)
                 vals.append(s.initial(k, randomize=True))
             xs, _ = ravel_pytree([jnp.asarray(v, dtype=jnp.float64) for v in vals])
-        if bounds is not None:
+        if held is not None:
+            x, info = held.point, {}
+            if method not in STOCHASTIC:
+                x, info = measure_at(F, RES, Rval, held.point)
+            info["iterations"] = held.iterations
+            if method in STOCHASTIC:
+                eq, ineq = Rval(jnp.asarray(x, dtype=jnp.float64))
+                info["violation"] = float(max(jnp.max(jnp.abs(eq), initial=0.0),
+                                              jnp.max(ineq, initial=0.0), 0.0))
+                with ev.mode(measure=plan.measure):
+                    gn = float(jnp.linalg.norm(maybe_jit(jax.grad(F))(
+                        jnp.asarray(x, dtype=jnp.float64))))
+                info["grad_norm"], info["converged"] = gn, None
+            elif not held.converged:
+                # both precisions have to accept the point
+                info["converged"] = False
+                info["stop"] = "the float32 solve did not converge"
+        elif bounds is not None:
             # every constraint is a simple box bound: let L-BFGS-B project
             blist = list(zip(bounds[0], bounds[1]))
             xb = jnp.clip(jnp.asarray(xs, dtype=jnp.float64), bounds[0], bounds[1])
@@ -940,6 +976,13 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         caveats.append("non-smooth objective under a gradient method")
     if info.get("inner_mismatch"):
         caveats.append("inner solve mismatch")
+    if held is not None:
+        starts, distinct = held.starts, held.distinct
+        extra_ = [c for c in held.caveats if c not in caveats]
+        caveats.extend(extra_)
+        note += ("; solved in float32, then measured in float64 at that point, "
+                 "which the float64 pass does not move"
+                 + (f" (the float32 solve warned: {', '.join(extra_)})" if extra_ else ""))
     if (isinstance(inner_red, N.Binder) and inner_red.kind in ("min", "max")
             and inner_red.kind != {"argmin": "min", "min": "min",
                                    "argmax": "max", "max": "max"}[node.kind]):
@@ -1008,7 +1051,12 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str) -> Witness:
                    grad_norm=info.get("grad_norm"), starts=starts if len(starts) > 1 else [],
                    note=note, inner=inner, distinct=distinct, scope=(ev, env3),
                    reason=reason, curvature=curvature, residuals=residuals,
-                   caveats=caveats)
+                   caveats=caveats, point=np.asarray(x, dtype=np.float64),
+                   problem=SolvedProblem(
+                       ev, {"samples": ev.samples, "quad": ev.quad,
+                            "measure": plan.measure if method in STOCHASTIC else None},
+                       pb, env3, x),
+                   spectrum=None if method != "eigen" else sign * info["spectrum"])
 
 
 def solve_differentiable(ev, sel: Selection):

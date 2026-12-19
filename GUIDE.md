@@ -498,10 +498,38 @@ silently broken: every witness stamps its precision (`via lbfgs
 [float32]`), solvers are judged by float32 tolerances (so a good solution
 is not declared NOT-converged for missing a float64 bar -- deterministic
 solvers work fine), and the curvature verdict is not attempted, since its
-differencing floors mean nothing at single precision. Precision is
-process-wide (JAX's x64 flag is), which is why the sidecar config refuses a
-`dtype` key. The float64 differential guarantees in the test suite apply to
-float64 runs only.
+differencing floors mean nothing at single precision. The float64
+differential guarantees in the test suite apply to float64 runs only.
+
+One program can choose for itself, whatever the process uses: `dtype: f32`
+in its config (the sidecar below, or `config={"dtype": "f32"}`). Adding
+`certify: f64` solves in float32 and then judges the returned point once in
+float64: objective, gradient, constraint violation, slackness and curvature,
+without moving the point. The witness says `solved in f32, certified in
+f64`, or `measured in f64` when the point does not pass. Expect the second
+often: the float64 bar (a gradient of 1e-6) sits near what float32 can
+reach, and it is not lowered for the occasion. The numbers are float64
+numbers either way, and the answer is a good place to finish from:
+
+```python
+w = sel.Program(src, data, config={"dtype": "f32", "certify": "f64"}).run("fit")
+if not w.certified:
+    w = sel.Program(src, data).run("fit", start={"w": w["w"]})
+```
+
+Both precisions must accept a point for it to be certified. Solvers without
+a gradient test at the answer (`grid`, `nelder`, `eigen`, min-max games)
+refuse `certify`, and compiled programs refuse both keys.
+
+**Looking around an answer.** `w.problem` is the problem the witness was
+judged on. `q = w.problem`, then `q.point` and `q.names` are the answer as one
+flat vector and what each entry is; `q.objective(X)`, `q.constraints(X)` and
+`q.violation(X)` take one point or an array of them; `q.curvature()` gives the
+second derivative along orthogonal directions the constraints allow, smallest
+first, negative meaning a saddle; `q.residuals()` lists the squared differences
+in the objective, unsquared, at the answer. A `via eigen` witness also has
+`w.spectrum`, every eigenvalue of the discrete problem in the objective's
+units. Nothing here moves the answer.
 
 **Memory.** Expectations over large data sets are evaluated in chunks of
 `SEL_CHUNK` rows (default 4096) with activations recomputed in the backward
@@ -532,9 +560,9 @@ solved from the sidecar says so (`via lbfgs (strategy from prog.sel.yaml)`),
 so a result always names the layer that decided it.
 
 Naming a selection the program does not have is a hard error listing the
-program's selections -- config drift breaks loudly, never silently. The only
-program-wide settings are `seed` and `chunk`; `dtype` is reserved (sel is
-float64 throughout today). `python -m sel config prog.sel --write` extracts
+program's selections -- config drift breaks loudly, never silently. The
+program-wide settings are `seed`, `chunk`, `dtype` and `certify` (see
+Precision above). `python -m sel config prog.sel --write` extracts
 a scaffold from the program's own via lines, so a sidecar is born matching
 the file; moving a program to config-style is that command plus deleting the
 via lines. The file is read by a strict YAML subset (full-line comments,

@@ -13,7 +13,8 @@ from . import nodes as N
 from .builtins import make_builtins
 from .evaluator import Evaluator
 from .parser import parse, parse_expr
-from .values import (Builtin, DataSet, Fn, ModuleCtor, SelError, Selection, Thunk, Witness)
+from .values import (Builtin, DataSet, Fn, ModuleCtor, SelError, Selection, Thunk, Witness,
+                     precision_scope)
 
 
 def to_value(v):
@@ -55,6 +56,17 @@ def prelude_stmts() -> list:
 _PRELUDE_STMTS = None
 
 
+def _in_own_precision(method):
+    """Run a Program method in the precision the program asked for."""
+    import functools
+
+    @functools.wraps(method)
+    def scoped(self, *args, **kwargs):
+        with precision_scope(self._x64):
+            return method(self, *args, **kwargs)
+    return scoped
+
+
 class Program:
     def __init__(self, source: str, data: dict | None = None, seed: int | None = None,
                  samples: int = 64, base_dir: str | None = None,
@@ -81,6 +93,17 @@ class Program:
 
         self._ctor = {"data": dict(data or {}), "seed": seed, "samples": samples,
                       "config": raw}
+        # `certify: f64` pairs this program with a float32 draft of itself:
+        # the draft solves, this one measures the draft's answer
+        certify = "certify" in self.config
+        self._x64 = {None: None, "f32": certify, "f64": True}[self.config.get("dtype")]
+        self._draft = None if not certify else Program(
+            source, data, seed, samples, base_dir,
+            config={k: v for k, v in raw.items() if k != "certify"})
+        self._build(data, seed, samples)
+
+    @_in_own_precision
+    def _build(self, data, seed, samples):
         self.ev = Evaluator(self, seed)
         if "chunk" in self.config:
             self.ev.chunk = self.config["chunk"]
@@ -132,6 +155,7 @@ class Program:
             else:
                 self.exprs.append(s.expr)
 
+    @_in_own_precision
     def __getitem__(self, name: str):
         return self.ev.lookup(self.scope, name)
 
@@ -144,6 +168,7 @@ class Program:
                 out.append(s.name)
         return out
 
+    @_in_own_precision
     def run(self, name: str, via: str | None = None, start: dict | None = None) -> Witness:
         """Solve the selection called `name` (optionally with a strategy, e.g. "adam(0.01, 500)",
         and explicit starting values, e.g. start={"a": a0}).
@@ -157,7 +182,11 @@ class Program:
         origin = None
         if via is None and name in self.config["via"]:
             via, origin = self.config["via"][name], self.config["path"]
-        w = self.ev.solve(v, via=via, fresh=True, start=start)
+        if self._draft is not None:
+            held = self._draft.run(name, via=via, start=start)
+            w = self.ev.solve(v, via=via, fresh=True, start=start, held=held)
+        else:
+            w = self.ev.solve(v, via=via, fresh=True, start=start)
         w.via_origin = origin
         # definitions that mention this selection (or anything downstream of
         # it) may be cached with an older solution; rebind them so two names
@@ -193,6 +222,10 @@ class Program:
         f = self[name]
 
         def call(*args):
+            with precision_scope(self._x64):
+                return here(*args)
+
+        def here(*args):
             if grid and isinstance(f, Fn):
                 ts = [jnp.asarray(a, dtype=jnp.float64) for a in args]
                 shape = jnp.broadcast_shapes(*(t.shape for t in ts))
@@ -206,6 +239,7 @@ class Program:
         call.__name__ = name
         return call
 
+    @_in_own_precision
     def eval(self, expr):
         """Evaluate an expression (source text or syntax node) in the program's scope."""
         node = parse_expr(expr) if isinstance(expr, str) else expr

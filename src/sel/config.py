@@ -24,18 +24,22 @@ a pointed error.
     chunk: 128
 
 Top-level keys are selection names (each a block with a `via` entry) or the
-program-wide settings `seed` (int) and `chunk` (rows per chunk when large
-data sets are averaged; the SEL_CHUNK environment variable's scope-limited
-twin). `dtype` is reserved for future work (see NOTES.md) and refused.
+program-wide settings:
+
+    seed: 0            the random seed
+    chunk: 128         rows per chunk when large data sets are averaged (the
+                       SEL_CHUNK environment variable's scope-limited twin)
+    dtype: f32         this program's working precision, f32 or f64, whatever
+                       the rest of the process uses (SEL_F32's twin)
+    certify: f64       with dtype f32: solve in float32, then measure the
+                       returned point once in float64 and judge it there
 """
 from __future__ import annotations
 
 from .values import SelError
 
 SETTINGS = {"seed", "chunk"}
-RESERVED = {"dtype": "dtype is reserved for future work (per-program precision; see NOTES.md). "
-                     "Precision is process-wide today, because JAX's x64 flag is: run with "
-                     "SEL_F32=1 in the environment for float32, and the witness will say so"}
+CHOICES = {"dtype": ("f32", "f64"), "certify": ("f64",)}
 
 
 def _value(raw: str, where: str):
@@ -95,15 +99,18 @@ def resolve(cfg: dict, selections: list, strategies: list, path: str) -> dict:
     known = sorted(set(selections) | set(strategies))
     out: dict = {"via": {}, "path": path}
     for key, val in cfg.items():
-        if key in RESERVED:
-            raise SelError(f"{path}: {RESERVED[key]}")
+        if key in CHOICES:
+            if val not in CHOICES[key]:
+                raise SelError(f"{path}: {key} must be {' or '.join(CHOICES[key])}, got {val!r}")
+            out[key] = val
+            continue
         if key in SETTINGS:
             if not isinstance(val, int) or isinstance(val, bool) or val < 0:
                 raise SelError(f"{path}: {key} must be a non-negative integer, got {val!r}")
             out[key] = val
             continue
         if not isinstance(val, dict):
-            raise SelError(f"{path}: '{key}' is not a setting ({', '.join(sorted(SETTINGS))}) "
+            raise SelError(f"{path}: '{key}' is not a setting ({', '.join(sorted(SETTINGS | set(CHOICES)))}) "
                            "-- a selection's block needs a `via:` entry on the next line")
         if key not in known:
             raise SelError(f"{path}: the program has no selection '{key}'"
@@ -116,6 +123,9 @@ def resolve(cfg: dict, selections: list, strategies: list, path: str) -> dict:
             raise SelError(f"{path}: '{key}' needs `via: <strategy>`, "
                            'e.g. via: adam(1e-3, 500) batch 64')
         out["via"][key] = val["via"].strip()
+    if "certify" in out and out.get("dtype") != "f32":
+        raise SelError(f"{path}: certify: f64 checks a float32 solve in float64, so it "
+                       "needs dtype: f32 beside it")
     return out
 
 

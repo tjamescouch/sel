@@ -1116,18 +1116,16 @@ cost -- but the per-iteration retrace deserves a real look.
 
 ### Config and precision: deferred to future work
 
-* **Per-program `dtype` (the sidecar key stays refused).** JAX's x64 flag
-  is process-global, so per-program precision means threading explicit
-  dtypes through the runtime. The door deliberately left open: all
-  tolerance call sites already name `PRECISION.<field>` rather than a
-  literal, so a per-program implementation hangs a `Precision` on the
-  evaluator and rebinds the lookup -- nothing else moves.
-* **Certify-in-f64 (the bells-and-whistles option, not taken for now).**
-  Solve in f32, then re-measure objective, gradient norm, violation and
-  curvature in f64 at the solved point -- a few evaluations, restoring an
-  f64 claim (`solved in f32, certified in f64`). The witness `dtype` field
-  is a string precisely so it can one day say that. Would also want init
-  drawn in f64 and cast, so f32/f64 runs stay comparable.
+* ~~Per-program `dtype`~~ and ~~certify-in-f64~~ -- both shipped 19 Dec
+  2026. The premise recorded here, that the x64 flag is process-global, was
+  half right: it also has a thread-local scope (`jax.enable_x64`), so no
+  dtypes had to be threaded through anything. `Program`'s methods enter the
+  scope, `PRECISION` answers for whichever is in force, and `certify: f64`
+  pairs a float64 program with a float32 draft of itself. `measure_at`
+  judges the draft's point with multipliers of its own (least squares), so
+  nothing the float32 solver believed is taken on trust. On unit-size
+  least squares float32 stops at a gradient of 2e-6 to 4e-5, just short of
+  the 1e-6 bar; the bar stays, and the witness says "measured".
 * **jax-metal caveat, recorded.** Dormant, pinned to old JAX, missing
   primitives sel leans on (scan, checkpoint). f32 pays for itself on CPU
   regardless.

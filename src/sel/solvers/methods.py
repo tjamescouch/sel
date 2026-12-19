@@ -13,7 +13,7 @@ from .. import nodes as N
 from .._prelude import curvature_verdict, escape_direction  # single-sourced: the compiler inlines the same code
 from .eigen import blocked_hessian
 from ..evaluator import Let, group_defs, poison, push_where, src, walk
-from ..values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, Fn, Range, SelError,
+from ..values import (FLOAT32, PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, Fn, Range, SelError,
                      Selection, Slot, SlotRef, Thunk, Uninit, Witness)
 
 
@@ -104,6 +104,150 @@ def bounds_saddle_check(F, resolve, x, info, lo, hi, retries: int = 3):
     except Exception:
         pass
     return x, info
+
+
+def _lagrangian(F, RES, xs, lam, mu, act):
+    """(the Lagrangian, the active constraints' Jacobian, its rank)."""
+    mu_on = jnp.where(act, mu, 0.0) if act.size else mu
+
+    def lagr(z):
+        eqz, inz = RES(z)
+        val = F(z) + (lam @ eqz if eqz.size else 0.0)
+        if inz.size:
+            val = val + mu_on @ inz
+        return val
+
+    on = np.flatnonzero(np.asarray(act))    # concrete: act_res is compiled
+
+    def act_res(z):
+        eqz, inz = RES(z)
+        parts = [eqz] if eqz.size else []
+        if on.size:
+            parts.append(inz[on])
+        return jnp.concatenate(parts) if parts else jnp.zeros(0)
+
+    J = maybe_jit(jax.jacobian(act_res))(xs)
+    S = jnp.linalg.svd(J, compute_uv=False)
+    return lagr, J, int(jnp.sum(S > (float(S[0]) if S.size else 0.0) * 1e-10))
+
+
+def _on_tangent(lagr, xs, J, rank):
+    """(the Lagrangian's Hessian along the directions the constraints allow,
+    those directions as orthonormal rows)."""
+    H = (maybe_jit(jax.hessian(lagr))(xs) if xs.size <= SADDLE_ONE_PASS
+         else jnp.asarray(blocked_hessian(lagr, xs)))
+    _, _, Vt = jnp.linalg.svd(J, full_matrices=True)
+    N = Vt[rank:]
+    return N @ H @ N.T, N
+
+
+def reduced_hessian(F, RES, xs, lam, mu, act):
+    """The matrix behind the saddle verdict, and the basis it is written in."""
+    lagr, J, rank = _lagrangian(F, RES, xs, lam, mu, act)
+    return _on_tangent(lagr, xs, J, rank)
+
+
+def tangent_curvature(F, RES, xs, lam, mu, act, retry: int = 0):
+    """Is a constrained stationary point a saddle? (verdict, way down).
+
+    F50, widened by the exploration report (17 Dec 2026, elastica): a
+    constrained STATIONARY point that is a saddle of the constrained problem
+    can be certified from ANY start, not just a seeded one -- the straight rod
+    theta = 0 satisfies the Euler elastica's length constraint and its
+    first-order conditions at every load, and above lambda_c = pi^2 it is
+    unstable, yet the zero start parked there and said converged. So look at
+    the Lagrangian's curvature on the constraint tangent space. Inequalities
+    do not block the check (review F50): an inactive one constrains nothing
+    here, and an active one (`act`) is treated as an equality.
+
+    "clear": none, exactly; "searched": too large to diagonalize, and a search
+    found none; "saddle"; None: the check did not run."""
+    try:
+        lagr, J, rank = _lagrangian(F, RES, xs, lam, mu, act)
+        if xs.size > SADDLE_DENSE_MAX:
+            R = np.asarray(jnp.linalg.svd(J, full_matrices=False)[2])[:rank]
+            v = escape_direction(lagr, xs, lambda u: u - R.T @ (R @ u))
+            return ("searched", None) if v is None else ("saddle", v)
+        H, N = _on_tangent(lagr, xs, J, rank)
+        if N.shape[0]:
+            evals, evecs = jnp.linalg.eigh(H)
+            bar = -1e-8 * max(1.0, float(jnp.max(jnp.abs(evals))))
+            if float(evals[0]) < bar:
+                return "saddle", N.T @ _way_down(evals, evecs, bar, retry)
+        return "clear", None
+    except Exception:
+        return None, None
+
+
+def record_curvature(info, verdict, stop):
+    """What tangent_curvature found, on the solver's record. Anything short
+    of an exact check that ran to its end stays visible (review F50)."""
+    if verdict == "saddle":
+        info["converged"] = False
+        info["stop"] = stop
+    info["saddle_unchecked"] = "searched" if verdict == "searched" else True
+    if verdict == "clear" or verdict == "saddle":
+        info.pop("saddle_unchecked")
+
+
+def multipliers(F, RES, Rval, xs):
+    """(Lagrangian gradient, lam, mu, active) at a point: the multipliers
+    that make the gradient smallest (least squares; those of inequalities
+    nonnegative, and only where the constraint is tight)."""
+    g = np.asarray(maybe_jit(jax.grad(F))(xs), dtype=np.float64)
+    eq, ineq = Rval(xs)
+    if not (eq.size or ineq.size):
+        return g, jnp.zeros(0), jnp.zeros(0), ineq
+    from scipy.optimize import lsq_linear
+    # a float32 solve leaves a tight constraint up to its own violation
+    # tolerance away; the slackness test in measure_at keeps the net honest
+    act = ineq > -FLOAT32.viol_tol * (1.0 + jnp.abs(ineq)) if ineq.size else ineq
+    on = np.flatnonzero(np.asarray(act))
+
+    def tight(z):
+        eqz, inz = RES(z)
+        return jnp.concatenate([eqz, inz[on]])
+
+    J = np.asarray(maybe_jit(jax.jacobian(tight))(xs), dtype=np.float64)
+    m = np.zeros(J.shape[0])
+    if J.shape[0]:
+        lo = np.concatenate([np.full(eq.size, -np.inf), np.zeros(on.size)])
+        m = lsq_linear(J.T, -g, bounds=(lo, np.inf), tol=1e-14).x
+        g = g + J.T @ m
+    mu = np.zeros(ineq.size)
+    mu[on] = m[eq.size:]
+    return g, jnp.asarray(m[:eq.size]), jnp.asarray(mu), act
+
+
+def measure_at(F, RES, Rval, x):
+    """Judge a point without moving it: the second opinion behind
+    `certify: f64`. Stationarity, feasibility, complementary slackness and
+    curvature, all in the precision in force here. Nothing is taken from the
+    solver that found the point, its multipliers included, so a small
+    gradient here is a proof and a large one cannot be their fault."""
+    xs = jnp.asarray(x, dtype=jnp.float64)
+    fx = float(F(xs))
+    eq, ineq = Rval(xs)
+    viol = max(float(max(jnp.max(jnp.abs(eq), initial=0.0),
+                         jnp.max(ineq, initial=0.0))), 0.0)
+    g, lam, mu, act = multipliers(F, RES, Rval, xs)
+    gap = float(np.sum(np.asarray(mu) * np.maximum(0.0, -np.asarray(ineq))))
+    gn = float(np.linalg.norm(g))
+    grad_ok, slack_ok = grad_converged(gn, fx), grad_converged(gap, fx)
+    info = {"iterations": 0, "violation": viol, "grad_norm": gn,
+            "converged": bool(grad_ok and slack_ok and viol <= PRECISION.viol_tol)}
+    if not grad_ok:
+        info["stop"] = f"the float64 gradient at the float32 solution is {gn:.2g}"
+    elif viol > PRECISION.viol_tol:
+        info["stop"] = (f"constraint violation {viol:.2g} above the "
+                        f"tolerance {PRECISION.viol_tol:.0e}")
+    elif not slack_ok:
+        info["stop"] = (f"complementary slackness: constraints that are "
+                        f"not tight still carry {gap:.2g} of the objective")
+    if info["converged"] and (eq.size or ineq.size):
+        verdict, _ = tangent_curvature(F, RES, xs, lam, mu, act)
+        record_curvature(info, verdict, "a saddle: negative curvature along the constraints")
+    return np.asarray(xs), info
 
 
 def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: int = 0,
@@ -473,79 +617,25 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
         # until the exact check below has run to its end: be honest about
         # what is left unchecked (review F50), a check that failed included
         info["saddle_unchecked"] = True
-        # F50, widened by the exploration report (17 Dec 2026, elastica):
-        # a constrained STATIONARY point that is a saddle of the
-        # constrained problem can be certified from ANY start, not just a
-        # seeded one -- the straight rod theta = 0 satisfies the Euler
-        # elastica's length constraint and its first-order conditions at
-        # every load, and above lambda_c = pi^2 it is unstable, yet the
-        # zero start parked there and said converged. Check the
-        # Lagrangian's curvature on the constraint tangent space for
-        # every converged constrained solve; a negative direction means
-        # saddle -- nudge along it and solve once more. Inequalities do
-        # not block the check (review F50): an inactive one constrains
-        # nothing here, and an active one is treated as an equality.
-        try:
-            xs = jnp.asarray(x, dtype=jnp.float64)
-            lam_u = lam / scale
-            eqv, inv = Rval(xs)
-            act = inv > -1e-6 * (1.0 + jnp.abs(inv)) if inv.size else inv
-            mu_u = (jnp.where(act, mu, 0.0) / scale) if inv.size else mu
-
-            def lagr(z):
-                eqz, inz = RES(z)
-                val = F(z) + (lam_u @ eqz if eqz.size else 0.0)
-                if inz.size:
-                    val = val + mu_u @ inz
-                return val
-
-            on = np.flatnonzero(np.asarray(act))    # concrete: act_res is compiled
-
-            def act_res(z):
-                eqz, inz = RES(z)
-                parts = [eqz] if eqz.size else []
-                if on.size:
-                    parts.append(inz[on])
-                return jnp.concatenate(parts) if parts else jnp.zeros(0)
-
-            J = maybe_jit(jax.jacobian(act_res))(xs)
-            S = jnp.linalg.svd(J, compute_uv=False)
-            rank = int(jnp.sum(S > (float(S[0]) if S.size else 0.0) * 1e-10))
-            v, searched = None, xs.size > SADDLE_DENSE_MAX
-            if searched:
-                # too large to diagonalize: look for a saddle, and leave the
-                # witness saying the check was not exact if none turns up
-                R = np.asarray(jnp.linalg.svd(J, full_matrices=False)[2])[:rank]
-                v = escape_direction(lagr, xs, lambda u: u - R.T @ (R @ u))
-            else:
-                H = (maybe_jit(jax.hessian(lagr))(xs) if xs.size <= SADDLE_ONE_PASS
-                     else jnp.asarray(blocked_hessian(lagr, xs)))
-                _, _, Vt = jnp.linalg.svd(J, full_matrices=True)
-                N = Vt[rank:]
-                if N.shape[0]:
-                    evals, evecs = jnp.linalg.eigh(N @ H @ N.T)
-                    bar = -1e-8 * max(1.0, float(jnp.max(jnp.abs(evals))))
-                    if float(evals[0]) < bar:
-                        v = N.T @ _way_down(evals, evecs, bar, _saddle_retry)
-            if v is not None:
-                if _saddle_retry < 3:
-                    # the retried solve runs the same check (review
-                    # F65): a repeat that lands on another saddle is
-                    # nudged again, and the last one is refused below
-                    step = 1e-2 * (1.0 + float(jnp.max(jnp.abs(xs))))
-                    return constrained(method, F, RES, Rval, xs + step * v, args,
-                                       keyed=keyed, seed=seed, warmup=warmup,
-                                       decay=decay, inner=inner_fn, bounds=bounds,
-                                       _saddle_retry=_saddle_retry + 1)
-                info["converged"] = False
-                info["stop"] = ("a saddle: negative curvature along the "
-                                "constraints survived the retries")
-            elif searched:
-                info["saddle_unchecked"] = "searched"
-            else:
-                info.pop("saddle_unchecked", None)
-        except Exception:
-            pass
+        xs = jnp.asarray(x, dtype=jnp.float64)
+        _, inv = Rval(xs)
+        act = inv > -1e-6 * (1.0 + jnp.abs(inv)) if inv.size else inv
+        verdict, v = tangent_curvature(F, RES, xs, lam / scale, mu / scale, act,
+                                       _saddle_retry)
+        if verdict == "saddle" and _saddle_retry < 3:
+            # the retried solve runs the same check (review F65): a repeat
+            # that lands on another saddle is nudged again, and the last
+            # one is refused below
+            step = 1e-2 * (1.0 + float(jnp.max(jnp.abs(xs))))
+            try:
+                return constrained(method, F, RES, Rval, xs + step * v, args,
+                                   keyed=keyed, seed=seed, warmup=warmup,
+                                   decay=decay, inner=inner_fn, bounds=bounds,
+                                   _saddle_retry=_saddle_retry + 1)
+            except Exception:
+                return x, info
+        record_curvature(info, verdict, "a saddle: negative curvature along the "
+                         "constraints survived the retries")
     return x, info
 
 
