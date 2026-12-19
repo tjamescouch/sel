@@ -134,3 +134,38 @@ res(a) = int[y: 0..1] ((a*f(y) - 4.0)^2)
 e = @[b: R] res(b) where f(t) = 100.0
 e via newton start b: 1.0""").run("e")
     assert w2.residuals and w2.residuals[0][2] is True, w2.residuals
+
+
+START = "\ne via newton start b: 1.0\n"
+
+
+@pytest.mark.parametrize("src,satisfied", [
+    # the helper's own f, not the caller's
+    ("res(a) = int[y: 0..1] (a*f(y) - 4.0)^2 where f(t) = 1.0\n"
+     "e = @[b: R] res(b) where f(t) = 100.0", True),
+    # the program's y inside its f, not the y the helper integrates over
+    ("y = 5.0\nf(t) = y\nres(a) = int[y: 0..1] (a*f(y) - 4.0)^2\n"
+     "e = @[b: R] res(b) where f(t) = 2.0", True),
+    ("y = 5.0\nf(t) = y\nres(a) = int[y: 0..1] (a*f(y) - 4.0*y)^2\n"
+     "e = @[b: R] res(b) where f(t) = y", False),
+    # the same capture through an argument
+    ("y = 5.0\nres(a) = int[y: 0..1] (a*y - 4.0*y)^2\n"
+     "e = @[b: R] res(f(b)) where f(t) = t*y", True),
+    # the program function's own where
+    ("f(t) = t*k where k = 2.0\nk = 9.0\nres(a) = int[y: 0..1] (a*f(y) - 4.0*y)^2\n"
+     "e = @[b: R] res(b) where f(t) = 7.0", True),
+    # a parameter of the helper's function that shares the helper's own name
+    ("res(a) = int[y: 0..1] (f(y) - a*y)^2 where f(a) = 2.0*a\ne = @[b: R] res(b)", True),
+    # the caller's function is the whole body: its k is the caller's
+    ("k = 100.0\ng(a) = a\n"
+     "e = @[b: R] g(b) where g(a) = int[y: 0..1] (a*k - 4.0)^2, k = 2.0", True),
+    # a helper inside a helper, each with a function of one name
+    ("f(t) = 1.0\nr2(a) = int[y: 0..1] (a*f(y) - 4.0)^2 where f(t) = 2.0\nres(a) = r2(a)\n"
+     "e = @[b: R] res(b) where f(t) = 3.0", True)])
+def test_every_name_means_what_it_means_where_it_was_written(src, satisfied):
+    """F84, fifth round. The objective is the judge: the solver evaluates the
+    real scopes, so the residual's mean square must be the objective."""
+    w = sel.Program(src + START).run("e")
+    (rms, _, ok, _), = w.residuals
+    assert rms ** 2 == pytest.approx(float(w.objective), abs=1e-9)
+    assert ok is satisfied, w.residuals

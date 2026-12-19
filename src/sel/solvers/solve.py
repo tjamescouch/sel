@@ -290,9 +290,37 @@ def _equation_evidence(ev, node, env):
         return type(e)(**kw)
 
     def subst(e, sub):
+        """e with names replaced where they mean what `sub` is about: not
+        below a binder, a lambda or a definition that takes the name over."""
         if isinstance(e, N.Name) and e.id in sub:
             return sub[e.id]
+        if isinstance(e, N.Lambda):
+            return N.Lambda(e.params, subst(e.body, without(sub, e.params)))
+        if isinstance(e, N.Def):
+            inner = without(sub, e.params or ())
+            return dataclasses.replace(e, body=subst(e.body, inner),
+                                       where=tuple(subst(d, inner) for d in e.where))
+        if isinstance(e, N.Binder):
+            taken = binder_names(e)
+            if e.kind == "grad" and any(not isinstance(sub.get(nm, N.Name(nm)), N.Name)
+                                        for nm in taken):
+                # '[y] f(y) at y = 2 t is not '[y] f(2 t): no verdict
+                raise SelError("a derivative at a substituted point")
+            if e.kind == "grad":        # '[y] f(y) at y = t is '[t] f(t)
+                return dataclasses.replace(
+                    e, body=subst(e.body, sub),
+                    binds=tuple(dataclasses.replace(b, name=sub[b.name].id)
+                                if getattr(b, "name", None) in sub else b for b in e.binds))
+            inner = without(sub, taken)
+            return rebuild(e, lambda c: subst(c, sub if any(c is b for b in e.binds) else inner))
         return rebuild(e, lambda c: subst(c, sub))
+
+    def without(sub, names):
+        return {k: v for k, v in sub.items() if k not in names}
+
+    def binder_names(e):
+        return {nm for b in e.binds
+                for nm in (getattr(b, "names", None) or (getattr(b, "name", None),)) if nm}
 
     def _walk(e, fn):
         fn(e)
@@ -318,12 +346,9 @@ def _equation_evidence(ev, node, env):
 
         def see(n):
             if isinstance(n, N.Binder):
-                for b in n.binds:
-                    nm = getattr(b, "name", None)
-                    if nm:
-                        out.add(nm)
-            elif isinstance(n, N.Lambda):
-                out.update(n.params)
+                out.update(binder_names(n))
+            elif isinstance(n, (N.Lambda, N.Def)):
+                out.update(n.params or ())
         for e in es:
             _walk(e, see)
         return out
@@ -344,7 +369,13 @@ def _equation_evidence(ev, node, env):
                                   for wd in (d.where or ()))
         return bool(_names(*rel) & _bound(*inner))
 
-    def inline(e, wdefs, depth=0):
+    def free(d):
+        """The names a definition takes from around it."""
+        inner = (d.body,) + tuple(wd.body for wd in d.where or ())
+        return (_names(*inner) - set(d.params or ()) - _bound(*inner, *(d.where or ()))
+                - {wd.name for wd in d.where or ()})
+
+    def inline(e, wdefs, depth=0, around=frozenset()):
         # a residual hidden behind a where-definition, r(x) = u'(x)+u(x),
         # must be opened before the terms are counted, or the residual is
         # compared with itself and the ratio is always 1 (review F57)
@@ -353,11 +384,18 @@ def _equation_evidence(ev, node, env):
         if isinstance(e, N.Call) and isinstance(e.fn, N.Name) \
                 and e.fn.id in wdefs:
             d = wdefs[e.fn.id]
-            if d.params and len(d.params) == len(e.args) \
-                    and not _captures(d, e.args):
+            # a function from outside the helper keeps its own meaning of a
+            # name: f(t) = y is not the y the helper integrates over. Left
+            # closed, the call still evaluates in the scope it came from
+            # (F84, fifth round)
+            taken = e.fn.id not in helper_fns and free(d) & around
+            if d.params and len(d.params) == len(e.args) and not d.where \
+                    and not _captures(d, e.args) and not taken:
                 sub = {p: a for p, a in zip(d.params, e.args)}
-                return inline(subst(d.body, sub), wdefs, depth + 1)
-        return rebuild(e, lambda c: inline(c, wdefs, depth))
+                return inline(subst(d.body, sub), wdefs, depth + 1, around)
+        if isinstance(e, N.Binder) and e.kind != "grad":
+            around = around | binder_names(e)
+        return rebuild(e, lambda c: inline(c, wdefs, depth, around))
 
     def signed_parts(e, sign, out):
         # additive terms with their signs, distributing numeric factors:
@@ -400,9 +438,13 @@ def _equation_evidence(ev, node, env):
     wdefs: dict = {}
     caller_lets: set = set()
     caller_fns: set = set()
+    helper_fns: set = set()         # an opened helper's own where-functions
+    pins: dict = {}                 # fresh name -> the program's own function
     for _open in range(8):
         while isinstance(body, Let):
             for d in body.defs:
+                if helper_fns:
+                    return [], ""   # a scope inside an opened helper
                 if getattr(d, "params", None) and not getattr(d, "index", None):
                     wdefs.setdefault(d.name, d)
                     caller_fns.add(d.name)
@@ -419,6 +461,14 @@ def _equation_evidence(ev, node, env):
         # at residual 15 (blow-up ladder report, 17 Dec 2026)
         if not (isinstance(body, N.Call) and isinstance(body.fn, N.Name)):
             break
+        if body.fn.id in wdefs:
+            # a where-function is the whole body: its names already mean what
+            # they mean here
+            d = wdefs[body.fn.id]
+            if d.where or len(d.params) != len(body.args) or _captures(d, body.args):
+                break
+            body = subst(d.body, dict(zip(d.params, body.args)))
+            continue
         d = env_def(body.fn.id)
         if d is None or len(d.params) != len(body.args) \
                 or _captures(d, body.args):
@@ -432,8 +482,9 @@ def _equation_evidence(ev, node, env):
         # rather than the wrong thing.
         inner = (d.body,) + tuple(getattr(wd, "body", wd)
                                   for wd in (d.where or ()))
-        hfree = (_names(*inner) - set(d.params) - _bound(*inner)
-                 - {wd.name for wd in (d.where or ())})
+        hfree = free(d)
+        if any(getattr(wd, "index", None) for wd in d.where or ()):
+            break                   # a recurrence in the where is not carried
         caller_bound = {getattr(b, "name", None)
                         for b in (getattr(node, "binds", None) or ())}
         # names that mean something else at the call site: the selection's
@@ -469,27 +520,22 @@ def _equation_evidence(ev, node, env):
         # caller's -- constants were already pinned, functions were not,
         # so the verdict was computed for a different equation in both
         # directions (F84, fourth round). Pin by renaming the helper's
-        # call to a fresh name bound to the program's own definition;
-        # when the program has none, or its body reaches shadowed names,
-        # judge nothing rather than the wrong thing.
+        # call to a fresh name that IS the program's function, and open its
+        # definition only when no name in it means something else here.
         for nm in sorted(hfree & caller_fns):
             pd = getattr(getattr(ev, "prog", None),
                          "def_origin", {}).get(nm)
-            if not (isinstance(pd, N.Def) and pd.params
-                    and not getattr(pd, "index", None)):
-                unresolved = True
-                break
-            pinner = (pd.body,) + tuple(getattr(wd2, "body", wd2)
-                                        for wd2 in (pd.where or ()))
-            pfree = (_names(*pinner) - set(pd.params) - _bound(*pinner)
-                     - {wd2.name for wd2 in (pd.where or ())})
-            if pfree & (shadow | set(wdefs)):
-                unresolved = True
-                break
             fresh = f"__prog__{nm}"
-            wdefs[fresh] = N.Def(fresh, pd.params, None, pd.body, pd.where)
+            try:
+                pins[fresh] = ev.lookup(ev.prog.globals, nm)
+            except Exception:
+                unresolved = True
+                break
+            if (isinstance(pd, N.Def) and pd.params and not getattr(pd, "index", None)
+                    and not free(pd) & (shadow | caller_fns | helper_bound)):
+                wdefs[fresh] = N.Def(fresh, pd.params, None, pd.body, pd.where)
             sub[nm] = N.Name(fresh)
-        for nm in sorted(hfree & shadow):
+        for nm in sorted((hfree & shadow) - caller_fns):
             got = _pin(nm)
             if got is not None:
                 sub[nm] = got
@@ -501,6 +547,11 @@ def _equation_evidence(ev, node, env):
         # means THIS c, never a program-level k -- wherever in the where
         # chain the constant stands (F84, second round), so collect the
         # constants to a fixpoint before opening the where-functions
+        # ... and its own functions under names of their own, or the caller's
+        # where-function of the same name answers for them (F84, fifth round)
+        own = {wd.name: f"__help{_open}__{wd.name}" for wd in (d.where or ())
+               if getattr(wd, "params", None)}
+        sub.update({nm: N.Name(fresh) for nm, fresh in own.items()})
         plain = [wd for wd in (d.where or ())
                  if not getattr(wd, "params", None)
                  and not getattr(wd, "index", None)]
@@ -508,11 +559,13 @@ def _equation_evidence(ev, node, env):
             for wd in plain:
                 sub[wd.name] = subst(wd.body, sub)
         for wd in (d.where or ()):
-            if getattr(wd, "params", None) and not getattr(wd, "index", None):
-                wdefs.setdefault(wd.name,
-                                 N.Def(wd.name, wd.params, None,
-                                       subst(wd.body, sub), wd.where))
+            if getattr(wd, "params", None):
+                helper_fns.add(own[wd.name])
+                wdefs[own[wd.name]] = subst(
+                    dataclasses.replace(wd, name=own[wd.name]), sub)
         body = subst(d.body, sub)
+    if pins:
+        env = env.child(pins)
     terms: list = []
     _additive_terms(body, terms)
     entries, frags = [], []
@@ -523,7 +576,7 @@ def _equation_evidence(ev, node, env):
         if it is not None and it.binds \
                 and all(isinstance(b, N.BindIn) for b in it.binds):
             sgn: list = []
-            signed_parts(inline(it.body, wdefs), +1, sgn)
+            signed_parts(inline(it.body, wdefs, around=binder_names(it)), +1, sgn)
             maybe = [(sg, square_base(p)) for sg, p in sgn]
             if maybe and all(b is not None for _, b in maybe):
                 if any(sg < 0 for sg, _ in maybe):
@@ -574,7 +627,8 @@ def _equation_evidence(ev, node, env):
             # the integrand's helper names (an opened program-level helper's
             # where-defs) live in wdefs, not the env: evaluate the inlined
             # body, as the scale pieces below already do
-            it_in = N.Binder("int", it.binds, inline(it.body, wdefs))
+            it_in = N.Binder("int", it.binds,
+                             inline(it.body, wdefs, around=binder_names(it)))
             val = float(np.asarray(ev.value(ev.eval(it_in, env))))
             rms = float(np.sqrt(max(val, 0.0) / measure))
             scale = 0.0
