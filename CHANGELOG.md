@@ -13,7 +13,8 @@
 
 - **`w.problem` keeps the solved problem open for questions**: the objective
   and the constraint violation at any point, the curvature the saddle verdict
-  rests on, and the squared differences in the objective at the answer.
+  rests on, and the squared differences in the objective at the answer,
+  however the fit is written: `||y - f||^2`, `+[i] (y[i] - f[i])^2`, `E[...]`.
   `w.spectrum` holds every eigenvalue `via eigen` found.
 
 - **A program can pick its own precision.** `dtype: f32` in the config runs

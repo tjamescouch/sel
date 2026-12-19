@@ -62,7 +62,8 @@ def test_names_cover_matrices_functions_and_modes():
 
 @pytest.mark.parametrize("objective", [
     "||y - X w||^2", "sum((y - X w)^2)", "fid(w) + 0.0 ||w||^2",
-    "E[(a, b) ~ D] (b - a . w)^2", "+[i: 0..19] (y[i] - X[i] . w)^2"])
+    "E[(a, b) ~ D] (b - a . w)^2", "+[i: 0..19] (y[i] - X[i] . w)^2",
+    "+[i] (y[i] - X[i] . w)^2", "+[i] (y[i] - +[j] X[i, j] w[j])^2"])
 def test_residuals_however_the_fit_is_written(objective):
     rng = np.random.default_rng(0)
     X, y = rng.normal(size=(20, 3)), rng.normal(size=20)
@@ -96,3 +97,13 @@ def test_pull_back_lands_on_the_equalities():
     assert np.ptp(X[:, 1]) > 1.3 and q.objective(X).argmin() == 4
     free = sel.Program("e = @[x: R] x^2 st x >= 1\n").run("e").problem
     assert free.pull_back([[0.0]]) == [[0.0]]        # no equality, no move
+
+
+def test_residuals_take_the_ranges_the_sum_has():
+    """An offset shortens the index, and two indices give a matrix."""
+    M = np.arange(12.0).reshape(3, 4) ** 1.5
+    w = sel.Program("e = @[a: R, b: R] +[i, t] (M[i, t+1] - a M[i, t] - b)^2\n",
+                    data={"M": M}).run("e")
+    (_, r), = w.problem.residuals()
+    a, b = float(w["a"]), float(w["b"])
+    assert np.allclose(r, M[:, 1:] - a * M[:, :-1] - b, atol=1e-9)

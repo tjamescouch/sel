@@ -13,7 +13,7 @@ import numpy as np
 
 from .. import nodes as N
 from ..evaluator import src
-from ..values import PRECISION, DataSet, Range, SelError, precision_scope
+from ..values import PRECISION, DataSet, SelError, precision_scope
 from .methods import SADDLE_DENSE_MAX, multipliers, reduced_hessian
 from .problem import call_bodies
 
@@ -139,12 +139,12 @@ class SolvedProblem:
         found, seen = [], set()
         with precision_scope(self._x64), self._ev.mode(tracing=False, **self._modes):
             for tree, env in call_bodies(self._ev, self._pb.node.body, self._env):
-                for e, binds in _squared_differences(tree):
+                for e, around in _squared_differences(tree):
                     text = src(e)
                     if text in seen or env is None:
                         continue
                     try:
-                        v = np.asarray(_over(self._ev, e, binds, env), dtype=np.float64)
+                        v = np.asarray(_over(self._ev, e, around, env), dtype=np.float64)
                     except Exception:
                         continue        # reads a local name that is not visible here
                     seen.add(text)
@@ -154,51 +154,63 @@ class SolvedProblem:
 
 
 def _squared_differences(tree):
-    """(difference, enclosing reductions' binds) pairs, outermost first."""
+    """(difference, the reductions around it, outermost first) pairs."""
     out = []
 
     def is_two(e):
         return isinstance(e, N.Num) and float(e.text) == 2.0
 
-    def visit(e, binds):
+    def visit(e, around):
         if isinstance(e, N.Binder):
             if e.kind not in ("sum", "E"):
                 return                  # an integral's residual is equation evidence
-            binds = binds + tuple(e.binds)
+            around = around + (e,)
         if isinstance(e, N.BinOp) and e.op in ("^", "**") and is_two(e.right):
             base = e.left
             if isinstance(base, N.Norm) and base.sub in (None, "2"):
                 base = base.expr
             if isinstance(base, N.BinOp) and base.op == "-":
-                out.append((base, binds))
+                out.append((base, around))
         if hasattr(e, "__dataclass_fields__"):
             for f in e.__dataclass_fields__:
                 v = getattr(e, f)
                 for x in (v if isinstance(v, tuple) else (v,)):
                     if hasattr(x, "__dataclass_fields__"):
-                        visit(x, binds)
+                        visit(x, around)
     visit(tree, ())
     return out
 
 
-def _over(ev, e, binds, env):
+def _over(ev, e, around, env):
     """e for every value of the indices and data rows bound around it."""
-    if not binds:
+    if not around:
         return ev.value(ev.eval(e, env))
-    b, rest = binds[0], binds[1:]
-    if isinstance(b, N.BindIn):
-        dom = ev.eval(b.domain, env)
-        if not isinstance(dom, Range):
-            raise SelError("not an index range")
-        names, cols = (b.name,), (jnp.arange(int(ev.value(dom.lo)), int(ev.value(dom.hi)) + 1),)
-    elif isinstance(b, N.BindDraw):
-        data = ev.eval(b.dist, env)
-        if not isinstance(data, DataSet):
-            raise SelError("not a finite data set")
-        names, cols = tuple(b.names), data.arrays
-        if len(names) != len(cols):
-            raise SelError("one name for several columns")
-    else:
-        raise SelError("not an index or a draw")
+    binder, rest = around[0], around[1:]
+    if binder.kind == "sum":
+        # ranges as the sum itself finds them, from everything in its body:
+        # (y[t+1] - y[t])^2 stops one short of the end
+        names, fixed = ev.binder_ranges(binder, env)
+        sizes = ev.index_grid(names, binder.body, env, fixed)[1]
+        grid = jnp.meshgrid(*[jnp.arange(lo, hi) for lo, hi in sizes], indexing="ij")
+        v = _each(ev, e, rest, env, names, [g.ravel() for g in grid])
+        return v.reshape(grid[0].shape + v.shape[1:])
+    return _draws(ev, e, binder.binds, rest, env)
+
+
+def _draws(ev, e, binds, rest, env):
+    if not binds:
+        return _over(ev, e, rest, env)
+    b = binds[0]
+    data = ev.eval(b.dist, env) if isinstance(b, N.BindDraw) else None
+    if not isinstance(data, DataSet):
+        raise SelError("not a finite data set")
+    if len(b.names) != len(data.arrays):
+        raise SelError("one name for several columns")
     return jax.lax.map(lambda row: jnp.asarray(
-        _over(ev, e, rest, env.child(dict(zip(names, row))))), cols, batch_size=BLOCK)
+        _draws(ev, e, binds[1:], rest, env.child(dict(zip(b.names, row))))),
+        data.arrays, batch_size=BLOCK)
+
+
+def _each(ev, e, rest, env, names, cols):
+    return jax.lax.map(lambda row: jnp.asarray(
+        _over(ev, e, rest, env.child(dict(zip(names, row))))), tuple(cols), batch_size=BLOCK)
