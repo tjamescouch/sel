@@ -1219,6 +1219,13 @@ print(to_unicode(tree))   # argmin ‖y - X ?w‖^2 + l ‖w‖^2
 
 ## Where the transformer's fixed start-up goes (2026-12-19)
 
+**Correction, the same day: the per-step claim was wrong.** The JAX twin in
+`tax.py` called its compiled step from a Python loop, while SEL trains inside
+one compiled loop, so the "0.68x per step" reported for SEL was the twin's
+dispatch cost. With the twin in `lax.scan` a SEL step costs about 1.3x the
+twin's (1.2x to 1.5x between rounds), and the ratio at 500 steps is about 2.1x, not 1.83x. Twin times below
+are from the old loop; the split of SEL's own time is unaffected.
+
 **Update, the same day: cuts 2 and 3 below are in, and setup takes 0.69 s
 instead of 1.67 s.** Discovery now runs on abstract unknowns, with data and
 constants still computed for real. Starting values are drawn in one compiled

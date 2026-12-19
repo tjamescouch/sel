@@ -19,15 +19,17 @@ process (an in-process rerun reuses jax's compile cache and flatters
 whichever side runs second).
 Two step counts per side separate the FIXED cost (load + trace +
 compile + the witness's full-batch measurement) from the MARGINAL
-cost per training step. The marginal cost is the no-tax claim's
-stable core; the end-to-end ratio at the example's own 500 steps is
-the user's experience of it.
+cost per training step. Both sides train inside one compiled loop.
+The end-to-end ratio at the example's own 500 steps is the user's
+experience of it. A cell's time is the faster of two runs.
 
-Measured 2026-12-19 (M-series laptop, cold processes) after shape
-discovery stopped compiling the objective: 1.83x end to end at 500
-steps (2.7s against 1.5s), which misses the 1.5x bar. It was 2.5x.
-SEL's marginal cost is 0.68x the twin's; its fixed cost is about 1.2s
-higher, and that is the whole tax.
+Measured 2026-12-19 (M-series laptop, cold processes, three rounds):
+about 2.1x end to end at 500 steps (2.8s against 1.3s), which misses
+the 1.5x bar. Most of that is 1.5s of fixed cost. A step costs SEL
+about 1.3x the twin's (0.29 ms against 0.23 ms; from 1.2x to 1.5x
+between rounds, so no bar is claimed for it). An earlier version of this file called the twin's step from a
+Python loop and reported 0.68x: that difference was the loop's
+dispatch, not anything SEL does faster.
 """
 import pathlib
 import subprocess
@@ -40,7 +42,7 @@ here = pathlib.Path(__file__).parent
 V, L, DM, DK, DH = 4, 12, 16, 8, 32
 LR, BATCH = 0.01, 32
 STEPS = 500          # transformer.sel's own count
-STEPS_FAR = 4000     # the second point that separates fixed from marginal
+STEPS_FAR = 20000    # the second point that separates fixed from marginal
 
 
 def data_splits():
@@ -100,21 +102,26 @@ def _twin_cell(steps: int, seed: int):
     vg = jax.value_and_grad(batch_loss)
     b1, b2, eps = 0.9, 0.999, 1e-8
 
-    @jax.jit
-    def step(theta, m, v, t, xb, yb):
-        _, g = vg(theta, xb, yb)
-        m = b1 * m + (1 - b1) * g
-        v = b2 * v + (1 - b2) * g * g
-        mh, vh = m / (1 - b1 ** t), v / (1 - b2 ** t)
-        return theta - LR * mh / (jnp.sqrt(vh) + eps), m, v
-
     xs_j, ys_j = jnp.asarray(xs_tr), jnp.asarray(ys_tr)
-    m = v = jnp.zeros_like(flat)
     base = jax.random.PRNGKey(seed)
-    for t in range(1, steps + 1):
+
+    def step(carry, t):
+        theta, m, v = carry
         idx = jax.random.randint(jax.random.fold_in(base, t), (BATCH,),
                                  0, xs_tr.shape[0])
-        flat, m, v = step(flat, m, v, float(t), xs_j[idx], ys_j[idx])
+        _, g = vg(theta, xs_j[idx], ys_j[idx])
+        m = b1 * m + (1 - b1) * g
+        v = b2 * v + (1 - b2) * g * g
+        tf = t.astype(theta.dtype)
+        mh, vh = m / (1 - b1 ** tf), v / (1 - b2 ** tf)
+        return (theta - LR * mh / (jnp.sqrt(vh) + eps), m, v), None
+
+    # the whole run is one compiled loop, as it is on SEL's side: a Python
+    # loop around a compiled step pays a dispatch per step, and that cost is
+    # the loop's, not the model's
+    zeros = jnp.zeros_like(flat)
+    (flat, _, _), _ = jax.jit(lambda c: jax.lax.scan(
+        step, c, jnp.arange(1, steps + 1)))((flat, zeros, zeros))
     flat.block_until_ready()
     secs = time.perf_counter() - t0
     p = unravel(flat)
@@ -134,8 +141,11 @@ def _sel_cell(steps: int):
     return secs, lo
 
 
-def _cell(args):
-    """One fresh-process measurement, printed as 'secs loss'."""
+def _cell(args, runs=1):
+    """A fresh-process measurement, printed as 'secs loss'; the faster of
+    `runs`, since another program's load only ever adds time."""
+    if runs > 1:
+        return min(_cell(args) for _ in range(runs))
     out = subprocess.run([sys.executable, str(here / "tax.py"), *args],
                          capture_output=True, text=True, check=True)
     secs, lo = out.stdout.strip().split()[-2:]
@@ -143,10 +153,10 @@ def _cell(args):
 
 
 def main():
-    sel5 = _cell(["cell", "sel", str(STEPS)])
-    self_ = _cell(["cell", "sel", str(STEPS_FAR)])
-    twin5 = _cell(["cell", "twin", str(STEPS), "0"])
-    twinf = _cell(["cell", "twin", str(STEPS_FAR), "0"])
+    sel5 = _cell(["cell", "sel", str(STEPS)], 2)
+    self_ = _cell(["cell", "sel", str(STEPS_FAR)], 2)
+    twin5 = _cell(["cell", "twin", str(STEPS), "0"], 2)
+    twinf = _cell(["cell", "twin", str(STEPS_FAR), "0"], 2)
     band = [twin5[1]] + [_cell(["cell", "twin", str(STEPS), str(s)])[1]
                          for s in (1, 2)]
 
