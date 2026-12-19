@@ -10,10 +10,10 @@ import numpy as np
 import scipy.optimize as so
 from jax.flatten_util import ravel_pytree
 from .. import nodes as N
-from .._prelude import curvature_search, curvature_verdict  # single-sourced: the compiler inlines the same code
+from .._prelude import SEARCHED_NOTE, UNCHECKED_NOTE, second_order  # single-sourced: the compiler inlines the same code
 from ..evaluator import Let, group_defs, poison, push_where, src, walk
 from ..values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, Fn, Range, SelError,
-                     Selection, Slot, SlotRef, Thunk, Uninit, Witness)
+                     Selection, Slot, SlotRef, Thunk, Uninit, Witness, precision_scope)
 from .eigen import eigen_note, eigen_solve
 from .plan import EIGEN_METHODS, FREE_METHODS, GRADIENT_METHODS, Plan, SADDLE_METHODS, STOCHASTIC, describe, strategy_plan
 from .problem import Group, apply_start, box_bounds, call_bodies, declare, is_quadratic, is_saddle, nonsmooth_parts, setup
@@ -860,19 +860,19 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
                 value = jnp.asarray(objective)
 
     # second-order evidence at the solution (unconstrained smooth deterministic
-    # problems up to the dense-Newton size): saddle / flat / strict verdict
+    # problems): saddle / flat / strict verdict, exact up to SADDLE_DENSE_MAX
     verdict, curv_note, curv_tried = None, "", False
-    if (PRECISION.curvature     # the probe's differencing floors mean nothing in f32
-            and method in GRADIENT_METHODS and method not in STOCHASTIC and not kinks
+    if (method in GRADIENT_METHODS and method not in STOCHASTIC and not kinks
             and not pb.cons and info.get("converged") and np.isfinite(fx)
             and x0.size > 0):
-        curv_tried = True
-        try:
-            if x0.size <= NEWTON_DENSE_MAX or info.get("hessian") is not None:
-                verdict, curv_note = curvature_verdict(F, x, node.kind, H=info.get("hessian"))
-            else:
-                verdict, curv_note = curvature_search(F, x, node.kind)
-        except Exception:
+        if PRECISION.curvature:     # its differencing floors mean nothing in f32
+            curv_tried = True
+            try:
+                verdict, curv_note = second_order(F, x, node.kind, H=info.get("hessian"))
+            except Exception:
+                verdict = None
+        if verdict in (None, "searched"):
+            info["saddle_unchecked"] = verdict or True
             verdict = None
     if verdict == "saddle":
         info["converged"] = False       # the gradient test passed, the point is still no optimum
@@ -892,11 +892,8 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
         note += (f"; the {len(starts)} starts reached {distinct} distinct solutions, "
                  "so the solution is not unique -- the reported one is the best found")
     if info.get("saddle_unchecked"):
-        note += ("; a search for a saddle along the constraints found none, but "
-                 "there are too many unknowns to rule one out"
-                 if info["saddle_unchecked"] == "searched" else
-                 "; the saddle check along the constraints did not run, so the "
-                 "point may be a saddle")
+        note += "; " + (SEARCHED_NOTE if info["saddle_unchecked"] == "searched"
+                        else UNCHECKED_NOTE).format(" along the constraints" if pb.cons else "")
         caveats.append("saddle check skipped")
     if pb.nested and not pb.nested_constrained:
         note += "; gradients pass through inner selections by implicit differentiation"
@@ -978,7 +975,9 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
         caveats.append("inner solve mismatch")
     if held is not None:
         starts, distinct = held.starts, held.distinct
-        extra_ = [c for c in held.caveats if c not in caveats]
+        # (the saddle check runs here, in float64: its float32 caveat is settled)
+        extra_ = [c for c in held.caveats if c not in caveats
+                  and c != "saddle check skipped"]
         caveats.extend(extra_)
         note += ("; solved in float32, then measured in float64 at that point, "
                  "which the float64 pass does not move"

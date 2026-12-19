@@ -10,7 +10,7 @@ import numpy as np
 import scipy.optimize as so
 from jax.flatten_util import ravel_pytree
 from .. import nodes as N
-from .._prelude import curvature_verdict, escape_direction  # single-sourced: the compiler inlines the same code
+from .._prelude import SADDLE_DENSE_MAX, curvature_verdict, escape_direction  # single-sourced: the compiler inlines the same code
 from .eigen import blocked_hessian
 from ..evaluator import Let, group_defs, poison, push_where, src, walk
 from ..values import (FLOAT32, PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, Fn, Range, SelError,
@@ -41,7 +41,7 @@ def maybe_jit(f):
 # ---------------------------------------------------------------- constrained optimisation
 
 SADDLE_ONE_PASS = 256      # Hessians up to here are taken in one pass
-SADDLE_DENSE_MAX = 2048    # and up to here in blocks; beyond, saddles are searched for
+                           # and up to SADDLE_DENSE_MAX in blocks; beyond, saddles are searched for
 
 
 def _way_down(evals, evecs, bar, attempt):
@@ -60,7 +60,8 @@ def bounds_saddle_check(F, resolve, x, info, lo, hi, retries: int = 3):
     projected gradient test cannot see curvature -- a saddle on the free
     coordinates passes it (review F65, F63). Check the Hessian with the
     active bounds held as equalities; nudge along a negative direction and
-    re-solve (`resolve`), and refuse if the saddle survives the retries."""
+    re-solve (`resolve`), and refuse if the saddle survives the retries. A
+    check that could not decide is left on the record (review F148)."""
     try:
         lo = jnp.asarray(lo, dtype=jnp.float64)
         hi = jnp.asarray(hi, dtype=jnp.float64)
@@ -75,12 +76,16 @@ def bounds_saddle_check(F, resolve, x, info, lo, hi, retries: int = 3):
                 free[np.asarray(idx)] = 1.0
                 v = escape_direction(F, xs, lambda u: u * free)
                 if v is None:
+                    info["saddle_unchecked"] = "searched"
                     return x, info
                 v = jnp.asarray(v)
             else:
                 H = (maybe_jit(jax.hessian(lambda z: F(z)))(xs) if xs.size <= SADDLE_ONE_PASS
                      else jnp.asarray(blocked_hessian(F, xs)))
                 Hff = H[idx][:, idx]
+                if not bool(jnp.all(jnp.isfinite(Hff))):
+                    info["saddle_unchecked"] = True
+                    return x, info
                 evals, evecs = jnp.linalg.eigh(Hff)
                 bar = -1e-8 * max(1.0, float(jnp.max(jnp.abs(evals))))
                 if float(evals[0]) >= bar:
@@ -102,7 +107,7 @@ def bounds_saddle_check(F, resolve, x, info, lo, hi, retries: int = 3):
         info["converged"] = False
         info["stop"] = "a saddle: negative curvature on the free coordinates"
     except Exception:
-        pass
+        info["saddle_unchecked"] = True
     return x, info
 
 
@@ -268,8 +273,7 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
         fun = (lambda z, k: F(z, key=k)) if keyed else (lambda z: F(z))
         x, info = inner(fun, x0, *args, **extra)
         info["violation"] = 0.0
-        if (bounds is not None and not keyed and info.get("converged")
-                and int(jnp.asarray(x).size) <= 256):
+        if bounds is not None and not keyed and info.get("converged"):
             x, info = bounds_saddle_check(
                 F, lambda z: inner(fun, z, *args, **extra), x, info,
                 bounds[0], bounds[1])

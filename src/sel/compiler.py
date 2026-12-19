@@ -70,6 +70,8 @@ PRELUDE_NAMES = {"jax", "jnp", "np", "math", "itertools", "contextlib", "ravel_p
                  "cheb_fn", "clenshaw", "integrate_box", "gda_scan", "solve_al",
                  "integrate", "deriv", "compose", "fanout", "stack", "use_params", "Module",
                  "modules_in", "init_modules", "CHUNK_ROWS", "CHUNK", "Data", "Windows", "expect_data", "Cat", "probs_of",
+                 "second_order", "constrained_second_order", "curvature_verdict", "escape_direction",
+                 "SADDLE_DENSE_MAX", "SADDLE_NOTE", "SEARCHED_NOTE", "UNCHECKED_NOTE",
                  "softmin", "expect_cat", "draw", "Normal", "N", "U", "logdensity", "expect_normal",
                  "KL", "newton", "lbfgs", "bfgs", "first_order", "unrolled", "solve", "cached", "app", "top",
                  "standard", "split", "Corpus", "read_corpus", "CORPORA", "read_text", "read_npz", "read_csv", "read_images",

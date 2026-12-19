@@ -22,12 +22,70 @@ def test_unconstrained(n):
     assert w.converged is False and w.curvature == "saddle" and "saddle point" in w.note
 
 
-def test_unconstrained_compiled():
-    src, data = _well(500)
+def _compiled(src, data, name="b"):
     scope = {"__name__": "compiled"}
     exec(compile_source(src, data=data), scope)
-    _, info = scope["program"](**data).b_solve()
+    return getattr(scope["program"](**data), name + "_solve")()
+
+
+def test_unconstrained_compiled():
+    _, info = _compiled(*_well(500))
     assert info["converged"] is False
+
+
+def _hidden(n, extra=""):
+    """A saddle whose way down is one direction in the crowd, a tiny part of
+    the spectrum: the search misses it."""
+    c = np.geomspace(1e-2, 1000, n)
+    c[n // 2] = -0.2
+    return f"b = @[x: [{n}]] +[i] (c[i] x[i]^2 + x[i]^4){extra}\nb via lbfgs\n", dict(c=c)
+
+
+@pytest.mark.parametrize("extra", ["", "\n  st x >= -5, x <= 5"])
+@pytest.mark.parametrize("n", [500, 2500])
+def test_a_search_that_found_nothing_certifies_nothing(n, extra):
+    """F148: these were certified at 0, without a word."""
+    src, data = _hidden(n, extra)
+    _, info = _compiled(src, data)
+    w = sel.Program(src, data=data).run("b")
+    if n == 500:                                # the check is exact here
+        assert info["converged"] is False and "saddle" in info["note"]
+        if extra:                               # and bounds are re-solved off it
+            assert w.certified and float(w.objective) == pytest.approx(-0.01, abs=1e-8)
+        else:
+            assert w.converged is False and w.curvature == "saddle"
+    else:
+        assert "too many unknowns" in info["note"] and "too many unknowns" in w.note
+        assert not w.certified and "saddle check skipped" in w.caveats
+
+
+@pytest.mark.parametrize("st,via", [
+    ("x[1] <= 5.0", "lbfgs"), ("x[0] = 0.0", "newton"), ("x[0] = 0.0", "lbfgs"),
+    ("x[0] + x[1] <= 5.0", "newton"), ("x[0] <= 0.0, x[0] + x[1] <= 5.0", "newton")])
+def test_compiled_constrained_solves_look_at_the_free_directions(st, via):
+    """F149: the compiled solve returned before its curvature check whenever
+    there was a constraint, and reported this saddle as converged."""
+    src = "b = @[x: [2]] x[0]^2 - x[1]^2 + x[1]^4 st %s\nb via %s%s\n"
+    _, info = _compiled(src % (st, via, ""), {})
+    assert info["converged"] is False and "saddle" in info["note"]
+    _, info = _compiled(src % (st, via, " start x: [0.0, 0.5]"), {})
+    assert info["converged"] and info["note"] == ""
+    assert info["objective"] == pytest.approx(-0.25, abs=1e-8)
+
+
+def test_compiled_constraints_that_hold_the_saddle_still():
+    """The negative direction is not free, or the constraint bends it up."""
+    for src in ("b = @[x: [2]] x[0]^2 - x[1]^2 st x[1] = 0.0\nb via lbfgs\n",
+                "b = @[x: [2]] x[0]^2 - x[1]^2 st x[1] >= 0.5, x[1] <= 0.5\nb via lbfgs\n",
+                "b = @[x: [2]] x[0] st ||x||^2 = 1\nb via lbfgs start x: [-1.0, 0.1]\n"):
+        _, info = _compiled(src, {})
+        assert info["converged"] and info["note"] == "", info
+
+
+def test_a_compiled_check_that_did_not_run_says_so():
+    src = "b = @[x: [2]] x[1]^2 + 0 max(x[0], x[1]) st x[0] + x[1] <= 5\nb via lbfgs\n"
+    _, info = _compiled(src, {})
+    assert info["converged"] and "did not run" in info["note"]
 
 
 @pytest.mark.parametrize("n", [300, 2500])
@@ -57,6 +115,20 @@ def test_the_search_is_one_sided():
     blocked = np.ones(3000)
     blocked[7] = 0.0
     assert escape_direction(lambda x: x @ (d * x), np.zeros(3000), lambda u: u * blocked) is None
+
+
+@pytest.mark.parametrize("extra", ["", " st x[0] <= 5"])
+def test_an_unconstrained_or_bounded_check_that_crashes_says_so(monkeypatch, extra):
+    import importlib
+
+    def broken(*a, **k):
+        raise RuntimeError("no")
+    src = f"e = @[x:[3]] ||x||^2{extra}\ne via lbfgs\n"
+    assert sel.Program(src).run("e").certified
+    monkeypatch.setattr(importlib.import_module("sel.solvers.solve"), "second_order", broken)
+    monkeypatch.setattr(importlib.import_module("sel.solvers.methods").jax, "hessian", broken)
+    w = sel.Program(src).run("e")
+    assert w.converged and not w.certified and "did not run" in w.note
 
 
 def test_a_check_that_crashes_is_not_a_check_that_passed(monkeypatch):

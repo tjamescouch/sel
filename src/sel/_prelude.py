@@ -802,12 +802,71 @@ SADDLE_NOTE = ("the gradient vanishes but this is a saddle point, not a {}: "
                "or an explicit start (start x: v0 on the strategy line)")
 
 
-def curvature_search(f, x, kind: str):
-    """curvature_verdict where the Hessian is too large: it can say "saddle",
-    and otherwise it says nothing."""
+SADDLE_DENSE_MAX = 2048    # Hessians up to here are diagonalized; beyond, saddles are searched for
+SEARCHED_NOTE = ("a search for a saddle{} found none, but there are too many "
+                 "unknowns to rule one out")
+UNCHECKED_NOTE = "the saddle check{} did not run, so the point may be a saddle"
+
+
+def second_order(f, x, kind: str, H=None):
+    """(verdict, note) at an unconstrained stationary point, at any size:
+    curvature_verdict where the Hessian can be diagonalized, and a one-sided
+    search beyond. "searched" means the search found no way down, which is
+    not evidence that there is none; None means no check ran to its end."""
+    if H is not None or np.size(x) <= SADDLE_DENSE_MAX:
+        return curvature_verdict(f, x, kind, H=H)
     if escape_direction(f, x) is None:
-        return None, ""
+        return "searched", SEARCHED_NOTE.format("")
     return "saddle", SADDLE_NOTE.format("maximum" if kind in ("argmax", "max") else "minimum")
+
+
+def constrained_second_order(f, x, res_eq=None, res_ineq=None, bounds=None):
+    """(verdict, note) at a constrained stationary point: second_order on the
+    directions the constraints leave free. Simple bounds that are active hold
+    their coordinate; equalities and tight inequalities leave their tangent
+    space, where the Lagrangian's curvature counts."""
+    x = jnp.asarray(x, dtype=jnp.float64)
+    where = " along the constraints"
+    lagrangian, project, basis = f, None, None
+    if bounds is not None:
+        lo, hi = (np.asarray(b, dtype=np.float64) for b in bounds)
+        at, tol = np.asarray(x), 1e-6 * (1.0 + np.abs(np.asarray(x)))
+        free = np.flatnonzero((at > lo + tol) & (at < hi - tol))
+        if x.size > SADDLE_DENSE_MAX:
+            keep = np.zeros(x.size)
+            keep[free] = 1.0
+            project = lambda v: v * keep
+        none_free = free.size == 0
+    else:
+        flat = lambda r, z: jnp.ravel(jnp.asarray(r(z), dtype=jnp.float64)) if r else jnp.zeros(0)
+        slack = np.asarray(flat(res_ineq, x))
+        tight = np.flatnonzero(slack > -1e-6 * (1.0 + np.abs(slack)))
+        held = lambda z: jnp.concatenate([flat(res_eq, z), flat(res_ineq, z)[tight]])
+        J = np.asarray(jax.jacobian(held)(x), dtype=np.float64).reshape(-1, x.size)
+        lam = jnp.asarray(np.linalg.lstsq(J.T, -np.asarray(jax.grad(f)(x)), rcond=None)[0])
+        lagrangian = lambda z: f(z) + lam @ held(z)
+        S, Vt = np.linalg.svd(J, full_matrices=x.size <= SADDLE_DENSE_MAX)[1:]
+        rank = int(np.sum(S > (S[0] if S.size else 0.0) * 1e-10))
+        if x.size > SADDLE_DENSE_MAX:
+            project = lambda v: v - Vt[:rank].T @ (Vt[:rank] @ v)
+        basis = Vt[rank:]
+        none_free = rank == x.size
+    saddle = ("the gradient vanishes but this is a saddle: negative curvature"
+              + where + " -- try an explicit start (start x: v0 on the strategy line)")
+    if none_free:
+        return "clear", ""
+    if project is not None:
+        if escape_direction(lagrangian, x, project) is None:
+            return "searched", SEARCHED_NOTE.format(where)
+        return "saddle", saddle
+    H = np.asarray(jax.jit(_dense_hessian(lagrangian))(x), dtype=np.float64)
+    H = H[np.ix_(free, free)] if basis is None else basis @ H @ basis.T
+    if not np.all(np.isfinite(H)):
+        return None, ""
+    evals = np.linalg.eigvalsh(0.5 * (H + H.T))
+    if evals[0] < -1e-8 * max(1.0, float(np.max(np.abs(evals)))):
+        return "saddle", saddle
+    return "clear", ""
 
 
 def curvature_verdict(F, x, kind: str, H=None):
@@ -1125,13 +1184,32 @@ def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, c
     equalities alone solve by KKT, inequalities by augmented Lagrangian."""
     cx = cx or Ctx(0)
     x0, unravel = ravel_pytree(params)
+
+    def judged(x, info, check, where=" along the constraints"):
+        """Second-order evidence at the solution, as the interpreter applies
+        it: a vanished gradient at a saddle is not convergence, and a check
+        that could not decide is said so in the note."""
+        if not info.get("converged") or not x.size or not np.isfinite(info["objective"]):
+            return unravel(x), info
+        verdict, note = None, ""
+        # a kinked objective misleads differencing, and so does float32
+        if curv and jax.config.jax_enable_x64:
+            try:
+                verdict, note = check()
+            except Exception:
+                verdict = None
+        if verdict == "saddle":
+            info["converged"] = False
+        info["note"] = UNCHECKED_NOTE.format(where) if verdict is None else note
+        return unravel(x), info
+
     if ineq is not None:
         f = lambda x: sign * objective(unravel(x), cx)
         req = (lambda x: eq(unravel(x), cx)) if eq is not None else None
         rin = lambda x: ineq(unravel(x), cx)
         x, info = solve_al(f, req, rin, x0, inner="lbfgs" if method == "lbfgs" else "newton")
         info["objective"] = float(objective(unravel(x), cx))
-        return unravel(x), info
+        return judged(x, info, lambda: constrained_second_order(f, x, req, rin))
     if eq is not None:
         f = lambda x: sign * objective(unravel(x), cx)
         ceq = lambda x: jnp.ravel(jnp.asarray(eq(unravel(x), cx), dtype=jnp.float64))
@@ -1148,12 +1226,12 @@ def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, c
             pinfo["method"] = "al + kkt polish"
             x, info = xp, pinfo
         info["objective"] = float(objective(unravel(x), cx))
-        return unravel(x), info
+        return judged(x, info, lambda: constrained_second_order(f, x, ceq))
     if bounds is not None:
         f = lambda x: sign * objective(unravel(x), cx)
         x, info = lbfgs(f, x0, *(args or ()), bounds=bounds)
         info["objective"] = float(objective(unravel(x), cx))
-        return unravel(x), info
+        return judged(x, info, lambda: constrained_second_order(f, x, bounds=bounds))
     if method in ("adam", "sgd"):
         lr = float(args[0]) if args else 1e-2
         steps = int(args[1]) if len(args) > 1 else 2000
@@ -1175,21 +1253,10 @@ def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, c
     x, info = {"newton": newton, "lsq": newton, "lbfgs": lbfgs, "bfgs": bfgs}[method](
         f, x0, *(int(a) for a in (args or ())))
     info["objective"] = float(objective(unravel(x), cx))
-    # second-order evidence at the solution, as the interpreter applies it: a
-    # vanished gradient at a saddle is not convergence (the interpreter and
-    # this code share one curvature_verdict, so the verdicts cannot drift)
-    if curv and info.get("converged") and 0 < x.size \
-            and np.isfinite(info["objective"]):
-        try:
-            verdict, note = (curvature_verdict if x.size <= 400 else curvature_search)(
-                f, x, "argmax" if sign < 0 else "argmin")
-        except Exception:
-            verdict, note = None, ""
-        if verdict == "saddle":
-            info["converged"] = False
-        if verdict is not None:
-            info["note"] = note
-    return unravel(x), info
+    # the interpreter and this code share second_order, so the verdicts cannot
+    # drift
+    return judged(x, info, lambda: second_order(
+        f, x, "argmax" if sign < 0 else "argmin"), where="")
 
 
 # Before 0.8, JAX could not run a scan that stacks outputs under
