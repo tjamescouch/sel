@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Two examples about pictures**: `raytrace` fits a ball's centre, radius and
+  colour through a ray tracer, and shows why a picture cannot give its
+  distance; `teapot` is a teapot of distance formulas with its renderer in sel.
+
 - **Three examples about reading an answer**: `wells` (a certified minimum is
   not always the lowest), `ring` (every level from one `via eigen` solve) and
   `chirp` (residuals that name the missing mode).

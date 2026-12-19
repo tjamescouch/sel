@@ -29,7 +29,7 @@ python examples/files/make_images.py        # regenerate every picture and verif
 
 ## At a glance
 
-Sixty-six programs, each checked against an independent reference. Click any
+Sixty-eight programs, each checked against an independent reference. Click any
 tile for the program and its story; the full gallery, with the math and
 the sel for every example, continues below.
 
@@ -121,6 +121,8 @@ the sel for every example, continues below.
 <td align="center" width="140"><a href="files/wells/README.md"><img src="files/wells/wells.png" width="130"><br><sub><b>wells</b></sub></a></td>
 <td align="center" width="140"><a href="files/ring/README.md"><img src="files/ring/ring.png" width="130"><br><sub><b>ring</b></sub></a></td>
 <td align="center" width="140"><a href="files/chirp/README.md"><img src="files/chirp/chirp.png" width="130"><br><sub><b>chirp</b></sub></a></td>
+<td align="center" width="140"><a href="files/raytrace/README.md"><img src="files/raytrace/raytrace.png" width="130"><br><sub><b>raytrace</b></sub></a></td>
+<td align="center" width="140"><a href="files/teapot/README.md"><img src="files/teapot/teapot.png" width="130"><br><sub><b>teapot</b></sub></a></td>
 </tr>
 </table>
 
@@ -506,6 +508,24 @@ swing via lsq disc th: cheb(48)
 ## Imaging
 
 <p align="center">
+  <a href="files/raytrace/README.md"><img src="files/raytrace/raytrace.png" width="860" alt="The picture of a ball, the start, the fit, and a side view of balls that all fill the same cone"></a><br>
+  <b><a href="files/raytrace/README.md">raytrace</a></b> — a ray tracer run backwards: from the pixels to the ball's centre, radius and colour, and what a picture cannot say about distance.<br>Check: a separate renderer in numpy; all seven numbers to 1e-6.
+</p>
+
+```math
+\min_{c,\,r,\,a}\ \sum_{\text{pixels}}\big\lVert \mathrm{picture} - \mathrm{shade}(c, r, a)\big\rVert^2
+```
+
+```sel
+fit = @[cx, cy, cz, r, cr, cg, cb] ||red - shade(cx, cy, cz, r, cr, sky(0.04, 0.05))||^2
+                                 + ||green - shade(cx, cy, cz, r, cg, sky(0.05, 0.07))||^2
+                                 + ||blue - shade(cx, cy, cz, r, cb, sky(0.13, 0.16))||^2
+  st r >= 0.15, r <= 1.5, cr >= 0, cr <= 1, cg >= 0, cg <= 1, cb >= 0, cb <= 1
+```
+
+---
+
+<p align="center">
   <a href="files/ct/README.md"><img src="files/ct/ct.png" width="640" alt="Phantom, sinogram, and four CT reconstructions: backprojection, FBP, ridge, and nonnegative TV"></a><br>
   <b><a href="files/ct/README.md">ct</a></b> — computed tomography: Beer–Lambert, the Radon transform, filtered backprojection, and the argmin that replaces it.<br>Check: every route matches an independent NumPy/SciPy reference, and nonnegative TV halves the RMSE.
 </p>
@@ -598,6 +618,22 @@ upsample via newton disc R: cheb(24) quad 40
 ```
 
 ## Geometry and motion
+
+<p align="center">
+  <a href="files/teapot/README.md"><img src="files/teapot/teapot.png" width="860" alt="A glazed brown teapot on a grey floor with a soft shadow, its normals, and its light"></a><br>
+  <b><a href="files/teapot/README.md">teapot</a></b> — a teapot with no mesh: distance formulas welded by a soft minimum, and the renderer is sel too.<br>Check: 1,500 rays against a brute-force tracer in numpy, and normals against finite differences.
+</p>
+
+```math
+\operatorname{smin}_k(a,b)=\min(a,b)-\frac{\max(k-|a-b|,0)^2}{4k},\qquad t_{j}=t_{j-1}+0.9\,d(o+t_{j-1}r)
+```
+
+```sel
+smin(a, b, k) = min(a, b) - max(k - abs(a - b), 0.0)^2 / (4.0 * k)
+T[k: 0..200] = T[k-1] + 0.9 * scene(o[0] + T[k-1] * dx, o[1] + T[k-1] * dy, o[2] + T[k-1] * dz)
+```
+
+---
 
 <p align="center">
   <a href="files/schwarz/README.md"><img src="files/schwarz/schwarz.png" width="860" alt="Schwarz P and Neovius triply periodic minimal surfaces found by minimising extracted area"></a><br>
