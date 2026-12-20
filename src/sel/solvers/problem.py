@@ -6,7 +6,6 @@ import jax.numpy as jnp
 import jax.scipy.optimize
 import jax.scipy.sparse.linalg
 import numpy as np
-import scipy.optimize as so
 from jax.flatten_util import ravel_pytree
 from .. import nodes as N
 from .._prelude import curvature_verdict  # single-sourced: the compiler inlines the same code
@@ -480,6 +479,29 @@ def apply_module_start(ev, decision: list, start: dict, label: str):
         _set_start(ev, by_name[key], key, val, label)
 
 
+def flatten(values):
+    """(one flat float vector, the function that splits one back), as
+    ravel_pytree gives them, but done on the host for concrete values: each
+    eager jnp concatenate, split and reshape is a compile of its own, and a
+    cold start pays for every one. A traced vector is split with jnp, and
+    traced values (a nested selection's) go through ravel_pytree."""
+    if any(isinstance(v, jax.core.Tracer) for v in values):
+        return ravel_pytree([jnp.asarray(v, dtype=jnp.float64) for v in values])
+    shapes = [np.shape(v) for v in values]
+    sizes = [int(np.prod(sh, dtype=np.int64)) for sh in shapes]
+    ends = np.cumsum(sizes).tolist()
+    x0 = jnp.asarray(np.concatenate([np.ravel(np.asarray(v, dtype=np.float64)) for v in values])
+                     if values else np.zeros(0), dtype=jnp.float64)
+
+    def unravel(x):
+        if isinstance(x, jax.core.Tracer):
+            return [jnp.reshape(x[e - n:e], sh) for e, n, sh in zip(ends, sizes, shapes)]
+        h = np.asarray(x)
+        return [jnp.asarray(h[e - n:e].reshape(sh)) for e, n, sh in zip(ends, sizes, shapes)]
+
+    return x0, unravel
+
+
 def setup(ev, sel: Selection, plan: Plan, label: str) -> Problem:
     """Decision variables, shapes, and the objective/constraints as functions of one flat vector."""
     node, env = sel.node, sel.env
@@ -533,7 +555,7 @@ def setup(ev, sel: Selection, plan: Plan, label: str) -> Problem:
 
     # 3. objective and constraints as functions of one flat vector
     sign = -1.0 if node.kind in ("argmax", "max") else 1.0
-    x0, unravel = ravel_pytree([jnp.asarray(ev.read(s), dtype=jnp.float64) for s in decision])
+    x0, unravel = flatten([ev.read(s) for s in decision])
     if ev.warm_start is not None and label == ev.warm_label and jnp.size(ev.warm_start) == x0.size:
         x0 = jnp.ravel(jnp.asarray(ev.warm_start, dtype=jnp.float64))     # continue from the last iterate
 

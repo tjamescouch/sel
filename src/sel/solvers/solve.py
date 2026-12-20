@@ -7,7 +7,6 @@ import jax.numpy as jnp
 import jax.scipy.optimize
 import jax.scipy.sparse.linalg
 import numpy as np
-import scipy.optimize as so
 from jax.flatten_util import ravel_pytree
 from .. import nodes as N
 from .._prelude import SADDLE_DENSE_MAX, SEARCHED_NOTE, UNCHECKED_NOTE, gradient_and_hessian, second_order  # single-sourced: the compiler inlines the same code
@@ -679,6 +678,7 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
     else:
         _CONSTRAINED[-1] = bool(pb.cons)
         Fval, Rval = maybe_jit(F), maybe_jit(RES)
+    FGval = maybe_jit(jax.value_and_grad(F))
 
     # 4. solver
     method = plan.method
@@ -726,13 +726,16 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
     bounds = box_bounds(ev, pb) if (pb.cons and method == "lbfgs" and not nested) else None
     starts, points, best = [], [], None
     for seed in ((plan.seeds or [None]) if held is None else [None]):
+        fx = None
         if seed is None:
             xs = x0
             if method in GRADIENT_METHODS and held is None:
                 # measure (stochastic only): trace F once on a fixed subsample, so this
-                # check and the final witness measurement avoid a full-data pass
+                # check and the final witness measurement avoid a full-data pass. A
+                # stochastic run is judged by value and gradient at the end: one
+                # compiled function serves both, so it compiles once
                 with ev.mode(measure=plan.measure if method in STOCHASTIC else None):
-                    f00 = float(Fval(xs))
+                    f00 = float(FGval(xs)[0] if method in STOCHASTIC else Fval(xs))
                 if not np.isfinite(f00):
                     raise SelError(
                         f"the objective of '{label}' is {f00:g} at its starting point, so a "
@@ -805,11 +808,13 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
                 # judge the result with fixed noise on the full data (or on `measure`
                 # sampled rows), not on the last minibatch
                 with ev.mode(measure=plan.measure):
-                    gn = float(jnp.linalg.norm(maybe_jit(jax.grad(F))(jnp.asarray(x))))
-                info["grad_norm"] = gn
+                    fx, gx = FGval(jnp.asarray(x))
+                fx = float(fx)
+                info["grad_norm"] = float(np.linalg.norm(np.asarray(gx)))
                 info["converged"] = None        # a step budget, not a convergence test
-        with ev.mode(measure=plan.measure if method in STOCHASTIC else None):
-            fx = float(Fval(x))
+        if fx is None:
+            with ev.mode(measure=plan.measure if method in STOCHASTIC else None):
+                fx = float(Fval(x))
         starts.append(sign * fx)
         score = fx + 1e6 * info["violation"] ** 2
         if not np.isfinite(score):

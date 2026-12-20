@@ -8,7 +8,6 @@ import jax.numpy as jnp
 import jax.scipy.optimize
 import jax.scipy.sparse.linalg
 import numpy as np
-import scipy.optimize as so
 from jax.flatten_util import ravel_pytree
 from .. import nodes as N
 from .._prelude import curvature_verdict  # single-sourced: the compiler inlines the same code

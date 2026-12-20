@@ -153,6 +153,7 @@ def _cell(args, runs=1):
 
 
 def main():
+    data_splits()        # writes markov2.txt on a fresh checkout, before any cell reads it
     sel5 = _cell(["cell", "sel", str(STEPS)], 2)
     self_ = _cell(["cell", "sel", str(STEPS_FAR)], 2)
     twin5 = _cell(["cell", "twin", str(STEPS), "0"], 2)
