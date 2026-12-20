@@ -929,6 +929,14 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
         if verdict in (None, "searched"):
             info["saddle_unchecked"] = verdict or True
             verdict = None
+    far = None
+    if verdict == "strict" and x.size <= 400:
+        xs_ = jnp.asarray(x, dtype=jnp.float64)
+        st_ = np.linalg.lstsq(np.asarray(jax.hessian(F)(xs_)), np.asarray(jax.grad(F)(xs_)), rcond=None)[0]
+        far = float(np.linalg.norm(st_)) / (1.0 + float(np.linalg.norm(x)))
+        if far > 1e-3:
+            info["converged"] = False
+            info["stop"] = f"the Newton step from here is still {far:.2g} of the solution's size"
     if verdict == "saddle":
         info["converged"] = False       # the gradient test passed, the point is still no optimum
 
