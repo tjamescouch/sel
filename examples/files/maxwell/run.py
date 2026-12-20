@@ -73,6 +73,7 @@ def draw(w):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    plt.style.use("dark_background")
 
     f1, f2, f3 = (w.fn(nm, grid=True) for nm in ("f1", "f2", "f3"))
     fig, (axc, axs) = plt.subplots(1, 2, figsize=(12.6, 6.2), dpi=160,
@@ -85,13 +86,13 @@ def draw(w):
     TT, YY = np.meshgrid(tg, yg, indexing="ij")
     cone = np.asarray(f1(TT, np.full_like(TT, 0.5), YY))
     vmax = np.abs(cone).max()
-    axc.imshow(cone, origin="lower", cmap="RdBu_r", vmin=-vmax, vmax=vmax,
+    axc.imshow(cone, origin="lower", cmap="berlin", vmin=-vmax, vmax=vmax,
                extent=[0, 1, 0, TEND], aspect="auto")
     for sgn in (-1, 1):
-        axc.plot([0.5, 0.5 + sgn * TEND], [0, TEND], "--", color="0.25", lw=1.1)
+        axc.plot([0.5, 0.5 + sgn * TEND], [0, TEND], "--", color="0.75", lw=1.1)
     axc.set_xlabel("y"), axc.set_ylabel("t")
     axc.set_title("the light cone, found not imposed:\nEx(t, x = 1/2, y); "
-                  "dashed: speed-of-light rays", fontsize=10, color="0.3")
+                  "dashed: speed-of-light rays", fontsize=10, color="0.7")
 
     # the final snapshot: B with the E field over it
     ng = 160
@@ -100,19 +101,19 @@ def draw(w):
     tt = np.full_like(GX, TEND)
     B = -np.asarray(f3(tt, GX, GY))
     vmax = np.abs(B).max()
-    axs.imshow(B.T, origin="lower", cmap="RdBu_r", vmin=-vmax, vmax=vmax,
+    axs.imshow(B.T, origin="lower", cmap="berlin", vmin=-vmax, vmax=vmax,
                extent=[0, 1, 0, 1])
     qs = np.linspace(0.04, 0.96, 24)
     QX, QY = np.meshgrid(qs, qs, indexing="ij")
     tq = np.full_like(QX, TEND)
     U = np.asarray(f1(tq, QX, QY))
     V = np.asarray(f2(tq, QX, QY))
-    axs.quiver(QX, QY, U, V, color="0.15", width=0.0024, scale=0.55)
+    axs.quiver(QX, QY, U, V, color="0.85", width=0.0024, scale=0.55)
     axs.set_xlim(0, 1), axs.set_ylim(0, 1)
     axs.set_aspect("equal"), axs.set_xticks([]), axs.set_yticks([])
     axs.set_title("t = 1/2: the magnetic field, the electric field over it\n"
                   "(FDTD, a different discretisation, is 1e-3 away)",
-                  fontsize=10, color="0.3")
+                  fontsize=10, color="0.7")
 
     fig.suptitle("Maxwell in tensor form:  d_mu F^{mu nu} = J^nu,  "
                  "d_mu Ftil^mu = 0  --  solved for the tensor F, as one "

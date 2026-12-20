@@ -85,18 +85,19 @@ def draw(p, wits, nums):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    plt.style.use("dark_background")
 
     fig, (ax, ax2) = plt.subplots(1, 2, figsize=(12.8, 5.2), dpi=160)
 
     # left: the radial probability densities, peak of 1s at one Bohr radius
     rs, u1 = u_of(wits["h1s"], "w1")
     _, u2 = u_of(wits["h2s"], "w2")
-    ax.axvline(1.0, color="0.75", lw=1.0)
-    ax.annotate("$a_0$", (1.0, 0.555), ha="center", fontsize=10, color="0.45")
-    ax.plot(rs, u1 ** 2, color="#2a6f97", lw=2.2)
+    ax.axvline(1.0, color="0.35", lw=1.0)
+    ax.annotate("$a_0$", (1.0, 0.555), ha="center", fontsize=10, color="0.55")
+    ax.plot(rs, u1 ** 2, color="#4fb3f0", lw=2.2)
     ax.plot(rs, u2 ** 2, color="#e07a1f", lw=2.2)
     ax.annotate(f"1s   E = {wits['h1s'].objective:.6f}", (2.2, 0.50),
-                fontsize=11, color="#2a6f97")
+                fontsize=11, color="#4fb3f0")
     ax.annotate(f"2s   E = {wits['h2s'].objective:.6f}", (6.5, 0.21),
                 fontsize=11, color="#e07a1f")
     ax.set_xlim(0, 16)
@@ -128,12 +129,12 @@ def draw(p, wits, nums):
     # the response density to first order: dn = 2 psi0 psi1, the dipole lobes
     dn = 2.0 * psi0 * cos_t * f_over_r
     m = np.max(np.abs(dn))
-    ax2.contourf(X, Z, dn, levels=np.linspace(-m, m, 25), cmap="RdBu_r")
-    ax2.contour(X, Z, psi0 ** 2, levels=6, colors="0.4", linewidths=0.5, alpha=0.7)
-    ax2.plot(0, 0, "+", color="k", ms=9, mew=1.8)
+    ax2.contourf(X, Z, dn, levels=np.linspace(-m, m, 25), cmap="berlin")
+    ax2.contour(X, Z, psi0 ** 2, levels=6, colors="0.6", linewidths=0.5, alpha=0.7)
+    ax2.plot(0, 0, "+", color="w", ms=9, mew=1.8)
     ax2.annotate("", xy=(4.9, 5.3), xytext=(4.9, 2.9),
-                 arrowprops=dict(arrowstyle="-|>", color="0.25", lw=1.6))
-    ax2.annotate("$\\mathcal{E}$", (5.25, 4.0), fontsize=13, color="0.25")
+                 arrowprops=dict(arrowstyle="-|>", color="0.75", lw=1.6))
+    ax2.annotate("$\\mathcal{E}$", (5.25, 4.0), fontsize=13, color="0.75")
     ax2.set_aspect("equal")
     ax2.set_xlabel("x  (Bohr radii)")
     ax2.set_ylabel("z")

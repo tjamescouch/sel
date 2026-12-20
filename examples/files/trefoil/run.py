@@ -63,6 +63,7 @@ try:
 except ImportError:
     raise SystemExit("matplotlib not installed; skipping the picture")
 
+plt.style.use("dark_background")
 ns = 160
 xs = np.linspace(0, 1, ns)
 XS, YS = np.meshgrid(xs, xs, indexing="ij")
@@ -78,8 +79,8 @@ tt = np.linspace(0, 2 * np.pi, 600)
 kx = 0.5 + 0.13 * (np.sin(tt) + 2 * np.sin(2 * tt))
 ky = 0.5 + 0.13 * (np.cos(tt) - 2 * np.cos(2 * tt))
 kz = 0.5 + 0.22 * (-np.sin(3 * tt))
-ax.plot(kx, ky, kz, color="#2a6f97", lw=3.6, zorder=10, solid_capstyle="round")
-ax.plot(kx, ky, np.zeros_like(kz), color="0.45", lw=1.0, alpha=0.55, zorder=2)
+ax.plot(kx, ky, kz, color="#4fb3f0", lw=3.6, zorder=10, solid_capstyle="round")
+ax.plot(kx, ky, np.zeros_like(kz), color="0.55", lw=1.0, alpha=0.55, zorder=2)
 ax.set_xlim(0, 1), ax.set_ylim(0, 1), ax.set_zlim(0, 0.9)
 ax.set_axis_off()
 ax.set_title("The charged trefoil:  u = argmin int (0.5 |grad u|^2 - rho u)\n"

@@ -111,6 +111,7 @@ def draw(frames, masks, pan, qv, flows, epe, t=7):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    plt.style.use("dark_background")
 
     I1, I2, d = frames[t], frames[t + 1], flows[t]
     dgt = reference.gt_flow(masks, pan, qv, t)
@@ -151,9 +152,9 @@ def draw(frames, masks, pan, qv, flows, epe, t=7):
             "zero motion\nresidual": reference.entropy(I2 - I1),
             "flow residual\n+ dense field": dense,
             "flow residual\n+ block motion": blk}
-    cs = ["0.55", "tab:blue", "tab:red", "tab:green"]
+    cs = ["0.45", "tab:blue", "tab:red", "tab:green"]
     ax[1, 1].bar(range(4), bars.values(), color=cs)
-    ax[1, 1].axhline(intra, color="0.3", lw=0.8, ls="--")
+    ax[1, 1].axhline(intra, color="0.7", lw=0.8, ls="--")
     ax[1, 1].set_xticks(range(4), bars.keys(), fontsize=7.5)
     ax[1, 1].set_ylabel("bits/px at one quantization step", fontsize=8)
     ax[1, 1].set_title("the accounting: dense motion costs more\n"

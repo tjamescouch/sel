@@ -102,6 +102,7 @@ def draw(params, loss, h1, h2, att):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    plt.style.use("dark_background")
 
     L = att.shape[-1]
     ng, nr = att.shape[:2]
@@ -120,14 +121,14 @@ def draw(params, loss, h1, h2, att):
                 ax.set_ylabel("query i", fontsize=7)
             ax.set_xlabel("key j", fontsize=7)
     ax = fig.add_subplot(grid[:, nr + 1])
-    bars = [("bigram\noptimum", h1, "0.65"), ("modern\nblock", loss, "#e76f51"),
-            ("order-2\noracle", h2, "0.35")]
+    bars = [("bigram\noptimum", h1, "0.35"), ("modern\nblock", loss, "#e76f51"),
+            ("order-2\noracle", h2, "0.65")]
     ax.bar([b[0] for b in bars], [b[1] for b in bars], color=[b[2] for b in bars], width=0.62)
-    ax.axhline(h1, color="0.65", lw=0.8, ls="--")
-    ax.axhline(h2, color="0.35", lw=0.8, ls="--")
+    ax.axhline(h1, color="0.35", lw=0.8, ls="--")
+    ax.axhline(h2, color="0.65", lw=0.8, ls="--")
     ax.set_ylabel("held-out loss (nats)", fontsize=9)
     ax.text(0.97, 0.80, "below the bigram bound:\nattention reaches one back\n(the query itself is the other half)",
-            transform=ax.transAxes, ha="right", va="top", fontsize=8.5, color="0.25")
+            transform=ax.transAxes, ha="right", va="top", fontsize=8.5, color="0.75")
     ax.spines[["top", "right"]].set_visible(False)
     fig.suptitle("tied embeddings + RoPE + grouped-query attention on an order-2 Markov "
                  "corpus -- cyan marks j = i - 1", fontsize=10.5)

@@ -48,6 +48,7 @@ try:
 except ImportError:
     raise SystemExit("matplotlib not installed; skipping the picture")
 
+plt.style.use("dark_background")
 # the trained bigram IS a picture: P(next char | this char), one row per character
 Wt = np.asarray(w["bigram0.Wt"])
 P = np.exp(Wt - Wt.max(axis=1, keepdims=True))

@@ -68,12 +68,14 @@ def draw(w, data, line, dmin, ang, ts):
     import matplotlib.pyplot as plt
     from matplotlib.collections import LineCollection
     from scipy.interpolate import CubicSpline
+    plt.style.use("dark_background")
 
     path = np.asarray(w["p"])
     dmins = reference.pairwise_min(path)
     tf = np.linspace(0, 1, 400)
     dense = CubicSpline(ts, path, axis=0)(tf)
-    cmap = plt.get_cmap("twilight")
+    # twilight, lifted so that its dark half shows on black
+    cmap = lambda x: 0.35 + 0.65 * np.asarray(plt.get_cmap("twilight")(x))
     fig, (ax, ax2) = plt.subplots(1, 2, figsize=(12.6, 6.2), dpi=160,
                                   gridspec_kw={"width_ratios": [1.1, 1]})
     for i in range(N):
@@ -86,18 +88,18 @@ def draw(w, data, line, dmin, ang, ts):
     ax.set_xlim(-1.16, 1.16), ax.set_ylim(-1.16, 1.16)
     ax.set_aspect("equal"), ax.set_axis_off()
     ax.set_title("24 agents, ring to rotated ring; trails fade in with time",
-                 fontsize=10, color="0.35")
+                 fontsize=10, color="0.65")
 
-    ax2.plot(ts, reference.pairwise_min(line), color="0.75", lw=1.4,
+    ax2.plot(ts, reference.pairwise_min(line), color="0.35", lw=1.4,
              label="straight lines (infeasible)")
-    ax2.plot(ts, dmins, color="#2a6f97", lw=2, label="solved swarm")
-    ax2.axhline(dmin, color="0.4", ls="--", lw=1)
-    ax2.text(0.012, dmin + 0.004, "dmin", fontsize=9, color="0.4")
+    ax2.plot(ts, dmins, color="#4fb3f0", lw=2, label="solved swarm")
+    ax2.axhline(dmin, color="0.6", ls="--", lw=1)
+    ax2.text(0.012, dmin + 0.004, "dmin", fontsize=9, color="0.6")
     ax2.set_xlabel("t"), ax2.set_ylabel("closest pair distance")
     ax2.legend(frameon=False, fontsize=9, loc="center")
     ax2.spines[["top", "right"]].set_visible(False)
     ax2.set_title("the constraint, exactly active through the crossing",
-                  fontsize=10, color="0.35")
+                  fontsize=10, color="0.65")
     npairs = (T + 1) * N * (N - 1) // 2
     fig.suptitle("the swarm crossing: argmin energy  st  apart at every moment "
                  f"-- {npairs:,} pairwise constraints", y=0.98)

@@ -50,6 +50,7 @@ def draw(witnesses):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    plt.style.use("dark_background")
 
     fig, axes = plt.subplots(1, 3, figsize=(14.2, 4.5), dpi=170)
     ys = np.linspace(0.0, reference.L, 121)
@@ -61,11 +62,11 @@ def draw(witnesses):
         for name, _, _ in reference.MODES
     }
     y_full = np.concatenate([-ys[::-1], ys[1:]])
-    colors = ["#457b9d", "#e76f51", "#2a9d8f"]
+    colors = ["#6fb1dc", "#e76f51", "#2a9d8f"]
 
     # Panel 1: The three self-similar profiles F_k(y) and discovered eigenvalues
     ax = axes[0]
-    ax.axhline(0.0, color="0.75", lw=0.8)
+    ax.axhline(0.0, color="0.35", lw=0.8)
     for (name, bracket, label), col in zip(reference.MODES, colors):
         w = witnesses[name]
         lam_sel = float(w["lam"])
@@ -88,7 +89,7 @@ def draw(witnesses):
     lam1 = float(w1["lam"])
     xs = np.linspace(-2.5, 2.5, 400)
     ts = [0.0, 0.55, 0.80, 0.91, 0.96]
-    cmap_t = plt.cm.plasma(np.linspace(0.15, 0.88, len(ts)))
+    cmap_t = plt.cm.plasma(np.linspace(0.3, 0.95, len(ts)))
     for t_val, col in zip(ts, cmap_t):
         dt = 1.0 - t_val
         y_scaled = np.clip(np.abs(xs) / np.sqrt(dt), 0.0, reference.L)
@@ -193,6 +194,7 @@ def draw_ladder(lams, obj, found, refs, missed):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    plt.style.use("default")            # a chart to read values from
 
     fig = plt.figure(figsize=(16.0, 6.6), dpi=150)
     gs = fig.add_gridspec(2, 7, height_ratios=[1.15, 1.0],

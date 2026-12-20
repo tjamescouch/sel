@@ -93,6 +93,7 @@ def draw(path, hpath, HA, HB):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    plt.style.use("dark_background")
 
     fig = plt.figure(figsize=(12.8, 5.2), dpi=160)
 
@@ -112,24 +113,24 @@ def draw(path, hpath, HA, HB):
     ax.set_box_aspect((1, 1, 0.5), zoom=1.36)
     ax.set_title("parallel rays lensed by the metric of a hill\n"
                  "(every curve 3e-5 from scipy's geodesic-ODE solve)",
-                 fontsize=10, color="0.3", y=0.99)
+                 fontsize=10, color="0.7", y=0.99)
 
     ax2 = fig.add_subplot(1, 2, 2)
     th = np.linspace(0, np.pi, 300)
     for k in range(Kh):
         c, r = reference.halfplane_circle(HA[k], HB[k])
-        ax2.plot(c + r * np.cos(th), r * np.sin(th), color="0.85", lw=0.9, zorder=1)
+        ax2.plot(c + r * np.cos(th), r * np.sin(th), color="0.35", lw=0.9, zorder=1)
         ax2.plot(hpath[k, :, 0], hpath[k, :, 1],
-                 color=plt.get_cmap("magma")(0.15 + 0.07 * k), lw=2.0, zorder=3)
-    ax2.scatter(*HA[0], s=40, color="#2a6f97", zorder=5)
-    ax2.scatter(HB[:, 0], HB[:, 1], s=18, color="0.2", zorder=5)
-    ax2.axhline(0, color="0.3", lw=1.2)
+                 color=plt.get_cmap("magma")(0.35 + 0.06 * k), lw=2.0, zorder=3)
+    ax2.scatter(*HA[0], s=40, color="#4fb3f0", zorder=5)
+    ax2.scatter(HB[:, 0], HB[:, 1], s=18, color="0.8", zorder=5)
+    ax2.axhline(0, color="0.7", lw=1.2)
     ax2.set_xlim(-2.15, 3.4), ax2.set_ylim(-0.05, 2.45)
     ax2.set_aspect("equal")
     ax2.set_axis_off()
     ax2.set_title("the same program in the Poincare half-plane\n"
                   "(grey: the exact circles centred on the boundary)",
-                  fontsize=10, color="0.3")
+                  fontsize=10, color="0.7")
 
     fig.suptitle("geodesics as one selection:  argmin sum g_ab(x) v^a v^b  --  "
                  "the metric tensor is the program", y=0.99)

@@ -91,6 +91,7 @@ def draw(rows):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    plt.style.use("dark_background")
 
     gx = np.linspace(0.0, 1.0, 320)
     gy = np.linspace(-0.6, 0.6, 240)

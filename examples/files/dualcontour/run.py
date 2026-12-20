@@ -52,14 +52,16 @@ def draw(hit, home, X, Y, Z):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    plt.style.use("dark_background")
 
     keep = hit & home
     fig = plt.figure(figsize=(7.2, 6.0), dpi=160)
     ax = fig.add_subplot(projection="3d")
-    ax.scatter(X[keep], Y[keep], Z[keep], s=6, c=Z[keep], cmap="viridis")
+    ax.scatter(X[keep], Y[keep], Z[keep], s=6, c=Z[keep], cmap="cool")
     ax.set_title("Dual contouring as an argmin: cube minus ball,\n"
                  "one vertex per cell, no lookup table")
-    ax.set_box_aspect((1, 1, 1))
+    ax.set_box_aspect((1, 1, 1), zoom=1.2)
+    ax.set_axis_off()
     fig.tight_layout()
     fig.savefig(here / "dualcontour.png")
     print(f"wrote {here / 'dualcontour.png'}")

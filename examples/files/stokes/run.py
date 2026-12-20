@@ -44,10 +44,11 @@ try:
 except ImportError:
     raise SystemExit("matplotlib not installed; skipping the picture")
 
+plt.style.use("dark_background")
 speed = np.sqrt(u1 ** 2 + u2 ** 2)
 fig, ax = plt.subplots(figsize=(8.0, 6.6), dpi=160)
 # streamplot wants (row, col) = (y, x): transpose the ij-indexed fields
-strm = ax.streamplot(xs, xs, u1.T, u2.T, color=speed.T, cmap="viridis",
+strm = ax.streamplot(xs, xs, u1.T, u2.T, color=speed.T, cmap="cool",
                      density=1.6, linewidth=1.2, arrowsize=1.1)
 ax.set_xlabel("x")
 ax.set_ylabel("y")

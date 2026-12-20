@@ -87,6 +87,7 @@ def draw(frames):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    plt.style.use("dark_background")
 
     fig, axes = plt.subplots(3, 4, figsize=(11.6, 9.2), dpi=160)
     for row, (name, f, k) in enumerate(REGIMES):
@@ -95,7 +96,7 @@ def draw(frames):
             ax.imshow(frames[name][col], cmap="magma", interpolation="bilinear")
             ax.set_axis_off()
             if row == 0:
-                ax.set_title(f"t = {t}", fontsize=11, color="0.35")
+                ax.set_title(f"t = {t}", fontsize=11, color="0.65")
     fig.suptitle("Gray-Scott reaction-diffusion: two coupled recurrences, "
                  "one scan of 3,500 steps -- three feed/kill rates", y=0.98)
     fig.subplots_adjust(left=0.14, right=0.99, top=0.92, bottom=0.01,
@@ -103,7 +104,7 @@ def draw(frames):
     for row, (name, f, k) in enumerate(REGIMES):
         y = axes[row, 0].get_position().y0 + axes[row, 0].get_position().height / 2
         fig.text(0.012, y, f"{name}\nf = {f:g}, k = {k:g}",
-                 ha="left", va="center", fontsize=10, color="0.3")
+                 ha="left", va="center", fontsize=10, color="0.7")
     fig.savefig(here / "turing.png")
     print(f"wrote {here / 'turing.png'}")
 

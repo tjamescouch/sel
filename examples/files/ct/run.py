@@ -49,6 +49,7 @@ def draw(d, out, truth, rmse):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    plt.style.use("dark_background")
 
     fig, ax = plt.subplots(2, 3, figsize=(10.5, 7.4), dpi=150, layout="constrained")
     show = dict(cmap="gray", vmin=0, vmax=0.1)

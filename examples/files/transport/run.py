@@ -89,21 +89,24 @@ def draw(P, data):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    plt.style.use("dark_background")
 
     X, Y = data["X"], data["Y"]
     # displacement interpolation: each source point moves to its barycentric
     # image T[i] = sum_j P[i, j] Y[j] / a[i] along a straight line
     T = (P @ Y) / P.sum(1)[:, None]
     ang = np.arctan2(X[:, 1], X[:, 0])
+    # twilight, lifted so that its dark half shows on black
+    shade = 0.35 + 0.65 * plt.get_cmap("twilight")((ang + np.pi) / (2 * np.pi))
     fig, axes = plt.subplots(1, 5, figsize=(16, 3.8), dpi=160)
     for ax, t in zip(axes, [0.0, 0.25, 0.5, 0.75, 1.0]):
         Z = (1 - t) * X + t * T
-        ax.scatter(Z[:, 0], Z[:, 1], c=ang, cmap="twilight", s=2.2, lw=0)
+        ax.scatter(Z[:, 0], Z[:, 1], c=shade, s=2.2, lw=0)
         if t == 1.0:
-            ax.scatter(Y[:, 0], Y[:, 1], c="0.82", s=1.2, lw=0, zorder=0)
+            ax.scatter(Y[:, 0], Y[:, 1], c="0.35", s=1.2, lw=0, zorder=0)
         ax.set_xlim(-1.25, 1.25), ax.set_ylim(-1.25, 1.25)
         ax.set_aspect("equal"), ax.set_axis_off()
-        ax.set_title(f"t = {t:g}", fontsize=11, color="0.35")
+        ax.set_title(f"t = {t:g}", fontsize=11, color="0.65")
     fig.suptitle('optimal transport: the plan that carries "@" into "λ", '
                  "each point on its own straight line", y=0.99)
     fig.subplots_adjust(left=0.01, right=0.99, top=0.82, bottom=0.02, wspace=0.04)

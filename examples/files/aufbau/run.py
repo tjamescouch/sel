@@ -100,6 +100,7 @@ def draw(E, wits):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    plt.style.use("dark_background")
 
     fig = plt.figure(figsize=(13.2, 5.4), dpi=160)
     gs = fig.add_gridspec(1, 3, width_ratios=[1.35, 1, 1])
@@ -111,21 +112,21 @@ def draw(E, wits):
         ax.plot([x0, x1], [e, e], color=color, lw=lw)
 
     for name in ("c3s", "c3p", "c3d"):
-        level(0.08, 0.42, E[name], "#2a6f97")
+        level(0.08, 0.42, E[name], "#4fb3f0")
     for name in ("c4s", "c4f"):
-        level(0.08, 0.42, E[name], "#2a6f97")
-    ax.annotate("n = 3", (0.03, E["c3s"]), fontsize=10, color="#2a6f97",
+        level(0.08, 0.42, E[name], "#4fb3f0")
+    ax.annotate("n = 3", (0.03, E["c3s"]), fontsize=10, color="#4fb3f0",
                 ha="right", va="center")
-    ax.annotate("n = 4", (0.03, E["c4s"] + 0.004), fontsize=10, color="#2a6f97",
+    ax.annotate("n = 4", (0.03, E["c4s"] + 0.004), fontsize=10, color="#4fb3f0",
                 ha="right", va="center")
     for name, lab in (("z3s", "3s"), ("z3p", "3p"), ("z3d", "3d"), ("z4s", "4s")):
-        col = "#c1121f" if name in ("z4s", "z3d") else "#555555"
+        col = "#ff5a5f" if name in ("z4s", "z3d") else "#aaaaaa"
         level(0.58, 0.92, E[name], col)
         ax.annotate(lab, (0.94, E[name]), fontsize=10, color=col, va="center")
-    ax.plot([0.42, 0.58], [E["c3d"], E["z3d"]], ls=":", color="0.6", lw=1.0)
-    ax.plot([0.42, 0.58], [E["c4s"], E["z4s"]], ls=":", color="0.6", lw=1.0)
+    ax.plot([0.42, 0.58], [E["c3d"], E["z3d"]], ls=":", color="0.4", lw=1.0)
+    ax.plot([0.42, 0.58], [E["c4s"], E["z4s"]], ls=":", color="0.4", lw=1.0)
     ax.annotate("4s dives below 3d", (0.75, E["z4s"] - 0.028),
-                fontsize=10, color="#c1121f", ha="center")
+                fontsize=10, color="#ff5a5f", ha="center")
     ax.set_xlim(-0.12, 1.05)
     ax.set_ylim(-0.42, 0.01)
     ax.set_xticks([0.25, 0.75])

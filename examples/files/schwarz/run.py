@@ -61,6 +61,7 @@ def draw(tp, tn):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+    plt.style.use("dark_background")
 
     fig = plt.figure(figsize=(11, 5.4), dpi=160)
     for pos, tris, title in [(1, tp, "Schwarz P -- area 2.345, genus 3"),
@@ -68,8 +69,9 @@ def draw(tp, tn):
         ax = fig.add_subplot(1, 2, pos, projection="3d")
         # clip to one unit cell for a clean render
         keep = (tris < N).all(axis=(1, 2)) & (tris >= 0).all(axis=(1, 2))
-        pc = Poly3DCollection(tris[keep], alpha=0.95, linewidth=0.05,
-                              edgecolor="#405060", facecolor="#9fc5e8")
+        height = tris[keep][:, :, 2].mean(axis=1) / N
+        pc = Poly3DCollection(tris[keep], alpha=0.95, linewidth=0.15,
+                              edgecolor="black", facecolor=plt.cm.cool(height))
         ax.add_collection3d(pc)
         ax.set_xlim(0, N); ax.set_ylim(0, N); ax.set_zlim(0, N)
         ax.set_box_aspect((1, 1, 1))
