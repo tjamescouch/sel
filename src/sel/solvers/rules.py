@@ -1,6 +1,8 @@
 """User step rules (via rule(step))."""
 from __future__ import annotations
 from dataclasses import dataclass, field
+from functools import partial
+
 import jax
 import jax.numpy as jnp
 import jax.scipy.optimize
@@ -75,7 +77,8 @@ def make_rule_solver(ev, step_fn, unravel, label: str):
     def prepare(fun, keyed: bool = False):
         vg = jax.value_and_grad(fun)
 
-        @jax.jit
+        # each step works in the buffers of the last: x and states are gone
+        @partial(jax.jit, donate_argnums=(0, 1))
         def step(x, states, key, *params):
             args = ((key,) if keyed else ()) + params
             _, gr = vg(x, *args)
@@ -88,11 +91,12 @@ def make_rule_solver(ev, step_fn, unravel, label: str):
     def solver(fun, x0, steps: int = 2000, params=(), compiled=None, keyed: bool = False,
                seed: int = 0, warmup=None, decay=None):
         step = compiled or prepare(fun, keyed)
-        x = jnp.asarray(x0, dtype=jnp.float64)
+        x = jnp.array(x0, dtype=jnp.float64, copy=True)     # the step consumes it
         states = tuple(jnp.zeros_like(x) for _ in range(nstate))
         base = jax.random.PRNGKey(seed)
         for t in range(1, int(steps) + 1):
             x, states = step(x, states, jax.random.fold_in(base, t), *params)
+        del states      # room for the gradient below
         if keyed:       # the caller measures the full-batch gradient
             return x, {"iterations": int(steps), "converged": False, "grad_norm": None}
         fx, gr = maybe_jit(jax.value_and_grad(fun))(x, *params)

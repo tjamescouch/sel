@@ -15,7 +15,18 @@ import jax.scipy.sparse.linalg  # noqa: F401  (matrix-free newton)
 import numpy as np
 from jax.flatten_util import ravel_pytree
 
-if os.environ.get("SEL_F32", "") == "1":
+
+def _f32_requested() -> bool:
+    """SEL_F32: 1 or true for single precision; unset, 0 or false for double."""
+    v = os.environ.get("SEL_F32", "")
+    if v.strip().lower() in ("", "0", "false"):
+        return False
+    if v.strip().lower() in ("1", "true"):
+        return True
+    raise ValueError(f"SEL_F32 must be 1 or true (single precision), or 0 or false, got {v!r}")
+
+
+if _f32_requested():
     # single precision: 2-30x faster on GPUs, results match f64 to ~1e-6
     import warnings
     warnings.filterwarnings("ignore", message="Explicitly requested dtype")
@@ -1234,9 +1245,12 @@ def first_order(rule, f, x0, lr, steps, seed=0, warmup=0, decay=None, fm=None):
         v = b2 * v + (1 - b2) * gr * gr
         return x - lrt * (m / (1 - b1 ** tf)) / (jnp.sqrt(v / (1 - b2 ** tf)) + eps), m, v
 
-    x0 = jnp.asarray(x0, dtype=jnp.float64)
-    zeros = jnp.zeros_like(x0)
-    x, _, _ = jax.jit(lambda x0: jax.lax.fori_loop(0, int(steps), body, (x0, zeros, zeros)))(x0)
+    def loop(x):
+        zeros = jnp.zeros_like(x)
+        return jax.lax.fori_loop(0, int(steps), body, (x, zeros, zeros))[0]
+
+    # donated: the loop works in this buffer, so it must be a copy
+    x = jax.jit(loop, donate_argnums=0)(jnp.array(x0, dtype=jnp.float64, copy=True))
     gn = float(jnp.linalg.norm(jax.jit(jax.grad(fm or (lambda z: f(z, None))))(x)))
     return x, {"method": rule, "iterations": int(steps), "converged": None, "grad_norm": gn}
 
@@ -1263,10 +1277,12 @@ def rule_solve(step, nstate, f, x0, unravel, steps, seed=0, fm=None):
                 ns[k].append(out[1 + k])
         return flat(nx), tuple(flat(s) for s in ns)
 
-    x0 = jnp.asarray(x0, dtype=jnp.float64)
-    zeros = jnp.zeros_like(x0)
-    x, _ = jax.jit(lambda z: jax.lax.fori_loop(
-        0, int(steps), body, (z, tuple(zeros for _ in range(nstate)))))(x0)
+    def loop(x):
+        zeros = jnp.zeros_like(x)
+        return jax.lax.fori_loop(0, int(steps), body, (x, (zeros,) * nstate))[0]
+
+    # donated: the loop works in this buffer, so it must be a copy
+    x = jax.jit(loop, donate_argnums=0)(jnp.array(x0, dtype=jnp.float64, copy=True))
     gn = float(jnp.linalg.norm(jax.jit(jax.grad(fm or (lambda z: f(z, None))))(x)))
     return x, {"method": "rule", "iterations": int(steps), "converged": None, "grad_norm": gn}
 

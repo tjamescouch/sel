@@ -491,7 +491,7 @@ networks; grid or Nelder–Mead when the objective
 contains a constrained inner selection; gradient descent–ascent for games.
 
 **Precision.** SEL computes in float64. Set the environment variable
-`SEL_F32=1` for single precision -- half the memory, faster on CPUs, 2-30x
+`SEL_F32=1` (or `true`) for single precision -- half the memory, faster on CPUs, 2-30x
 faster on GPUs; results then match the double-precision run to about 1e-6
 rather than machine precision. The contract is openly relaxed, never
 silently broken: every witness stamps its precision (`via lbfgs
