@@ -5,6 +5,11 @@ knotted. What they settle into is a soliton: a lump with a definite energy.
 Each one here is the least-energy field with its topology, so each is one
 selection. This is classical field theory, with no quantum corrections.
 
+These come from high energy physics. The monopole appears in grand unified
+theories, the vortex is a model of a cosmic string, the Skyrmion is a model
+of the proton and neutron, and the kink is the simplest domain wall. The same
+mathematics turns up in condensed matter.
+
 ```math
 E_{\text{vortex}}=\min_{f,a}\;2\pi\int_0^{\infty}\Big(\tfrac{a'^2}{2r^2}+\tfrac12f'^2+\tfrac{f^2(1-a)^2}{2r^2}+\tfrac18(f^2-1)^2\Big)\,r\,dr=\pi
 ```

@@ -397,7 +397,7 @@ n2 via newton disc a2: cheb(48) quad 80 start a2: b2s
 
 <p align="center">
   <a href="files/solitons/README.md"><img src="files/solitons/solitons.png" width="860" alt="A kink, a Higgs vortex, a BPS monopole and a Skyrmion, each with its solved energy"></a><br>
-  <b><a href="files/solitons/README.md">solitons</a></b> — four lumps of classical field theory, each the least-energy field with its topology: a domain wall, a flux tube, a magnetic monopole and a Skyrmion.<br>Check: the first three equal their exact energies 2√2/3, π and 4π to 5e-9, and the Skyrmion matches a scipy boundary-value solve.
+  <b><a href="files/solitons/README.md">solitons</a></b> — four solitons from high energy physics, solved as classical fields, each the least-energy field with its topology: a domain wall, a flux tube, a magnetic monopole and a Skyrmion.<br>Check: the first three equal their exact energies 2√2/3, π and 4π to 5e-9, and the Skyrmion matches a scipy boundary-value solve.
 </p>
 
 ```math
