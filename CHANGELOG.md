@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Strategy options that did nothing are refused.** `inner R: closed` was
+  parsed and dropped, and so was a `disc` naming a function the selection does
+  not have. Both now raise an error that names the option.
+
+- **A nested selection keeps its `disc`.** Solved inside another selection, it
+  used the default basis whatever its own line asked for.
+
 ## v1.2.1 — 2026-12-19
 
 - **Large character corpora stream and page past $2^{31}$ tokens**: `WindowSet`

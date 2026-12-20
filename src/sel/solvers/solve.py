@@ -16,7 +16,7 @@ from ..values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, F
                      Selection, Slot, SlotRef, Thunk, Uninit, Witness, precision_scope)
 from .eigen import eigen_note, eigen_solve
 from .plan import EIGEN_METHODS, FREE_METHODS, GRADIENT_METHODS, Plan, SADDLE_METHODS, STOCHASTIC, describe, strategy_plan
-from .problem import Group, apply_start, box_bounds, call_bodies, declare, is_quadratic, is_saddle, nonsmooth_parts, setup
+from .problem import Group, apply_start, box_bounds, call_bodies, check_disc, declare, is_quadratic, is_saddle, nonsmooth_parts, setup
 from .methods import NEWTON_DENSE_MAX, _CONSTRAINED, _DEPTH, maybe_jit, bounds_saddle_check, constrained, derivative_free, grad_converged, lbfgs, measure_at
 from .solved import SolvedProblem
 from .rules import make_rule_solver, rule_apply, rule_arity
@@ -119,6 +119,7 @@ def solve_saddle(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     i_local, i_groups, i_cons, _ = declare(ev, inner, env2, plan, label)
     if o_cons or i_cons:
         raise SelError(f"'{label}': bounds on min-max variables are not supported yet")
+    check_disc(o_groups + i_groups, plan, label)
     if plan.start:
         apply_start(ev, o_groups + i_groups, plan.start, label)
     env3 = env2.child(i_local)
@@ -1180,7 +1181,7 @@ def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
                        f"derivative; an outer selection cannot differentiate through it -- "
                        f"name a smooth method on '{label}' (newton, lbfgs), or solve the "
                        f"outer selection via grid(...) or via nelder")
-    pb = setup(ev, sel, Plan(), label)
+    pb = setup(ev, sel, Plan(disc=plan.disc), label)
     if any(g.kind in ("module", "params") for g in pb.groups):
         raise SelError(f"'{label}': differentiating through an inner selection over network "
                        "parameters is not supported yet")

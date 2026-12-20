@@ -876,8 +876,9 @@ class Evaluator:
         the whole loop compiles to one lax.scan. Randomness drawn with draw(...)
         is fixed within a step and fresh across steps.
         """
-        from .solvers import strategy_plan
+        from .solvers import check_disc, strategy_plan
         plan = strategy_plan(self, name, None)
+        check_disc([], plan, name)
         if explicit is None and not plan.iterations:
             raise SelError(f"'{name}' is a recurrence of selections; say how many steps with a "
                            f"strategy line such as:  {name} via adam(0.1, 20) iterations 30, "
@@ -1310,6 +1311,8 @@ class Evaluator:
         f = self.eval(node.fn, env)
         if isinstance(f, Selection):
             f = self.value(f)
+            if f is UNKNOWN:        # it failed during discovery; the solve says why
+                return UNKNOWN
         args = tuple(self.eval(a, env) for a in node.args)
         if isinstance(f, Builtin) and f.name == "log" and len(args) == 1 \
                 and isinstance(self.value(args[0]), Distribution):

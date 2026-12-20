@@ -20,7 +20,7 @@ FREE_METHODS = {"grid", "nelder"}
 EIGEN_METHODS = {"eigen"}                   # dense generalized eigensolve
 SADDLE_METHODS = {"eg"}                     # extragradient: min-max games only
 SELECTING = {"argmin", "argmax"}
-OPTIONS = ("batch", "seeds", "disc", "samples", "iterations", "steps", "start", "inner",
+OPTIONS = ("batch", "seeds", "disc", "samples", "iterations", "steps", "start",
            "warmup", "decay", "measure", "quad")     # what may follow the solver on a via line
 
 
@@ -166,7 +166,8 @@ def strategy_plan(ev, label: str, via, origin=_ANY_ORIGIN) -> Plan:
         elif opt.key == "steps":
             plan.steps = int(ev.value(ev.eval(opt.value, _plan_env(ev))))
         elif opt.key == "inner":
-            pass            # inner strategies are chosen by the inner selection's own label
+            raise SelError(f"'{label}': the option 'inner {opt.target or src(opt.value)}' is not "
+                           "supported; name the inner selection and give it its own via line")
         else:
             raise SelError(f"unknown strategy option '{opt.key}'; available: "
                            + ", ".join(sorted(OPTIONS)))

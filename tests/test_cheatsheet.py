@@ -70,7 +70,7 @@ def test_different(a, b, why):
 def test_every_option_on_the_sheet_is_one_the_solver_takes():
     data = {"X": np.eye(2), "y": np.ones(2)}
     values = {"disc": "disc u: cheb(4)", "decay": "decay cosine", "seeds": "seeds 0..1",
-              "start": "start w: y", "inner": "inner R: closed"}
+              "start": "start w: y"}
     for opt in plan.OPTIONS:
         solver = "rule(step)" if opt == "steps" else "adam(0.1, 2)"
         p = Program(f"step(x, g) = x - 0.1 g\nfit = @ ||y - X ?w||^2\n"

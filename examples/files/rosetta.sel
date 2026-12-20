@@ -88,4 +88,4 @@ nce  = @ E[(x, y) ~ batch] -log (%[j; t] -(f x . f y[j])) 0
 
 osc  via lsq                        disc u: cheb(32)
 osc  via adam(1e-3, 2e4)            disc u: mlp(2, 64)   seeds 0..4
-tune via grid(logspace(-4, 2, 30))  inner R: closed
+tune via grid(logspace(-4, 2, 30))

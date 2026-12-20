@@ -38,6 +38,7 @@ from .problem import (  # noqa: F401
     apply_module_start,
     apply_start,
     bound_rows,
+    check_disc,
     box_bounds,
     call_bodies,
     collect_params,

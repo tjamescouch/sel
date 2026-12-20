@@ -458,6 +458,16 @@ def apply_start(ev, groups: list, start: dict, label: str) -> dict:
     return deferred
 
 
+def check_disc(groups: list, plan: Plan, label: str):
+    """Every `disc u: cheb(n)` must name a function this selection chooses;
+    one that names anything else would change nothing."""
+    funs = sorted(g.name for g in groups if g.kind == "fun")
+    for name in plan.disc:
+        if name not in funs:
+            raise SelError(f"'{label}' has no function '{name}' to discretise; its functions are: "
+                           + (", ".join(funs) or "none"))
+
+
 def apply_module_start(ev, decision: list, start: dict, label: str):
     """Seed module parameters by their qualified names ("attn0.Wq"), once
     discovery has instantiated them -- a solved witness's values dict round-trips:
@@ -474,6 +484,7 @@ def setup(ev, sel: Selection, plan: Plan, label: str) -> Problem:
     """Decision variables, shapes, and the objective/constraints as functions of one flat vector."""
     node, env = sel.node, sel.env
     local, groups, cons, positive = declare(ev, node, env, plan, label)
+    check_disc(groups, plan, label)
     deferred = apply_start(ev, groups, plan.start, label) if plan.start else {}
     env2 = env.child(local)
 

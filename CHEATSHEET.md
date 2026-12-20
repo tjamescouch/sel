@@ -78,7 +78,7 @@ Every row here is parsed, run, and compared with the mathematics beside it by
 - **without gradients**: `grid`, `nelder`
 - **games**: `extragradient`, `gda`
 - **ground states**: `eigen`
-- **options**: `batch`, `decay`, `disc`, `inner`, `iterations`, `measure`, `quad`, `samples`, `seeds`, `start`, `steps`, `warmup`
+- **options**: `batch`, `decay`, `disc`, `iterations`, `measure`, `quad`, `samples`, `seeds`, `start`, `steps`, `warmup`
 
 ## Easy to misread
 
