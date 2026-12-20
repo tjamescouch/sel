@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Adam, SGD and step rules need less memory.** Each step now works in the
+  buffers of the last one, in compiled programs and in the interpreter. The
+  answers are the same to the last bit, and the start you pass in is kept.
+
+- **`SEL_F32` accepts `true` and `false`** as well as `1` and `0`, and refuses
+  anything else. `SEL_F32=true` used to run in double precision without saying
+  so.
+
 ## v1.3.0 — 2026-12-20
 
 v1.2.1 was tagged but never reached PyPI. This release includes everything
@@ -20,15 +30,6 @@ listed under it.
 - **New examples:** `solitons`, four least-energy fields from high energy
   physics, and `reforming`, steam reforming as the least Gibbs energy.
   Twenty-five more examples define the `picture` that answers them.
-
-## Unreleased
-
-- **Strategy options that did nothing are refused.** `inner R: closed` was
-  parsed and dropped, and so was a `disc` naming a function the selection does
-  not have. Both now raise an error that names the option.
-
-- **A nested selection keeps its `disc`.** Solved inside another selection, it
-  used the default basis whatever its own line asked for.
 
 ## v1.2.1 — 2026-12-19
 
