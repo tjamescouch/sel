@@ -497,7 +497,9 @@ def expect_data(D, fn, cx, tag):
                                         idx, batch_size=CHUNK), axis=0)
     else:
         if D.n >= _INT32_LIMIT:
-            raise ValueError(f"data set has {D.n:,} rows (>= 2^31): use a minibatch ('batch B') or 'measure N'")
+            raise ValueError(f"data set has {D.n:,} rows (>= 2^31): add 'measure N' to the via line to "
+                             "judge the answer on N sampled rows; 'batch B' only sets how many rows "
+                             "each training step reads")
         idx = jnp.arange(D.n)
         if D.n > CHUNK_ROWS:      # bound memory: vectorise in chunks, recompute in the backward pass
             return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: jnp.asarray(fn(cx.push(k), *_take_rows(D, k)))), idx,

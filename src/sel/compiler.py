@@ -794,6 +794,7 @@ class Compiler:
                                "are not compiled yet)")
         b = e.binds[0]
         t = b.type
+        start = self.nested_start(e, b.name)
         if isinstance(t, N.TShape):
             dims = [self.expr(s, sc) for s in t.shape]
         elif isinstance(t, N.TBase) and t.name == "R":
@@ -801,6 +802,10 @@ class Compiler:
         else:
             raise CompileError(f"cannot compile a selection over values of type {src(t)}")
         shape = "(" + ", ".join(dims) + ("," if len(dims) == 1 else "") + ")"
+        x0 = f"jnp.zeros({shape})"
+        if start is not None:
+            x0 = (f"jnp.broadcast_to(jnp.asarray({self.expr(start, Scope())}, "
+                  f"dtype=jnp.float64), {shape})")
         sign = 1.0 if k in ("argmin", "min") else -1.0
         var = self.py(b.name)
         inner_sc = sc.child({b.name: Sym(var, "tensor", len(dims))})
@@ -836,15 +841,30 @@ class Compiler:
             fb = self.block
             self.block = outer
             self.block.lines.extend(fb.lines)
-            call = f"solve_kkt({obj}, {ceq}, jnp.zeros({shape}))"
+            call = f"solve_kkt({obj}, {ceq}, {x0})"
         else:
-            call = f"solve_implicit({obj}, jnp.zeros({shape}))"
+            call = f"solve_implicit({obj}, {x0})"
 
         sol = self.tmp("sol")
         self.emit(f"{sol} = {call}.reshape({shape})")
         if k in ("argmin", "argmax"):
             return sol
         return f"({sign} * {obj}(jnp.ravel({sol})))"
+
+    def nested_start(self, e, var: str):
+        """The start expression on a nested selection's own via line, or None.
+        The line's other options are checked as they are when the program runs."""
+        from .solvers import check_disc, strategy_plan
+        name, node = getattr(self, "_defines", None) or (None, None)
+        if node is not e:
+            return None             # not a definition's whole body: it has no via line
+        plan = strategy_plan(self.prog.ev, name, None)
+        check_disc([], plan, name)
+        for key in plan.start_ast:
+            if key not in ("", var):
+                raise CompileError(f"'{name}' has no variable '{key}' to start from; "
+                                   f"its variables are: {var}")
+        return next(iter(plan.start_ast.values()), None)
 
     def expectation(self, binds: list, body, node, sc: Scope) -> str:
         if not binds:
@@ -1291,7 +1311,7 @@ class Compiler:
         return sel, plan, pb
 
     def compile_selection(self, name, d):
-        from .solvers import bound_rows, box_bounds, is_quadratic, nonsmooth_parts
+        from .solvers import FREE_METHODS, bound_rows, box_bounds, is_quadratic, nonsmooth_parts
         from .values import ChebNFn
         nd = push_where(d.body, d.where)
         if isinstance(nd.body, N.Binder) and nd.body.kind in ("min", "max") and \
@@ -1444,6 +1464,9 @@ class Compiler:
             stages = [(m or method, codes) for m, codes in stages]
         calls = []
         for m, codes in stages:
+            if m in FREE_METHODS:
+                raise CompileError(f"'{name}': via {m} is not compiled yet; run the program "
+                                   "with sel, or name a gradient method (newton, lbfgs, adam)")
             extra = ""
             if plan.warmup and m in ("adam", "sgd"):
                 extra += f", warmup={int(plan.warmup)}"
@@ -1675,6 +1698,10 @@ class Compiler:
             self.block.lines.extend(fb.lines)
             return
         body = push_where(d.body, d.where)
+        node = body
+        while isinstance(node, Let):
+            node = node.body
+        self._defines = (name, node)    # the selection that name's via line is about
         if d.params is not None:
             sc = Scope(None, {p: Sym(self.py(p), "unknown") for p in d.params})
             extra = ("cx=CX",) if name in self.needs_cx else ()

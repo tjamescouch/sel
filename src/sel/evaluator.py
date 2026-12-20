@@ -1633,7 +1633,9 @@ class Evaluator:
             else:
                 if dist.n >= _INT32_LIMIT:
                     raise SelError(f"data set has {dist.n:,} rows (>= 2^31): "
-                                   "use a minibatch ('batch B') or 'measure N'")
+                                   "add 'measure N' to the via line to judge the "
+                                   "answer on N sampled rows; 'batch B' only sets how "
+                                   "many rows each training step reads")
                 idx = jnp.arange(dist.n)
                 if dist.n > CHUNK_ROWS:      # bound memory: chunks, recomputed in the backward pass
                     return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: per_row(k, *_take_rows(dist, k))), idx,

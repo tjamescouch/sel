@@ -12,7 +12,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from .. import nodes as N
-from ..evaluator import src
+from ..evaluator import Let, binder_bound_names, src
 from ..values import PRECISION, DataSet, SelError, precision_scope
 from .methods import SADDLE_DENSE_MAX, multipliers, reduced_hessian
 from .problem import call_bodies
@@ -135,19 +135,20 @@ class SolvedProblem:
     def residuals(self) -> list:
         """[(expression, values)]: every squared difference in the objective,
         at the answer, once for each place it is used. y - X w from ||y - X w||^2 or sum((y - X w)^2), and one
-        value per row or index from a sum or an average of (y - f(x))^2."""
+        value per row or index from a sum or an average of (y - f(x))^2.
+        A difference that has a name (r = y - X w, then ||r||^2) is listed as
+        the name's definition; one passed to a helper as an argument is not."""
         found = []
         with precision_scope(self._x64), self._ev.mode(tracing=False, **self._modes):
             for tree, env in call_bodies(self._ev, self._pb.node.body, self._env,
                                          every_call=True):
-                for e, around in _squared_differences(tree):
+                for e, around, text in _squared_differences(tree, env):
                     if env is None:
                         continue
                     try:
                         v = np.asarray(_over(self._ev, e, around, env), dtype=np.float64)
                     except Exception:
                         continue        # reads a local name that is not visible here
-                    text = src(e)
                     # the same text can be two residuals (a helper called on
                     # two data sets): only the same numbers make it a repeat
                     if v.size > 1 and not any(t == text and np.array_equal(v, u, equal_nan=True)
@@ -156,8 +157,9 @@ class SolvedProblem:
         return found
 
 
-def _squared_differences(tree):
-    """(difference, the reductions around it, outermost first) pairs."""
+def _squared_differences(tree, env=None):
+    """(difference, the reductions around it, outermost first, its text).
+    Definitions written `where` count among what is around it."""
     out = []
 
     def is_two(e):
@@ -170,7 +172,34 @@ def _squared_differences(tree):
         return isinstance(e, N.BinOp) and (e.op == "-" or e.op == "+" and (
             subtracts(e.left) or subtracts(e.right)))
 
+    def meaning(e, around):
+        """The expression a plain name or an indexed one (r[i]) stands for."""
+        for _ in range(20):         # a name for a name; a cycle ends here too
+            name = e.base if isinstance(e, N.Index) else e
+            if not isinstance(name, N.Name):
+                return e
+            d = None
+            for a in reversed(around):
+                if isinstance(a, Let):
+                    ds = [x for x in a.defs if x.name == name.id]
+                    if ds:
+                        d = ds[0] if len(ds) == 1 else None
+                        break
+                elif name.id in binder_bound_names(a):
+                    return e
+            else:
+                scope = env
+                while scope is not None and name.id not in scope.vars:
+                    scope = scope.parent
+                d = getattr(scope.vars[name.id], "node", None) if scope else None
+            if not isinstance(d, N.Def) or d.params is not None:
+                return e
+            e = d.body
+        return e
+
     def visit(e, around):
+        if isinstance(e, Let):
+            around = around + (e,)
         if isinstance(e, N.Binder):
             if e.kind not in ("sum", "E"):
                 return                  # an integral's residual is equation evidence
@@ -179,8 +208,9 @@ def _squared_differences(tree):
             base = e.left
             if isinstance(base, N.Norm) and base.sub in (None, "2"):
                 base = base.expr
-            if isinstance(base, N.BinOp) and subtracts(base):
-                out.append((base, around))
+            whole = meaning(base, around)
+            if isinstance(whole, N.BinOp) and subtracts(whole):
+                out.append((base, around, src(whole)))
         if hasattr(e, "__dataclass_fields__"):
             for f in e.__dataclass_fields__:
                 v = getattr(e, f)
@@ -196,6 +226,10 @@ def _over(ev, e, around, env):
     if not around:
         return ev.value(ev.eval(e, env))
     binder, rest = around[0], around[1:]
+    if isinstance(binder, Let):
+        inner = env.child()
+        ev.bind_defs(inner, binder.defs)
+        return _over(ev, e, rest, inner)
     if binder.kind == "sum":
         # ranges as the sum itself finds them, from everything in its body:
         # (y[t+1] - y[t])^2 stops one short of the end

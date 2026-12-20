@@ -134,3 +134,23 @@ def test_residuals_whatever_the_order_of_the_terms(line):
 def test_a_sum_squared_is_no_residual():
     w = sel.Program("fit = @[a: [3]] +[i] (a[i] + 1)^2\n").run("fit")
     assert w.problem.residuals() == []
+
+
+@pytest.mark.parametrize("program", [
+    "fit = @[w: [2]] ||r||^2 where r = y - X w",
+    "fit = @[w: [2]] +[i] r[i]^2 where r[i] = y[i] - X[i] . w",
+    "fit = @[w: [2]] +[i] d^2 where d = y[i] - X[i] . w",
+    "fit = @[w: [2]] ||s||^2 where s = r\n                                 r = y - X w",
+    "fid(w) = ||r||^2 where r = y - X w\nfit = @[w: [2]] fid(w)"])
+def test_residuals_of_a_difference_with_a_name(program):
+    """F158: the square was of a name, so nothing was listed."""
+    rng = np.random.default_rng(4)
+    X, y = rng.normal(size=(6, 2)), rng.normal(size=6)
+    w = sel.Program(program + "\n", data=dict(X=X, y=y)).run("fit")
+    (text, r), = w.problem.residuals()
+    assert "-" in text and np.allclose(r, y - X @ w["w"])
+
+
+def test_a_named_parameter_squared_is_no_residual():
+    w = sel.Program("fit = @[a: [3]] ||v||^2 where v = 2 a\n").run("fit")
+    assert w.problem.residuals() == []
