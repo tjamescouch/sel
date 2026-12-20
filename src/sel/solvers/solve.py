@@ -10,7 +10,7 @@ import numpy as np
 import scipy.optimize as so
 from jax.flatten_util import ravel_pytree
 from .. import nodes as N
-from .._prelude import SEARCHED_NOTE, UNCHECKED_NOTE, second_order  # single-sourced: the compiler inlines the same code
+from .._prelude import SADDLE_DENSE_MAX, SEARCHED_NOTE, UNCHECKED_NOTE, gradient_and_hessian, second_order  # single-sourced: the compiler inlines the same code
 from ..evaluator import Let, group_defs, poison, push_where, src, walk
 from ..values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, Fn, Range, SelError,
                      Selection, Slot, SlotRef, Thunk, Uninit, Witness, precision_scope)
@@ -917,26 +917,24 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
     # second-order evidence at the solution (unconstrained smooth deterministic
     # problems): saddle / flat / strict verdict, exact up to SADDLE_DENSE_MAX
     verdict, curv_note, curv_tried = None, "", False
+    grad_x = None
     if (method in GRADIENT_METHODS and method not in STOCHASTIC and not kinks
             and not pb.cons and info.get("converged") and np.isfinite(fx)
             and x0.size > 0):
         if PRECISION.curvature:     # its differencing floors mean nothing in f32
             curv_tried = True
             try:
+                if np.size(x) <= SADDLE_DENSE_MAX:
+                    # once, for the saddle verdict and the Newton step below
+                    grad_x, H_x = gradient_and_hessian(F, x)
+                    if info.get("hessian") is None:
+                        info["hessian"] = H_x
                 verdict, curv_note = second_order(F, x, node.kind, H=info.get("hessian"))
             except Exception:
                 verdict = None
         if verdict in (None, "searched"):
             info["saddle_unchecked"] = verdict or True
             verdict = None
-    far = None
-    if verdict == "strict" and x.size <= 400:
-        xs_ = jnp.asarray(x, dtype=jnp.float64)
-        st_ = np.linalg.lstsq(np.asarray(jax.hessian(F)(xs_)), np.asarray(jax.grad(F)(xs_)), rcond=None)[0]
-        far = float(np.linalg.norm(st_)) / (1.0 + float(np.linalg.norm(x)))
-        if far > 1e-3:
-            info["converged"] = False
-            info["stop"] = f"the Newton step from here is still {far:.2g} of the solution's size"
     if verdict == "saddle":
         info["converged"] = False       # the gradient test passed, the point is still no optimum
 
@@ -1015,6 +1013,16 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
                  "is where the gradient fell under the tolerance on a flat tail, not a "
                  "determined value")
         caveats.append("unlocalized")
+    # a strict minimum the gradient test passed can still be far from where
+    # Newton would go: an objective in small units passes the test at its start.
+    # A flat tail has no minimum to step to; "unlocalized" already says so.
+    if verdict == "strict" and tail is None and grad_x is not None:
+        step = np.linalg.lstsq(np.atleast_2d(info["hessian"]), grad_x.ravel(), rcond=None)[0]
+        newton_gap = float(np.linalg.norm(step)) / (1.0 + float(np.linalg.norm(x)))
+        if newton_gap > 1e-3:
+            info["converged"] = False
+            info["stop"] = (f"the Newton step from here is still {newton_gap:.2g} of the "
+                            "solution's size")
     if "edge" in info:
         note += (f"; the best value is at the edge of the search grid ({info['edge']:g}), "
                  "so the optimum may lie outside it -- widen the grid with via grid(...)")
