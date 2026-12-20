@@ -2,6 +2,8 @@
 derivative-free search, and their shared pieces."""
 from __future__ import annotations
 from dataclasses import dataclass, field
+from functools import partial
+
 import jax
 import jax.numpy as jnp
 import jax.scipy.optimize
@@ -1006,7 +1008,8 @@ def _prepare_first_order(fun, keyed: bool = False, rule: str = "adam"):
     vg = jax.value_and_grad(fun)
     b1, b2, eps = 0.9, 0.999, 1e-8
 
-    @jax.jit
+    # each step works in the buffers of the last: x, m and v are gone after it
+    @partial(jax.jit, donate_argnums=(0, 1, 2))
     def step(x, m, v, t, lr, wu, cosw, total, key, *params):
         args = ((key,) if keyed else ()) + params
         _, gr = vg(x, *args)
@@ -1024,13 +1027,14 @@ def _prepare_first_order(fun, keyed: bool = False, rule: str = "adam"):
 
 def _first_order(rule, fun, x0, lr, steps, params, compiled, keyed, seed, warmup, decay):
     step = compiled or _prepare_first_order(fun, keyed, rule)
-    x = jnp.asarray(x0, dtype=jnp.float64)
-    m = v = jnp.zeros_like(x)
+    x = jnp.array(x0, dtype=jnp.float64, copy=True)     # the step consumes it
+    m, v = jnp.zeros_like(x), jnp.zeros_like(x)
     base = jax.random.PRNGKey(seed)
     wu, cosw = float(warmup or 0), 1.0 if decay == "cosine" else 0.0
     for t in range(1, int(steps) + 1):
         x, m, v = step(x, m, v, float(t), float(lr), wu, cosw, float(steps),
                        jax.random.fold_in(base, t), *params)
+    del m, v        # room for the gradient below
     if keyed:       # the caller measures the full-batch gradient
         return x, {"iterations": int(steps), "converged": False, "grad_norm": None}
     fx, gr = maybe_jit(jax.value_and_grad(fun))(x, *params)

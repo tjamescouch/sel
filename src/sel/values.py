@@ -14,7 +14,17 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-X64 = os.environ.get("SEL_F32", "") != "1"
+def _f32_requested() -> bool:
+    """SEL_F32: 1 or true for single precision; unset, 0 or false for double."""
+    v = os.environ.get("SEL_F32", "")
+    if v.strip().lower() in ("", "0", "false"):
+        return False
+    if v.strip().lower() in ("1", "true"):
+        return True
+    raise ValueError(f"SEL_F32 must be 1 or true (single precision), or 0 or false, got {v!r}")
+
+
+X64 = not _f32_requested()
 
 
 def _quiet_f32():
