@@ -12,27 +12,15 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12"]
-        # one process per group bounds each job's memory to its heaviest
-        # module; the two rest halves run by exclusion and an alphabetic
-        # split, so a new test file is always covered, in exactly one
-        # half, without editing this list. The measured heavyweights are
-        # routed out of the halves by name: test_helium.py is ~30 min on
-        # its own (split across two jobs by -k), and blowup/h2plus/
-        # slowrl/schrodinger together add another ~20, which had pushed
-        # resta to 56 min against the 60-minute timeout.
-        group:
-          [
-            resta,
-            restz,
-            heavy,
-            helium1,
-            helium2,
-            runtime,
-            pde,
-            nd,
-            training,
-            ift,
-          ]
+        # Eight groups of about 12 minutes each. The slow files are placed
+        # by name, balanced on CI's own timings; the two rest halves take
+        # everything else by exclusion and an alphabetic split, so a new
+        # test file is always covered, in exactly one half, without
+        # editing this list. If a half grows well past the others, move
+        # its slowest files (see --durations in the log) into a group.
+        # Two limits: helium's first test alone is 8 to 15 minutes, and
+        # past 20 jobs (two Pythons x groups, plus floor) GitHub queues.
+        group: [helium1, helium2, slow1, slow2, slow3, slow4, resta, restz]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -42,27 +30,24 @@ jobs:
       - run: pip install -e ".[test]"
       - name: pytest (${{ matrix.group }})
         run: |
-          runtime="tests/test_runtime.py tests/test_witness.py tests/test_bilevel.py tests/test_vector.py"
-          pde="tests/test_pde.py tests/test_soapfilm.py tests/test_heavyfilm.py tests/test_pendulum.py"
-          nd="tests/test_nd.py"
-          training="tests/test_zoo.py tests/test_transformer.py tests/test_compile.py tests/test_compile_v08.py"
-          ift="tests/test_bugreport.py"
-          heavy="tests/test_blowup.py tests/test_h2plus.py tests/test_slowrl.py tests/test_schrodinger.py"
-          helium="tests/test_helium.py"
-          k=""
+          files() { for n in "$@"; do printf 'tests/test_%s.py ' "$n"; done; }
+          anion="tests/test_helium.py::test_hydrogen_anion_bound_through_correlation"
+          helium2=$(files runtime tline)
+          slow1=$(files slowrl eigen_large orbitals equation)
+          slow2=$(files h2plus router transformer aufbau vortex)
+          slow3=$(files blowup merton routes maxwell overdrive vector)
+          slow4=$(files schrodinger nls3d bugreport slackness nd curves)
           case "${{ matrix.group }}" in
-            runtime)  t="$runtime" ;;
-            pde)      t="$pde" ;;
-            nd)       t="$nd" ;;
-            training) t="$training" ;;
-            ift)      t="$ift" ;;
-            heavy)    t="$heavy" ;;
-            helium1)  t="$helium"; k="not anion" ;;
-            helium2)  t="$helium"; k="anion" ;;
+            helium1) t="tests/test_helium.py --deselect $anion" ;;
+            helium2) t="$anion $helium2" ;;
+            slow1)   t="$slow1" ;;
+            slow2)   t="$slow2" ;;
+            slow3)   t="$slow3" ;;
+            slow4)   t="$slow4" ;;
             resta|restz)
               t=""
               for f in tests/test_*.py; do
-                case " $runtime $pde $nd $training $ift $heavy $helium " in
+                case " tests/test_helium.py $helium2 $slow1 $slow2 $slow3 $slow4 " in
                   *" $f "*) continue ;;
                 esac
                 stem=$(basename "$f"); stem=${stem#test_}
@@ -73,11 +58,7 @@ jobs:
                 if [ "$half" = "${{ matrix.group }}" ]; then t="$t $f"; fi
               done ;;
           esac
-          if [ -n "$k" ]; then
-            pytest -m "not network and not slow" -q --durations=20 -k "$k" $t
-          else
-            pytest -m "not network and not slow" -q --durations=20 $t
-          fi
+          pytest -m "not network and not slow" -q --durations=20 $t
 
   # the oldest JAX pyproject admits, where a user with an old Python lands:
   # sellab's CI found recurrences broken there before this one did
