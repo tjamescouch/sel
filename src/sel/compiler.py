@@ -1169,7 +1169,7 @@ class Compiler:
 
     def compile_game(self, name, d):
         """A min-max game: gradient descent-ascent as one lax.scan (gda_scan)."""
-        from .solvers import strategy_plan
+        from .solvers import check_disc, strategy_plan
         nd = push_where(d.body, d.where)
         inner = nd.body
         py = self.py(name)
@@ -1190,6 +1190,7 @@ class Compiler:
         bx, xshape, xr = one_typed(nd.binds)
         by, yshape, yr = one_typed(inner.binds)
         plan = strategy_plan(self.prog.ev, name, None)
+        check_disc([], plan, name)
         if plan.method not in (None, "gda"):
             raise CompileError(f"'{name}': games compile via gda(lr, steps)")
         codes = self.via_args_code(name) or []
@@ -1496,9 +1497,10 @@ class Compiler:
         self.selections.append(name)
 
     def compile_iterated(self, name, defs):
-        from .solvers import strategy_plan
+        from .solvers import check_disc, strategy_plan
         ev = self.prog.ev
         plan = strategy_plan(ev, name, None)
+        check_disc([], plan, name)
         general = [d for d in defs if all(isinstance(i, (N.Name, N.BindIn)) for i in d.index)][0]
         gi = general.index[0]
         if plan.method not in ("adam", "sgd", "rule") or (not plan.iterations and not isinstance(gi, N.BindIn)):

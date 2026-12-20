@@ -901,5 +901,6 @@ clip-higher: `clip(rho[g], 1 - e, 1 + 0.28)`.
 
 Constraints in min-max games; differentiating through inner selections with
 inequality constraints, or over network parameters; neural
-discretisation of function unknowns (`disc u: mlp(...)` parses but does not
-run); the `inner R: closed` strategy option (parsed, ignored).
+discretisation of function unknowns (`disc u: mlp(...)`); the
+`inner R: closed` strategy option. Both options parse, and are refused when
+the selection runs or compiles.
