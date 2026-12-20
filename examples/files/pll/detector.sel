@@ -1,10 +1,3 @@
--- The detector search: replace the textbook sin with four harmonics
--- and let the calculus choose them, 128 drifting loops at once. base
--- tunes the textbook detector; best frees the harmonics from base's
--- solution (kp absorbed into the coefficients, q = ki/kp). theta and
--- its noisy observation y are data.
--- math: \min_{c,\,q}\ \frac{1}{(T{+}1)M}\sum_{t,m}\big(1-\cos(\theta_{t,m}-\phi_{t,m})\big),\quad\phi_{t+1}=\phi_t+\omega_t+d_c(y_t-\phi_t),\ \omega_{t+1}=\omega_t+q\,d_c(y_t-\phi_t),\quad d_c(x)=\textstyle\sum_{k=1}^{4}c_k\sin kx
-
 T = 200
 M = 128
 z0[m: 0..M-1] = 0.0 * m

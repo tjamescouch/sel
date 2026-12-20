@@ -1,16 +1,3 @@
--- Euler's elastica: a thin rod of unit length, compressed end to end by a
--- load lam. th(s) is the rod's angle; the energy is bending plus the work
--- of the load, and the constraint pins the two ends to one height.
---
--- The straight rod th = 0 satisfies the constraint and the first-order
--- conditions at EVERY load, but above the critical load lam_c = pi^2 it is
--- a constrained saddle: the rod buckles. The solver's tangent-space
--- curvature check sees that from a cold start and walks down to the
--- buckled branch -- no seed needed. Below pi^2 the straight rod really is
--- the minimum, and it stays.
-
--- math: \min_{\theta}\ \int_0^1\Big(\tfrac12\,\theta'(s)^2 + \lambda\cos\theta(s)\Big)\,ds\qquad \text{s.t.}\ \int_0^1 \sin\theta(s)\,ds = 0
-
 lam = 10.5
 
 elastica = @[th: R -> R]

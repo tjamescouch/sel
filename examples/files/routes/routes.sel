@@ -1,15 +1,3 @@
--- Four ways around three hills. A path y(x) from (0,0) to (1,0) pays its
--- length, weighted by a terrain of three Gaussian hills. The functional
--- is the same in all four selections; what differs is the base path the
--- unknown bends: over all three hills, under all three, or weaving
--- between them. Each base path is a homotopy class's representative and
--- the cold start flows from it. In this basis three classes hold and give three
--- distinct local minima; the fourth (north-south-north) is not -- smooth
--- descent slides out of it in the cheb(28) basis -- the piecewise-linear
--- reference holds the class -- and run.py measures both instead of hiding them.
-
--- math: \min_{h}\ \int_0^1\big(w_\ell + V(x, y(x))\big)\sqrt{1 + y'(x)^2}\,dx,\qquad y = (\text{seed}(x) + h(x))\,x(1-x)
-
 wl = 0.35
 
 V(x, y) = 2.6 * exp(-((x - 0.28)^2 + (y - 0.08)^2) / 0.018)

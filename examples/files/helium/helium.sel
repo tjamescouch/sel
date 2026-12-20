@@ -1,36 +1,13 @@
--- Helium: two electrons, one nucleus -- the first system quantum
--- mechanics could not solve in closed form -- in PERIMETRIC coordinates:
--- x = -r1 + r2 + r12, y = r1 - r2 + r12, z = r1 + r2 - r12. The
--- triangle inequalities become x, y, z >= 0 independently, so the
--- domain is a box, and the volume element r1 r2 r12 dx dy dz kills
--- every Coulomb singularity: the integrand is smooth and polynomial-
--- weighted (Pekeris 1958). Exchange r1 <-> r2 is x <-> y.
---
--- r1 = (y + z)/2,  r2 = (x + z)/2,  r12 = (x + y)/2
---
--- One energy density den(v, alq, Zq, ee) serves three selections: the
--- atom, the repulsion-off yardstick (ee = 0, exactly -Z^2), and the
--- hydrogen NEGATIVE ion (Zq = 1) -- which only exists through
--- correlation, so binding it is the sharpest test on this page. The
--- box sizes matter: truncating the functional's domain can push the
--- energy BELOW the true value (no bound theorem applies to a cut-off
--- integral), so each selection gets a box its state actually fits --
--- the measured L = 12 dip of 1.1e-6 below Pekeris disappears at L = 16.
---
--- math: E=\min_\psi\int\Big(\tfrac12\big[r_1r_2r_{12}(\Psi_1^2+\Psi_2^2+2\Psi_u^2)+r_2(r_1^2-r_2^2+r_{12}^2)\Psi_1\Psi_u+r_1(r_2^2-r_1^2+r_{12}^2)\Psi_2\Psi_u\big]+\big(r_1r_2-Z\,r_{12}(r_1+r_2)\big)\psi^2\Big)\ \ \text{st}\ \int r_1r_2r_{12}\,\psi^2=1
-
 Z = 2.0
-al  = 1.7    -- atom envelope: between bare Z = 2 and screened 27/16
-alb = 0.5    -- anion envelope: H-'s outer electron decays ~ 0.24
+al  = 1.7
+alb = 0.5
 La = 16.0
-Lb = 24.0    -- the anion's halo needs the room
+Lb = 24.0
 
--- (x + y + 2 z)/2 = r1 + r2, so this is exp(-alq (r1 + r2))
 psi(v, alq) = \x y z. exp(-alq * (x + y + 2.0 * z) / 2.0) * v(x, y, z)
 px(v, alq) = \x y z. '[x] psi(v, alq)(x, y, z)
 py(v, alq) = \x y z. '[y] psi(v, alq)(x, y, z)
 pz(v, alq) = \x y z. '[z] psi(v, alq)(x, y, z)
--- derivatives along r1, r2, r12 by the chain rule
 f1(v, alq) = \x y z. py(v, alq)(x, y, z) + pz(v, alq)(x, y, z) - px(v, alq)(x, y, z)
 f2(v, alq) = \x y z. px(v, alq)(x, y, z) + pz(v, alq)(x, y, z) - py(v, alq)(x, y, z)
 fu(v, alq) = \x y z. px(v, alq)(x, y, z) + py(v, alq)(x, y, z) - pz(v, alq)(x, y, z)
@@ -40,9 +17,6 @@ r1c(y, z) = (y + z) / 2.0
 r2c(x, z) = (x + z) / 2.0
 uc(x, y)  = (x + y) / 2.0
 
--- the Hylleraas energy density: kinetic quadratic form plus the
--- Coulomb terms, all weighted by the volume element r1 r2 r12; ee
--- switches the electron-electron repulsion
 den(v, alq, Zq, ee) = \x y z.
   0.5 * (r1c(y, z) * r2c(x, z) * uc(x, y) *
            (f1(v, alq)(x, y, z)^2 + f2(v, alq)(x, y, z)^2
@@ -60,26 +34,16 @@ atom = @[v: (R, R, R) -> R]
   st int[x: 0.0..La, y: 0.0..La, z: 0.0..La] nrm(v, al)(x, y, z) = 1
 atom via lbfgs >> newton disc v: cheb(6, 6, 6) quad 20 start v: one
 
--- the yardstick: repulsion off is two independent hydrogenic
--- electrons, E = -Z^2 exactly -- validating the 3-D kinetic quadratic
--- form and the quadrature at once
 noee = @[w: (R, R, R) -> R]
   int[x: 0.0..La, y: 0.0..La, z: 0.0..La] den(w, al, Z, 0.0)(x, y, z)
   st int[x: 0.0..La, y: 0.0..La, z: 0.0..La] nrm(w, al)(x, y, z) = 1
 noee via lbfgs >> newton disc w: cheb(6, 6, 6) quad 20 start w: one
 
--- the hydrogen negative ion: same density, Zq = 1. Two independent
--- electrons around one proton do not bind (-0.5 with the second
--- electron at infinity); only correlation holds H- together, and the
--- selection finds it bound, variationally
 anion = @[va: (R, R, R) -> R]
   int[x: 0.0..Lb, y: 0.0..Lb, z: 0.0..Lb] den(va, alb, 1.0, 1.0)(x, y, z)
   st int[x: 0.0..Lb, y: 0.0..Lb, z: 0.0..Lb] nrm(va, alb)(x, y, z) = 1
 anion via lbfgs >> newton disc va: cheb(6, 6, 6) quad 20 start va: one
 
--- the picture: the amplitude with one electron AT the nucleus and the
--- other at r -- then r2 = 0 gives (x, y, z) = (0, 2r, 0), and the
--- nuclear cusp is the kink at r = 0
 -- xaxis: r  (Bohr radii)
 picture[i: 0..240] = psi(v, al)(0.0, 2.0 * ri, 0.0)^2
   where ri = 5.0 * i / 240

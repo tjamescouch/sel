@@ -1,12 +1,4 @@
--- A uniform chain hung between two pins a unit apart, of a chosen length.
--- It hangs in the shape of least potential energy. The length is an
--- equality on the same integral, not a penalty glued onto the objective.
---
--- Data: slack, the chain's length (> 1, the distance between the pins).
-
--- math: \min_{y}\ \int_0^1 y\,\sqrt{1+y'^2}\,dx\quad\text{s.t.}\quad\int_0^1\sqrt{1+y'^2}\,dx=L\qquad\text{(the hanging chain)}
-
-slack = 1.2   -- run.py pins the same value
+slack = 1.2
 
 energy = @[v: R -> R] int[x: 0..1] y(x) * sqrt(1 + yp(x)^2)
   st int[x: 0..1] sqrt(1 + yp(x)^2) = slack

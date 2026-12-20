@@ -1,29 +1,3 @@
--- A Tube Screamer-style op-amp overdrive stage, solved whole.
--- Contributed from a live run (2026-12-17); the periodicity constraint
--- u(0) = u(1) is ours -- without it the KCL residual is zero along a
--- whole family of transient trajectories (one per starting voltage),
--- and the solver returns whichever the start led to, not the steady
--- state the circuit actually plays.
---
--- Topology: inverting op-amp with finite open-loop gain A and soft
--- supply rails (+/- Vrail), input resistor Rin, and a parallel feedback
--- network of resistor Rf, capacitor Cf, and antiparallel Shockley
--- silicon diodes:
---
---   i_D(vd) = 2 * Is * sinh(vd / nVt)
---
--- Op-amp law (inverting, v+ = 0):  vout = -Vrail * tanh(A * vm / Vrail)
--- KCL at the inverting node vm, time normalised to one cycle:
---   (vin - vm)/Rin + (vout - vm)/Rf + i_D(vout - vm)
---     + Cf * d/dt (vout - vm) = 0
---
--- The unknown u(t) = A * vm(t) keeps the problem O(1); the tanh inside
--- i_diode is a smooth limiter so sinh cannot overflow under Newton.
-
--- the circuit's constants live in the program; run.py sweeps the input
--- level with p.edit(Vin=...) -- pasted bare, this solves the 0.25 V drive
--- math: \min_{u}\ \int_0^1\Big(\tfrac{v_{\mathrm{in}}-v_-}{R_{\mathrm{in}}}+\tfrac{v_{\mathrm{out}}-v_-}{R_f}+i_D(v_{\mathrm{out}}-v_-)+C_f\tfrac{d}{dt}(v_{\mathrm{out}}-v_-)\Big)^2dt\ \ \text{s.t.}\ u(0)=u(1),\qquad v_-=\tfrac{u}{A},\ v_{\mathrm{out}}=-V_{\mathrm{rail}}\tanh\tfrac{u}{V_{\mathrm{rail}}}
-
 Vin   = 0.25
 Rin   = 1.0
 Rf    = 10.0
@@ -48,6 +22,4 @@ overdrive = @[u: R -> R]
         vd(t)   = vout(t) - u(t) / A
         dvdf(t) = '[t] vd(t)
 
--- cheb(128): the heavy-clip knee at Vin = 0.5 V needs the extra
--- resolution to match the ODE steady state to ~2e-5 (same cost)
 overdrive via lbfgs(600) >> newton disc u: cheb(128) quad 320

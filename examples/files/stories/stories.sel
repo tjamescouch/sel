@@ -1,25 +1,9 @@
--- A causal transformer language model at TinyStories scale.
---
--- Attention is a soft selection: %[j; t] score weights position j by
--- exp(-score / t), so the causal mask is nothing but a large score on the
--- future, and one line of binder algebra is a full attention head. The
--- model -- embeddings, learned positions, three pre-norm attention +
--- feed-forward blocks, a normed softmax head, about 1.4M parameters -- is
--- the composition `net`; training is one line, the argmin of the expected
--- next-character cross-entropy over every window of the stream.
---
--- Str (training tokens), Xte / Yte (held-out windows cut from the tail of
--- the stream, so nothing leaks) and the vocabulary size V come from run.py,
--- which normalises the corpus to plain ASCII.
-
--- math: \min_{\theta}\ \mathbb E_{x}\ \tfrac1L\sum_t\mathrm{xent}\big(p_\theta(\cdot\mid x_{\le t}),\ x_{t+1}\big),\qquad\text{attention}=\mathrm{softmax}\Big(\tfrac{q\,k^{ \top}}{\sqrt{d_k}}+M\Big)v\ \ \text{with causal mask }M
-
 L   = 128
 Dtr = windows(Str, L)
 Dte = data(Xte, Yte)
 
 pos = linspace(0, L - 1, L)
-M[i, j] = 1e9 ((pos[j] - pos[i]) > 0)          -- the causal mask is a score
+M[i, j] = 1e9 ((pos[j] - pos[i]) > 0)
 
 embed(v, d)  ? Em[v, d] = \x. Em[x]
 posenc(n, d) ? P[n, d]  = \xs. xs + P

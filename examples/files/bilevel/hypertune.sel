@@ -1,15 +1,3 @@
--- A hyperparameter tuned through an inner solve.
---
--- The inner selection is ridge regression at penalty l; the outer selection
--- picks l to minimise validation error, differentiating through the inner
--- solution. The inner problem has a closed form,
---
---     w*(l) = (Xtr' Xtr + l I)^-1 Xtr' ytr,
---
--- so the whole pipeline can be cross-checked against plain linear algebra.
-
--- math: \min_{\lambda\ge 0}\ \big\|y_{\mathrm{va}}-X_{\mathrm{va}}\,w^*(\lambda)\big\|^2,\qquad w^*(\lambda)=\arg\min_{w}\ \|y_{\mathrm{tr}}-X_{\mathrm{tr}}\,w\|^2+\lambda\|w\|^2
-
 R(l) = @[w: [d]] ||ytr - Xtr w||^2 + l ||w||^2
 R via newton
 

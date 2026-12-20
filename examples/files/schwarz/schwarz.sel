@@ -1,23 +1,10 @@
--- Marching tetrahedra with no lookup table, inside an argmin.
--- Each grid cube splits into 6 tetrahedra, one per ordering of the axes; a
--- tetrahedron's corners are 000, then one step along each axis in turn. The
--- field is linear inside, so the area of its zero surface is a quadratic
--- B-spline of the sorted corner values -- a direct formula, differentiable,
--- no 256-entry table. The shape itself is the unknown: minimise the area of
--- the extracted surface over a field with cubic symmetry and triply periodic
--- minimal surfaces come out.
---
--- Contributed from a live run (2026-12-17).
-
--- math: \min_{a\in\mathbb{R}^5}\ \mathrm{area}\{\,F_P(a) = 0\,\}\qquad\text{(marching-tetrahedra area of the level set)}
-
 n  = 32
-a0 = [0.5, -0.3, 0.2, 0.1, -0.1]     -- this start finds Neovius; small values find Schwarz P
+a0 = [0.5, -0.3, 0.2, 0.1, -0.1]
 
 x[i: 0..n-1] = 2 * pi * (i + 0.37) / n
 at(F, a, b, c)[i: 0..n-1, j: 0..n-1, k: 0..n-1] = F[mod(i + a, n), mod(j + b, n), mod(k + c, n)]
 
-cut(p, q, r, s) = 3 * select(p * s >= 0, 0, mid)            -- sorted p <= q <= r <= s
+cut(p, q, r, s) = 3 * select(p * s >= 0, 0, mid)
   where d(a, b) = select(b > a, b - a, 1)
         mid = select(q > 0, p^2 / (d(p, q) * d(p, r) * d(p, s)),
               select(r < 0, s^2 / (d(p, s) * d(q, s) * d(r, s)),
@@ -29,13 +16,11 @@ tets(a, b, c, e) = sum(cut(lo1, m1, m2, hi1) * sqrt((b - a)^2 + (c - b)^2 + (e -
         s1 = max(l1, l2), s2 = min(h1, h2)
         m1 = min(s1, s2), m2 = max(s1, s2)
 
--- area of {F = 0} in the unit cell
 area(F) = (tets(F, X, XY, Z3) + tets(F, X, XZ, Z3) + tets(F, Y, XY, Z3)
          + tets(F, Y, YZ, Z3) + tets(F, Z, XZ, Z3) + tets(F, Z, YZ, Z3)) / (6 * n^2)
   where X = at(F, 1, 0, 0), Y = at(F, 0, 1, 0), Z = at(F, 0, 0, 1)
         XY = at(F, 1, 1, 0), XZ = at(F, 1, 0, 1), YZ = at(F, 0, 1, 1), Z3 = at(F, 1, 1, 1)
 
--- a field with cubic symmetry; its coefficients are the unknown
 c(m, t) = cos(m * t)
 sym(h, k, l)[i: 0..n-1, j: 0..n-1, q: 0..n-1] = (c(h,x[i]) c(k,x[j]) c(l,x[q]) + c(k,x[i]) c(l,x[j]) c(h,x[q]) + c(l,x[i]) c(h,x[j]) c(k,x[q])
    + c(h,x[i]) c(l,x[j]) c(k,x[q]) + c(k,x[i]) c(h,x[j]) c(l,x[q]) + c(l,x[i]) c(k,x[j]) c(h,x[q])) / 2

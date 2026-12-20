@@ -1,28 +1,15 @@
--- Computed tomography: recover the attenuation map mu from photon counts.
---
--- Data: counts I [V, T] (view v, detector bin t), counts per ray I0, angles
--- th [V], detector offsets s [T], pixel centres c [m], penalties l2 and ltv.
-
--- Beer-Lambert: the log turns counts into line integrals
--- math: \min_{x}\ \tfrac12\sum_{\text{rays}}w\,(Ax-p)^2+\tfrac{\lambda_2}{2}\|x\|^2\qquad\min_{x\ge 0}\ \tfrac12\sum_{\text{rays}}w\,(Ax-p)^2+\lambda_{\mathrm{TV}}\mathrm{TV}_\epsilon(x),\qquad p=-\log(I/I_0),\ \ w=I/I_0
-
 p       = -log(I / I0)
 
--- The Radon transform on a pixel grid. Pixel (i, j) lands on the detector at
--- c[j] cos(th) + c[i] sin(th) and is shared linearly between its two bins.
 A[v, t, i, j] = max(0, 1 - abs(c[j] cos(th[v]) + c[i] sin(th[v]) - s[t]))
-proj(x)[v, t] = A[v, t, i, j] x[i, j]               -- forward projection
-back(q)[i, j] = (pi / V) A[v, t, i, j] q[v, t]      -- backprojection (the adjoint)
+proj(x)[v, t] = A[v, t, i, j] x[i, j]
+back(q)[i, j] = (pi / V) A[v, t, i, j] q[v, t]
 
--- Filtered backprojection: no selection, just the closed form.
--- H is the ramp |w| as a convolution: 1/4 at lag 0, -1/(pi n)^2 at odd lags n.
 H[t, r] = h(abs(s[t] - s[r]))
 h(n)    = (n = 0) * 0.25 - (sin(pi n / 2) / (pi max(n, 1)))^2
-blur    = back(p)                                   -- without the ramp
-fbp     = back(p H)                                 -- with it
+blur    = back(p)
+fbp     = back(p H)
 
--- The same inversion as a selection; each line is one edit from the last
-fid(x)  = 0.5 sum(I / I0 * (proj(x) - p)^2)         -- a ray's weight is its count
+fid(x)  = 0.5 sum(I / I0 * (proj(x) - p)^2)
 tv(x)   = +[i: 0..m-2, j: 0..m-2]
           sqrt((x[i+1, j] - x[i, j])^2 + (x[i, j+1] - x[i, j])^2 + eps)
 

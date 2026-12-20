@@ -1,15 +1,3 @@
--- Class-conditional denoising diffusion (DDPM) denoiser in pure SEL.
--- Input x = [noisy_signal (64), time_features (4), class_onehot (4)] (72 dims)
--- Target y = true Gaussian noise epsilon (64 dims)
---
--- Used for both:
---   1. 8x8 pixel-space sprite diffusion (+, x, box, ring)
---   2. 32x32 spectral-space (top 8x8 2D DCT coefficients) diffusion
---
--- Contributed from a live run (2026-12-17).
-
--- math: \min_{\theta}\ \mathbb E_{(x_t,\,t),\,\varepsilon}\ \tfrac{1}{D}\big\|\varepsilon_\theta(x_t,t)-\varepsilon\big\|^2
-
 Xin : [N, Din]
 Yeps : [N, Dout]
 Dtr = data(Xin, Yeps)

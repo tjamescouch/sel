@@ -1,31 +1,3 @@
--- The shells of hydrogen, and why 4s fills before 3d.
---
--- Each orbital nl is a selection over the radial function u = r R(r):
--- minimise the radial energy at angular momentum l, orthogonal to the
--- same-l states below.  For the bare Coulomb potential every l at the
--- same n lands on E = -1/(2 n^2) -- the famous accidental degeneracy.
--- Screen the nucleus (scr below: charge Zc seen up close, 1 from far
--- away) and the shells split by penetration: s dives, d barely moves,
--- and 4s drops BELOW 3d -- the aufbau inversion that shapes the
--- periodic table's fourth row.
---
--- math: E_{nl} = min_u int ( u'^2/2 + l(l+1) u^2 / (2 r^2) - Z(r) u^2 / r ) dr,
---       int u^2 = 1,  u perp same-l states below;  Coulomb: E = -1/(2n^2)
---
--- The envelope r^(l+1) (Rm - r) carries the exact r^(l+1) origin
--- behaviour and pins the far wall; each is divided by its own maximum
--- so it stays O(1) (an O(Rm^2) envelope strands the gradient at 1e-5
--- and the witness rightly refuses to certify).
---
--- Every rung is quadratic with a unit norm and orthogonality to the
--- states below -- exactly a generalized eigenproblem -- so each is
--- solved via eigen: the global discrete optimum, no starting sketch.
--- Except where the eigen witness refuses to certify: the r^3 and r^4
--- envelopes of c3d, c4f and z3d leave the norm form with numerically
--- null directions, which eigen must drop (the caveat names them).
--- On z3d the drop restricts the subspace enough to raise the energy
--- by 2e-4, so those three rungs stay on newton -- the caveat is the
--- boundary of trust, and run.py pins the z3d gap as a check.
 Rm = 60.0
 Zc = 8.0
 sc = 1.0
@@ -48,19 +20,15 @@ d1(w) = \r. '[r] r1(w)(r)
 d2(w) = \r. '[r] r2(w)(r)
 d3(w) = \r. '[r] r3(w)(r)
 
--- u^2 / r^2 and u^2 / r with the envelope already squared: no 1/r anywhere
 q0(r) = (Rm - r)^2.0 / n0^2.0
 q1(r) = r^2.0 * (Rm - r)^2.0 / n1^2.0
 q2(r) = r^4.0 * (Rm - r)^2.0 / n2^2.0
 q3(r) = r^6.0 * (Rm - r)^2.0 / n3^2.0
 
--- the only starts left: the three iterative rungs below want a sketch
--- of where to begin; an eigensolve needs none
 g3d(r) = exp(-r / 3.0)
 g4f(r) = exp(-r / 4.0)
 y3d(r) = exp(-0.7 * r)
 
--- ----------------------------------------------------- bare Coulomb
 c1s = @[u1: R -> R] int[r: 0.0..Rm] (0.5 * d0(u1)(r)^2 - r * q0(r) * u1(r)^2)
   st int[r: 0.0..Rm] r0(u1)(r)^2 = 1
 c1s via eigen disc u1: cheb(72) quad 130
@@ -100,7 +68,6 @@ c4f = @[f4: R -> R] int[r: 0.0..Rm] (0.5 * d3(f4)(r)^2 + 6.0 * q3(r) * f4(r)^2 -
   st int[r: 0.0..Rm] r3(f4)(r)^2 = 1
 c4f via newton disc f4: cheb(72) quad 130 start f4: g4f
 
--- --------------------------------------------- the screened nucleus
 z1s = @[v1: R -> R] int[r: 0.0..Rm] (0.5 * d0(v1)(r)^2 - scr(r) * r * q0(r) * v1(r)^2)
   st int[r: 0.0..Rm] r0(v1)(r)^2 = 1
 z1s via eigen disc v1: cheb(88) quad 150
@@ -136,8 +103,6 @@ z3d = @[x3: R -> R] int[r: 0.0..Rm] (0.5 * d2(x3)(r)^2 + 3.0 * q2(r) * x3(r)^2 -
   st int[r: 0.0..Rm] r2(x3)(r)^2 = 1
 z3d via newton disc x3: cheb(88) quad 150 start x3: y3d
 
--- the picture: the 1s radial probability density u(r)^2, not the
--- envelope-divided helper
 -- xaxis: r  (Bohr radii)
 picture[i: 0..240] = (e0(ri) * u1(ri))^2
   where ri = Rm * i / 240

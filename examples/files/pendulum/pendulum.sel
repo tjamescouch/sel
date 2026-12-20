@@ -1,15 +1,3 @@
--- A damped nonlinear pendulum: choose the motion th: R -> R minimising the
--- squared ODE residual
---     th'' + c th' + sin(th) = 0,    th(0) = th0,  th'(0) = 0.
--- Solving an ODE as an argmin over a function is not a numerically gentle
--- method, yet the Chebyshev solution matches an RK45 integration to ~1e-5
--- even when launched near the inverted saddle (run.py checks, and draws the
--- phase portrait: trajectories spiralling through the vector field).
--- th0 below is a working default, so the program runs as pasted;
--- run.py replaces it (p.edit) to solve the whole family of starts.
-
--- math: \min_{\theta}\ \int_0^{20}\big(\theta''(t) + c\,\theta'(t) + \sin\theta(t)\big)^2\,dt,\qquad \theta(0)=\theta_0,\ \ \theta'(0)=0
-
 c   = 0.25
 th0 = 2.4
 

@@ -1,29 +1,16 @@
--- Is there free money in a table of currency quotes? Two selections, one
--- question. `trade` looks for the best round trip. `fair` looks for prices
--- that explain every quote. No trade can earn more than `fair` leaves
--- unexplained, so when the two objectives meet, each proves the other.
---
--- Q[i, j] is how much j one unit of i buys, costs included. The quotes are
--- invented; EUR -> GBP is 0.5% too generous.
+Q = [[1.0,        0.908909,   0.787165,  149.194],
+     [1.09978,    1.0,        0.870037,  164.081],
+     [1.26962,    1.14823,    1.0,       189.42],
+     [0.00669732, 0.00608725, 0.0052719, 1.0]]
 
--- math: \max_{0\le x\le 1}\ \sum_{ij}(G_{ij}-1)\,x_{ij}\ \ \text{s.t.}\ \ \sum_i G_{ij}x_{ij}\ge\sum_i x_{ji}\qquad=\qquad\min_{p\ge 1}\ \sum_{ij}\big(G_{ij}\,p_j-p_i\big)_+
+worth = [1, 1.10, 1.27, 0.0067]
+G[i, j] = (1 - (i = j)) Q[i, j] worth[j] / worth[i]
 
---    USD         EUR         GBP        JPY
-Q = [[1.0,        0.908909,   0.787165,  149.194],     -- one USD buys
-     [1.09978,    1.0,        0.870037,  164.081],     -- one EUR buys
-     [1.26962,    1.14823,    1.0,       189.42],      -- one GBP buys
-     [0.00669732, 0.00608725, 0.0052719, 1.0]]         -- one JPY buys
-
-worth = [1, 1.10, 1.27, 0.0067]          -- rough dollar values, for units only
-G[i, j] = (1 - (i = j)) Q[i, j] worth[j] / worth[i]     -- value kept per dollar traded
-
--- x[i, j]: dollars of i sold for j, at most one per pair. Nothing goes short.
 o = [1, 1, 1, 1]
 trade = ^[x: [4, 4]] +[i, j] (G[i, j] - 1) x[i, j]
   st o (G * x) - x o >= 0, x >= 0, x <= 1
 trade via lbfgs
 
--- p[i] corrects worth[i]; s[i, j] is what quote (i, j) still gives away.
 fair = @[p: [4], s: [4, 4]] +[i, j] s[i, j]
   st s >= gap, s >= 0, p >= 1
   where gap[i, j] = G[i, j] p[j] - p[i]

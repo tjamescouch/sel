@@ -1,13 +1,3 @@
--- DC operating point of a diode bridge. SPICE Newton-iterates Kirchhoff's
--- equations and famously needs rescue heuristics; for voltage-controlled
--- monotone elements the same point is the argmin of the circuit's
--- co-content (Millar 1951): each resistor contributes half g (dv)^2, each
--- diode the integral of Shockley's law -- and that sum is convex, so the
--- solve carries a certificate where SPICE has folklore.
-
--- the Graetz bridge: four diodes between a source and a load
--- math: \min_{v}\ \tfrac12\sum_e g_e\,(B^{\mathrm r}v+s^{\mathrm r})_e^2+\sum_d\Big(I_sV_T\big(e^{u_d/V_T}-1\big)-I_s\,u_d\Big),\qquad u=B^{\mathrm d}v+s^{\mathrm d}\quad\text{(the co-content; its stationarity is KCL)}
-
 Br   = [[-1, 0, 0], [0, 1, -1], [0, 1, 0], [0, 0, 1]]
 sr   = [5.0, 0, 0, 0]
 gr   = [0.01, 0.001, 1e-6, 1e-6]

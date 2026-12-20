@@ -1,8 +1,3 @@
--- SPICE's .TRAN as a single selection: the half-wave rectifier's whole
--- waveform v(t) is one function unknown, and the circuit's differential
--- equation C v' = i_diode(vs - v) - v / R is a least-squares residual over
--- the interval. The t * h(t) ansatz pins v(0) = 0 by construction.
-
 tran = @[h: R -> R]
   int[t: 0.0..T] (C * vp(t) - isat * (exp((vs(t) - v(t)) / vt) - 1) + v(t) / R)^2
   where v(t)  = t * h(t)

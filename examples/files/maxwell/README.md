@@ -18,7 +18,7 @@ em = @[p: (R, R, R) -> R, q: (R, R, R) -> R, r: (R, R, R) -> R]
     ((gauss(t, x, y) - rho(t, x, y))^2 + (ampx(t, x, y) - jx(t, x, y))^2
      + (ampy(t, x, y))^2 + (faraday(t, x, y))^2)
   where
-    f1(t, x, y) = t y (1 - y) p(t, x, y)             -- F_01 = Ex
+    f1(t, x, y) = t y (1 - y) p(t, x, y)
     ...
     Fup(t, x, y)[m, n] = eta[m, mu] eta[n, nu] F(t, x, y)[mu, nu]
     Ftil(t, x, y)[m] = 0.5 eps[m, mu, nu] F(t, x, y)[mu, nu]

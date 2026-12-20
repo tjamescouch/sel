@@ -1,14 +1,6 @@
--- The curve of fastest descent. A bead is released at a lip and must
--- arrive one unit across, a chosen depth lower. The unknown is the
--- shape; the integral is the time. x (1 - x) pins both endpoints.
---
--- Data: depth, how far below the lip the destination lies.
-
--- math: \min_{y}\ \int_0^1\sqrt{\frac{1+y'^2}{2\,g\,y}}\,dx\qquad\text{(the brachistochrone: fastest descent)}
-
 g     = 9.81
 y0    = 0.02
-depth = 0.3   -- run.py pins the same value
+depth = 0.3
 
 time = @[v: R -> R] int[x: 0..1] sqrt((1 + yp(x)^2) / (2 * g * y(x)))
   where y(x)  = y0 * (1 - x) + depth * x + x * (1 - x) * v(x)

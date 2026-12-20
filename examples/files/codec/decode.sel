@@ -1,7 +1,3 @@
--- The codec's decode path, stated in SEL with the trained weights as plain
--- data: run.py holds the numpy decoder it ships to the same forward pass,
--- row for row. (Encoder head sliced to its mean; decode is deterministic.)
-
 Xe : [Re, D]
 W1 : [Hh, D]
 b1 : [Hh]

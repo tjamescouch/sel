@@ -1,11 +1,3 @@
--- Optical flow as a selection: Horn and Schunck's 1981 energy, verbatim.
--- The data term wants the flow to explain the next frame's change
--- (Ix u + Iy v = It is the linearized brightness-constancy equation);
--- the smoothness term wants the field to vary slowly. Both are means,
--- so the objective is per-pixel and lam has units.
-
--- math: \min_{u,v}\ \overline{\big(I_x\,u+I_y\,v-I_t\big)^2}+\lambda\,\Big(\overline{|\nabla u|^2}+\overline{|\nabla v|^2}\Big)\qquad\text{(Horn--Schunck optical flow)}
-
 Ix : [n, n]
 Iy : [n, n]
 It : [n, n]

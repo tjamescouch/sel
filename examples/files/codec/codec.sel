@@ -1,17 +1,3 @@
--- A tiny image codec: a VAE trained on the 32x32 patches of one image, so
--- the whole model is part of the compressed file, tuned to that image.
---
--- The ELBO is four lines. Each training row pairs a centred patch x with a
--- fixed noise vector e (the sample-average approximation the runtime uses
--- everywhere), so the reparameterised z = mu + sd * e is deterministic and
--- any solver applies; KL(N, N) is the closed form.
---
--- Data: patches X [R, D] (mean removed), noise Ns [R, K], observation
--- variance s2 (the rate-distortion knob: recon error is weighed 1/(2 s2)
--- against the KL).
-
--- math: \min_{\theta,\phi}\ \mathbb E_{x,\,\varepsilon}\Big[\tfrac{1}{2\sigma^2}\big\|g_\theta(z)-x\big\|^2+\sum_i\mathrm{KL}\big(\mathcal N(\mu_i,\sigma_i)\,\big\|\,\mathcal N(0,1)\big)\Big],\qquad z=\mu_\phi(x)+\sigma_\phi(x)\,\varepsilon
-
 X : [R, D]
 Ns : [R, K]
 Dtr = data(X, Ns)

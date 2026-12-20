@@ -1,19 +1,4 @@
--- The hydrogen molecular ion, in prolate spheroidal coordinates (x, e):
--- x in [1, Xm] runs outward, e in [-1, 1] runs from one proton to the other.
--- Minimising over the wavefunction AND the proton separation at once gives
--- the equilibrium bond: one selection, no scan.
---
--- The ansatz peels off the exponential decay, psi = exp(-b (x - 1)) v, and
--- the decay rate must track the molecule: b = 0.9 + 0.26 R (fitted once by
--- making b an unknown and reading off its solved values; a fixed b = 0.7 R
--- decays too fast at R = 4 and leaves the basis unresolved there).
---
--- math: E(v, R) = (2/R^2) int ((x^2-1) psi_x^2 + (1-e^2) psi_e^2)
---                 - (4/R) int x psi^2 + 1/R,
---       st int (x^2 - e^2) psi^2 = 1,  minimised over v AND R
-Xm = 12.0  -- the box must hold the state: at Xm = 9 the energy dips
-           -- 3e-8 BELOW the exact bound (nothing pins psi at the wall,
-           -- so truncating the functional voids the bound theorem)
+Xm = 12.0
 psi(v, b)  = \x e. exp(-b * (x - 1.0)) * v(x, e)
 psx(v, b)  = \x e. '[x] psi(v, b)(x, e)
 pse(v, b)  = \x e. '[e] psi(v, b)(x, e)
@@ -26,17 +11,10 @@ bond = @[v: (R, R) -> R, Rb: R] U(v, 0.9 + 0.26 * Rb, Rb)
   st int[x: 1.0..Xm, e: -1.0..1.0] (x^2 - e^2) * psi(v, 0.9 + 0.26 * Rb)(x, e)^2 = 1
 bond via newton disc v: cheb(20, 10) quad 56 start v: one start Rb: 2.5
 
--- the same molecule with the protons clamped at R0 (data): the energy curve
 clamp = @[vc: (R, R) -> R] U(vc, 0.9 + 0.26 * R0, R0)
   st int[x: 1.0..Xm, e: -1.0..1.0] (x^2 - e^2) * psi(vc, 0.9 + 0.26 * R0)(x, e)^2 = 1
 clamp via lbfgs(400) >> newton disc vc: cheb(20, 10) quad 56 start vc: one
 
--- the picture: the electron density along the molecular axis -- two
--- proton cusps and the bond between them, not the raw 2-D helper.
--- The unit-norm constraint leaves out the volume element's constant
--- 2 pi (R/2)^3, so the density divides it back in (F95).
--- On the axis, between the nuclei x = 1 and e runs with z; outside,
--- e = +/-1 and x runs with z.
 -- xaxis: z along the molecular axis  (Bohr radii)
 picture[i: 0..240] = (exp(-(0.9 + 0.26 * Rb) * (xo - 1.0)) * v(xo, eo))^2
                      / (2.0 * pi * (Rb / 2.0)^3)

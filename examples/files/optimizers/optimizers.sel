@@ -1,15 +1,4 @@
--- Three optimizers written in SEL, raced down the Rosenbrock valley.
---
--- A step rule is an ordinary function (x, g, state...) -> (x', state'...);
--- `via rule(mom) steps 500` hands it the optimizer's seat, and the runtime
--- keeps the gradient, the scan and the witness. The same updates written as
--- explicit-range recurrences give the full trajectories for the picture --
--- and a check: the rule machinery and the hand-written recurrence must land
--- on the same point exactly.
-
--- math: \min_{p}\ (1-p_1)^2+100\,(p_2-p_1^2)^2,\qquad x_{k+1}=x_k-\eta\,(\beta\,m_k+\nabla f(x_k)),\ \ m_{k+1}=\beta\,m_k+\nabla f(x_k)
-
-p0 = [-1.5, 1.8]               -- the start, high on the valley wall
+p0 = [-1.5, 1.8]
 
 lo(p) = (1 - p[0])^2 + 100 (p[1] - p[0]^2)^2
 g(p)  = '[p] lo(p)
@@ -21,7 +10,6 @@ sgn(x, gr, m) = (x - 0.01 sign(0.9 m + gr), 0.9 m + gr)
 fit = @[p: [2]] lo(p)
 fit via rule(mom) steps 500 start p: p0
 
--- the same updates as recurrences: the trajectories
 xg[k: 0..500] = xg[k-1] - 0.0015 g(xg[k-1])
 xg[0] = p0
 

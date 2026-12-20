@@ -1,13 +1,3 @@
--- A neutron bouncing on a mirror under gravity: -u''/2 + z u, u(0) = 0.
--- In these units the eigenvalues are the negated Airy zeros divided by 2^(1/3),
--- and one unit of z is (hbar^2 / (m^2 g))^(1/3) = 7.40 micrometres: quantum
--- mechanics at a scale you could almost see.
---
--- math: E_n = min_u int_0^Zm ( u'(z)^2/2 + z u(z)^2 ) dz,  int u^2 = 1,
---       orthogonal to the states below; E_n = -a_n / 2^(1/3)
---
--- The envelope z (Zm - z) pins u at the mirror and the far wall; it is
--- divided by Zm^2/4 so it stays O(1) and the gradient test is meaningful.
 Zm = 14.0
 bz(w)  = \z. z * (Zm - z) * w(z) / 49.0
 dbz(w) = \z. '[z] bz(w)(z)
@@ -30,8 +20,6 @@ n3 = @[a3: R -> R] int[z: 0.0..Zm] (0.5 * dbz(a3)(z)^2 + z * bz(a3)(z)^2)
      int[z: 0.0..Zm] bz(a3)(z) * bz(a2)(z) = 0
 n3 via newton disc a3: cheb(48) quad 80 start a3: b3s
 
--- the picture: the ground state's density against height, micrometre-
--- scale quantum mechanics -- not the raw helper a1
 -- xaxis: height z  (units of 7.39 um)
 picture[i: 0..240] = bz(a1)(zi)^2
   where zi = Zm * i / 240

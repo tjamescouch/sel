@@ -1,16 +1,3 @@
--- A damped oscillator, identified through its own simulator.
---
--- The plant is two sequences updated together (a coupled recurrence):
---
---     x[t] = x[t-1] + dt v[t-1]
---     v[t] = v[t-1] + dt (u[t-1] - stiff x[t-1] - damp v[t-1])
---
--- The data xobs was generated with damp = 0.4, stiff = 2.5 and an unknown
--- initial velocity v0 = 0.3. The inner selection recovers v0 for any trial
--- (damp, stiff); the outer selection identifies damp and stiffness through
--- it by implicit differentiation. The data is noiseless, so the optimum is
--- exact: residual 0, parameters recovered to machine precision.
-
 dt = 0.05
 
 loss(damp, stiff, v0) = +[t] (x[t] - xobs[t])^2

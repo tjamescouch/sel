@@ -1,11 +1,7 @@
--- quantum tunnelling in a double well: V = (x^2 - a^2)^2 / 8, two wells
--- at +-a. The ground state w0 is even, the first excited state w1 odd;
--- their splitting E1 - E0 falls like exp(-2 a^3/3) as the wells separate.
 a = 2.0
 Vw(x) = (x^2 - a^2)^2 / 8
 dpsi(u) = \x. '[x] u(x)
 
--- parity-pure starting sketches: a Gaussian in each well, added / subtracted
 gs(x)  = exp(-a x^2 / 2)
 sw0(x) = gs(x - a) + gs(x + a)
 sw1(x) = gs(x - a) - gs(x + a)
@@ -21,12 +17,7 @@ w1 = @[v1: R -> R]
      int[x: -6..6] v1(x) v0(x) = 0
 w1 via newton disc v1: cheb(96) quad 128 start v1: sw1
 
--- Herring's boundary-flux formula, one expression over the two solved
--- states: the splitting read where the wavefunctions cross the barrier,
--- not by subtracting two energies that agree to fifteen digits
 split = v0(0.0) * dpsi(v1)(0.0) / (2 * int[x: 0.0..6.0] v0(x) v1(x))
 
--- the protection the formula leans on, measured: +1 for a pure even
--- state, -1 for a pure odd one
 parity0 = int[x: -6..6] v0(x) v0(0 - x)
 parity1 = int[x: -6..6] v1(x) v1(0 - x)

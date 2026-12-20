@@ -592,7 +592,6 @@ tvct  = @[x: [m, m] >= 0] fid(x) + ltv tv(x)
 ```
 
 ```sel
--- the ct example's program, pointed at a real scanner slice
 tvct    = @[x: [m, m] >= 0] fid(x) + ltv tv(x)
 tvct  via lbfgs
 ```
@@ -867,8 +866,8 @@ V_k=\min\big(V_{k-1},\ c+\min_{\mathrm{nbrs}}V_{k-1}\big)\qquad\qquad\max_{v}\ \
 ```
 
 ```sel
-V[k: 0..K] = min(V[k-1], c + near(V[k-1]))      -- Bellman, as a recurrence
-field = @+[u: [n, n]] mean(u - u[gi, gj])       -- the same field as one argmax
+V[k: 0..K] = min(V[k-1], c + near(V[k-1]))
+field = @+[u: [n, n]] mean(u - u[gi, gj])
   st u - up(u) <= c, u - dn(u) <= c, u - lf(u) <= c, u - rt(u) <= c
 ```
 
@@ -1332,7 +1331,6 @@ y[i] = xs[i] + yf[i] + yc[i]
 ```
 
 ```sel
--- routing is DATA: the policy lives outside the program
 yc[i] = has_c[i] * (+[b] PI[i, b] pick(i, b)),
 y[i] = xs[i] + yf[i] + yc[i]
 ```
@@ -1391,7 +1389,7 @@ embed(v, d) ? Em[v, d] = \x. Em[x]
 lin(n, m) ? W[m, n], b[m] = \x. W x + b
 net   = embed(V, 16) >> flat >> lin(128, 256) >> tanh >> lin(256, V)
 
-fit   = @ E[(x, y) ~ Dtr] xent(net x, y[7])    -- the character after the window
+fit   = @ E[(x, y) ~ Dtr] xent(net x, y[7])
 fit   via adam(0.003, 4000) batch 256
 ```
 

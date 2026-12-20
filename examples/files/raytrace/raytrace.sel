@@ -1,17 +1,7 @@
--- raytrace: which ball made this picture? The loss is a ray tracer (one
--- sphere, one distant light, a highlight, a dark sky), and the seven
--- unknowns are what the picture was made from: centre, radius, colour.
---
--- dx, dy, dz: one unit direction per pixel, from a camera at (0, 0, -3).
--- lx, ly, lz: the direction to the light. red, green, blue: the picture.
-
--- math: \min_{c,\,r,\,a}\ \sum_{\text{pixels}}\big\lVert \mathrm{picture} - \mathrm{shade}(c, r, a)\big\rVert^2
-
 eye = -3.0
 sig(s) = 1.0 / (1.0 + exp(-s))
-soft(a) = 0.5 * (a + sqrt(a^2 + 0.001))        -- max(a, 0) with a rounded corner
+soft(a) = 0.5 * (a + sqrt(a^2 + 0.001))
 
--- halfway between the light and the viewer, for the highlight
 hx = lx - dx
 hy = ly - dy
 hz = lz - dz
@@ -22,7 +12,7 @@ sky(low, rise) = low + rise * (0.5 + 0.5 * dy)
 shade(cx, cy, cz, r, colour, behind) = hit * (colour * diff + spec) + (1.0 - hit) * behind
   where b     = -dx * cx - dy * cy + dz * (eye - cz)
         disc  = b^2 - (cx^2 + cy^2 + (eye - cz)^2 - r^2)
-        hit   = sig(14.0 * disc)               -- a soft edge, so a miss still has a slope
+        hit   = sig(14.0 * disc)
         t     = -b - sqrt(soft(disc))
         nx    = (dx * t - cx) / r
         ny    = (dy * t - cy) / r

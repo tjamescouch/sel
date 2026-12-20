@@ -1,22 +1,9 @@
--- Four solitons of classical field theory, each the least-energy field in
--- its topological sector. Three have exact energies (Bogomolny bounds).
---
--- math: E = min_fields int (gradient energy + potential energy) dx, with the
---       boundary values that fix the topology built into the ansatz
---
--- Each field is (a fixed part with the right boundary values) + (an envelope
--- that vanishes there) * (the unknown), so no constraint is needed.
-
--- 1. phi^4 kink: the wall between the vacua -1 and +1. It is odd, so half
--- the line is enough. Exact: phi = tanh(x / sqrt(2)), E = 2 sqrt(2) / 3.
 Xk = 10.0
 kink = @[v: R -> R] 2 * int[x: 0.0..Xk] (0.5 dphi(x)^2 + 0.25 (phi(x)^2 - 1)^2)
   where phi(x) = x / Xk + x (Xk - x) v(x),
         dphi(x) = ('[x] phi(x))
 kink via lbfgs(200) >> newton disc v: cheb(48) quad 128
 
--- 2. Abelian Higgs (Nielsen-Olesen) vortex, winding 1, critical coupling:
--- Higgs profile f, gauge profile a. Exact: E = pi per unit length.
 Xv = 14.0
 vortex = @[g: R -> R, h: R -> R] 2 pi * int[r: 0.0..Xv] (0.5 da(r)^2 / r + 0.5 r df(r)^2 + 0.5 f(r)^2 (1 - a(r))^2 / r + 0.125 r (f(r)^2 - 1)^2)
   where f(r) = r / Xv + r (Xv - r) g(r),
@@ -25,9 +12,6 @@ vortex = @[g: R -> R, h: R -> R] 2 pi * int[r: 0.0..Xv] (0.5 da(r)^2 / r + 0.5 r
         da(r) = ('[r] a(r))
 vortex via lbfgs(400) >> newton disc g: cheb(48), h: cheb(48) quad 160
 
--- 3. 't Hooft-Polyakov monopole, BPS limit: Higgs H, gauge K. The massless
--- Higgs has a 1/x tail; the two terms after the integral are its energy and
--- the magnetic energy beyond Xm. Exact: E = 4 pi.
 Xm = 14.0
 monopole = @[p: R -> R, k: R -> R] 4 pi * ((int[x: 0.0..Xm] (dK(x)^2 + (K(x)^2 - 1)^2 / (2 x^2) + 0.5 x^2 dH(x)^2 + K(x)^2 H(x)^2)) + 0.5 Xm (1 - H(Xm))^2 + 1 / (2 Xm))
   where H(x) = x p(x),
@@ -36,9 +20,6 @@ monopole = @[p: R -> R, k: R -> R] 4 pi * ((int[x: 0.0..Xm] (dK(x)^2 + (K(x)^2 -
         dK(x) = ('[x] K(x))
 monopole via lbfgs(400) >> newton disc p: cheb(40), k: cheb(40) quad 128
 
--- 4. Massless hedgehog Skyrmion, baryon number 1, in units of its bound
--- 12 pi^2. The last term is the energy of the 1/r^2 tail beyond Xs. No
--- closed form: reference.py solves its Euler-Lagrange equation instead.
 Xs = 20.0
 skyrmion = @[q: R -> R] (1 / (3 pi)) * ((int[r: 0.0..Xs] (r^2 dF(r)^2 + 2 sin(F(r))^2 (1 + dF(r)^2) + sin(F(r))^4 / r^2)) + 2 Xs F(Xs)^2)
   where F(r) = pi / (1 + r^2) + r q(r),

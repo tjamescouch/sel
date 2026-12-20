@@ -18,11 +18,11 @@ python examples/files/paths/run.py          # a few seconds; writes paths.png
 <img src="paths.png" width="800" alt="Terrain with two walls, the cost-to-goal field from the argmax, and the cells A* and Dijkstra settle">
 
 ```sel
-V[k: 0..K] = min(V[k-1], c + near(V[k-1]))      -- Bellman, as a recurrence
+V[k: 0..K] = min(V[k-1], c + near(V[k-1]))
 
-field = @+[u: [n, n]] mean(v)                   -- the same field as one argmax
+field = @+[u: [n, n]] mean(v)
   st v - up(v) <= c, v - dn(v) <= c, v - lf(v) <= c, v - rt(v) <= c
-  where v = u * M                               -- M zeroes the goal cell
+  where v = u * M
 ```
 
 * Checks: the recurrence reaches its exact fixed point; it equals Dijkstra to

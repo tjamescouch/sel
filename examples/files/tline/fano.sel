@@ -1,12 +1,3 @@
--- Broadband matching pressed against Fano's wall.
---
--- A parallel-RC load (g = 1, c) is matched through a lossless ladder
--- (series L1, shunt C2, series L3) over the band om. Minimize the
--- worst-case reflection: the epigraph variable s sits above |Gamma|^2 at
--- every sampled frequency, and the selection minimizes s. Fano's limit,
--- integral of ln(1/|Gamma|) d om <= pi / (R C), says no lossless network
--- of any complexity beats exp(-pi / (R C B)) worst-case over a band of
--- width B -- the argmin walks toward a wall physics put there.
 fano = @[L1: R, C2: R, L3: R, s: R] s
   st g2 <= s, L1 >= 0, C2 >= 0, L3 >= 0
   where yLr = 1 + 0 * om,

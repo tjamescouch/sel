@@ -1,10 +1,3 @@
--- How much of your wealth to bet. A fraction f rides a geometric Brownian
--- market, the rest earns the risk-free rate; the selection maximises the
--- expected log of terminal wealth over the discretised Wiener process.
--- Merton's closed form says f* = (mu - rf) / sig^2.
---
--- Data: T (steps) and zs (a zero vector of length T that shapes the draw).
-
 T  = 64
 zs[t: 0..T-1] = 0
 

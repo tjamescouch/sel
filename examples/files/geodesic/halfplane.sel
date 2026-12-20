@@ -1,11 +1,3 @@
--- The same fan of geodesics, in hyperbolic geometry: only the metric line
--- changes. The Poincare half-plane has g_ab = delta_ab / y^2, and its
--- geodesics are known exactly -- arcs of circles centred on the x-axis --
--- so run.py checks each solved path against the closed form, and the
--- minimal energy against the hyperbolic distance acosh formula.
-
--- nine hyperbolic geodesics from one point, fanning to a line of
--- endpoints; run.py pins the same values
 K  = 9
 T  = 128
 T1 = T + 1

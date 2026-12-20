@@ -23,7 +23,7 @@ pattern 25 steps later, recover the feed and kill rates by differentiating
 ```
 fit = @[th: [2] >= 0] +[i] +[j] ((Uf[W, i, j] - U[T0 + W, i, j])^2
                                  + (Vf[W, i, j] - V[T0 + W, i, j])^2)
-  where Uf[t: 0..W] = ... th[0] ...     -- the same recurrences, th in place of (f, k)
+  where Uf[t: 0..W] = ... th[0] ...
 ```
 
 ```

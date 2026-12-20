@@ -1,18 +1,4 @@
--- Steady axisymmetric 3D Navier-Stokes vortex (the Burgers-Rott family).
---
--- Fluid spirals inward (u_r = -0.5 * gam * r) while stretching along the
--- axis (u_z = gam * z), upward above z = 0 and downward below it. As parcels
--- move inward they conserve angular momentum and spin faster, balanced by
--- viscosity nu in the azimuthal Navier-Stokes momentum equation:
---
---   -0.5 * gam * r * g'(r) = nu * (g''(r) - g'(r) / r),   g(0) = 0, g(1) = 1
---
--- where g(r) = r * u_theta(r) is the circulation profile. Lowering viscosity
--- concentrates the swirl into a tighter, faster core.
-
--- math: \min_{\Gamma}\ \int_{r}\Big(\tfrac{\gamma}{2}\,r\,\Gamma'(r)+\nu\big(\Gamma''(r)-\tfrac{\Gamma'(r)}{r}\big)\Big)^2dr\qquad\text{(Burgers--Rott: strain against diffusion)}
-
-gam     = 2.0                  -- the strain rate of the axial stretching
+gam     = 2.0
 nu_low  = 0.25
 nu_mid  = 0.06
 nu_high = 0.02
@@ -30,7 +16,6 @@ viscous   via newton disc v: cheb(16) quad 32
 balanced  via newton disc v: cheb(16) quad 32
 stretched via newton disc v: cheb(16) quad 32
 
--- the picture: the recovered swirl profile u_theta(r) = g(r) / r
 -- xaxis: r
 picture[i: 0..200] = ri + (1 - ri) v(ri)
   where ri = 0.02 + 0.98 i / 200

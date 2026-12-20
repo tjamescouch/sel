@@ -1,24 +1,3 @@
--- Attention that routes: a pooled block summary decides WHERE to look,
--- exact token attention does the reading.
---
--- The corpus (make_data.py) hides two lags: the next character is
--- (x[t-2] + x[t-10]) mod 4 with probability 0.9. Mod-4 addition makes
--- either lag alone worthless, so the held-out loss says which lags a
--- model retrieves. A fine window of 4 covers the t-2 lag; the t-10 lag
--- is out of reach unless the coarse machinery finds it.
---
--- Three one-layer models on the same trunk:
---   fit  (route): block summaries appear ONLY in routing scores; the
---                 values retrieved are raw token values inside the
---                 chosen block. Top-1 routing at inference reads
---                 W + K + B positions, not L.
---   fitp (pool):  the summary itself is retrieved (mean-pooled blocks,
---                 the bottleneck: averaging 4 tokens into one vector
---                 destroys the discrete value the mod-4 rule needs).
---   fitd (dense): full causal attention, the quadratic reference.
-
--- math: y_i = x_i + \mathrm{attn}_{j \in (i-W,\,i]}(x_i, x_j) + \sum_b \pi_b(i)\,\mathrm{attn}_{j \in \mathrm{block}\,b}(x_i, x_j),\qquad \pi(i)=\mathrm{softmax}_b\ q_r(x_i)\cdot k_r(\bar x_b)/\tau_c
-
 C   = text("duallag.txt")
 V   = vocab(C)
 L   = 24
@@ -32,12 +11,12 @@ pos  = linspace(0, L - 1, L)
 bend = linspace(B - 1, L - 1, 6)
 bidx = linspace(0, 5, 6)
 
-M[i, j]    = 1e9 ((pos[j] - pos[i]) > 0)                -- causal
+M[i, j]    = 1e9 ((pos[j] - pos[i]) > 0)
 Mf[i, j]   = 1e9 (((pos[j] - pos[i]) > 0) + ((pos[i] - pos[j]) >= W))
-Mc[i, b]   = 1e9 ((bend[b] - pos[i]) >= 0)              -- whole blocks only
+Mc[i, b]   = 1e9 ((bend[b] - pos[i]) >= 0)
 has_c[i]   = (pos[i] >= B)
 in_b[b, j] = ((pos[j] >= (bidx[b] * B)) * (pos[j] < ((bidx[b] + 1) * B)))
-Mw[b, j]   = 1e9 (1.0 - in_b[b, j])                     -- stay inside block b
+Mw[b, j]   = 1e9 (1.0 - in_b[b, j])
 
 rms(x) = x / sqrt(mean(x^2) + 1e-6)
 
@@ -97,6 +76,4 @@ loss  = E[(x, y) ~ Dte] +[i] xent(net(x)[i], y[i]) / L
 lossp = E[(x, y) ~ Dte] +[i] xent(netp(x)[i], y[i]) / L
 lossd = E[(x, y) ~ Dte] +[i] xent(netd(x)[i], y[i]) / L
 
--- the picture: held-out loss by position -- it steps DOWN where the
--- routed branch can first reach the t-10 lag
 picture[i: 0..L-1] = E[(x, y) ~ Dte] xent(net(x)[i], y[i])

@@ -1,6 +1,3 @@
--- chirp: a dying oscillation, fitted with one mode and then with two. The
--- signal has a second, faster mode and a small ripple neither model knows of.
-
 t = linspace(0.0, 12.0, 160)
 y[i] = exp(-0.18 * t[i]) * cos(2.6 * t[i])
      + 0.42 * exp(-0.12 * t[i]) * sin(5.1 * t[i])
