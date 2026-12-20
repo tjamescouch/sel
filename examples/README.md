@@ -145,17 +145,21 @@ Jump to:
 ## Physics and PDEs
 
 <p align="center">
-  <a href="files/ring/README.md"><img src="files/ring/ring.png" width="860" alt="Sixteen sites in a circle coloured by the lowest state, beside all sixteen energies"></a><br>
-  <b><a href="files/ring/README.md">ring</a></b> — sixteen coupled sites in a circle: the state of least energy, and every other level, from one eigen solve.<br>Check: the matrix written out by hand, and numpy's eigenvalues to 1e-12.
+  <a href="files/orbitals/README.md"><img src="files/orbitals/orbitals.png" width="860" alt="The 1s, 2p and 3d electron clouds of an artificial atom"></a><br>
+  <b><a href="files/orbitals/README.md">orbitals</a></b> — the s, p and d shells of an artificial atom, each a selection over a function of three variables.<br>Check: the energies match the closed forms to 5e-5; the clouds are draws from each solved orbital's own |ψ|².
 </p>
 
 ```math
-\min_{v}\ v^\top K v\quad\text{s.t.}\quad v^\top v = 1
+\min_{u}\ \int_{[-4,4]^3}\Big(\tfrac12|\nabla u|^2+\tfrac12 r^2u^2\Big)\quad\text{s.t.}\quad\int u^2=1\ \ \big(\text{and }\textstyle\int u\,u_j=0\text{ against the states below}\big)
 ```
 
 ```sel
-ground = @[v: [n]] v . (K v) st v . v = 1
-ground via eigen
+s1 = @[us: (R, R, R) -> R]
+  int[x: -4..4, y: -4..4, z: -4..4]
+    (0.5 (('[x] us(x, y, z))^2 + ('[y] us(x, y, z))^2 + ('[z] us(x, y, z))^2)
+     + V(x, y, z) us(x, y, z)^2)
+  st int[x: -4..4, y: -4..4, z: -4..4] us(x, y, z)^2 = 1
+s1 via newton disc us: cheb(16, 16, 16) quad 20
 ```
 
 ---
@@ -215,21 +219,17 @@ eq via lbfgs start [0.5, 2.3, 0.3, 0.2, 1.5]
 ---
 
 <p align="center">
-  <a href="files/orbitals/README.md"><img src="files/orbitals/orbitals.png" width="860" alt="The 1s, 2p and 3d electron clouds of an artificial atom"></a><br>
-  <b><a href="files/orbitals/README.md">orbitals</a></b> — the s, p and d shells of an artificial atom, each a selection over a function of three variables.<br>Check: the energies match the closed forms to 5e-5; the clouds are draws from each solved orbital's own |ψ|².
+  <a href="files/ring/README.md"><img src="files/ring/ring.png" width="860" alt="Sixteen sites in a circle coloured by the lowest state, beside all sixteen energies"></a><br>
+  <b><a href="files/ring/README.md">ring</a></b> — sixteen coupled sites in a circle: the state of least energy, and every other level, from one eigen solve.<br>Check: the matrix written out by hand, and numpy's eigenvalues to 1e-12.
 </p>
 
 ```math
-\min_{u}\ \int_{[-4,4]^3}\Big(\tfrac12|\nabla u|^2+\tfrac12 r^2u^2\Big)\quad\text{s.t.}\quad\int u^2=1\ \ \big(\text{and }\textstyle\int u\,u_j=0\text{ against the states below}\big)
+\min_{v}\ v^\top K v\quad\text{s.t.}\quad v^\top v = 1
 ```
 
 ```sel
-s1 = @[us: (R, R, R) -> R]
-  int[x: -4..4, y: -4..4, z: -4..4]
-    (0.5 (('[x] us(x, y, z))^2 + ('[y] us(x, y, z))^2 + ('[z] us(x, y, z))^2)
-     + V(x, y, z) us(x, y, z)^2)
-  st int[x: -4..4, y: -4..4, z: -4..4] us(x, y, z)^2 = 1
-s1 via newton disc us: cheb(16, 16, 16) quad 20
+ground = @[v: [n]] v . (K v) st v . v = 1
+ground via eigen
 ```
 
 ---
