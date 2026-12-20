@@ -29,7 +29,7 @@ python examples/files/make_images.py        # regenerate every picture and verif
 
 ## At a glance
 
-Sixty-eight programs, each checked against an independent reference. Click any
+Sixty-nine programs, each checked against an independent reference. Click any
 tile for the program and its story; the full gallery, with the math and
 the sel for every example, continues below.
 
@@ -51,78 +51,79 @@ the sel for every example, continues below.
 <td align="center" width="140"><a href="files/qbounce/README.md"><img src="files/qbounce/qbounce.png" width="130"><br><sub><b>qbounce</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/solitons/README.md"><img src="files/solitons/solitons.png" width="130"><br><sub><b>solitons</b></sub></a></td>
 <td align="center" width="140"><a href="files/bell/README.md"><img src="files/bell/bell.png" width="130"><br><sub><b>bell</b></sub></a></td>
 <td align="center" width="140"><a href="files/blowup/README.md"><img src="files/blowup/blowup.png" width="130"><br><sub><b>blowup</b></sub></a></td>
 <td align="center" width="140"><a href="files/nls3d/README.md"><img src="files/nls3d/nls3d.png" width="130"><br><sub><b>nls3d</b></sub></a></td>
 <td align="center" width="140"><a href="files/stokes/README.md"><img src="files/stokes/stokes.png" width="130"><br><sub><b>stokes</b></sub></a></td>
 <td align="center" width="140"><a href="files/trefoil/README.md"><img src="files/trefoil/trefoil.png" width="130"><br><sub><b>trefoil</b></sub></a></td>
-<td align="center" width="140"><a href="files/pendulum/README.md"><img src="files/pendulum/pendulum.png" width="130"><br><sub><b>pendulum</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/pendulum/README.md"><img src="files/pendulum/pendulum.png" width="130"><br><sub><b>pendulum</b></sub></a></td>
 <td align="center" width="140"><a href="files/ct/README.md"><img src="files/ct/ct.png" width="130"><br><sub><b>ct</b></sub></a></td>
 <td align="center" width="140"><a href="files/dicom/README.md"><img src="files/dicom/dicom.png" width="130"><br><sub><b>dicom</b></sub></a></td>
 <td align="center" width="140"><a href="files/xray/README.md"><img src="files/xray/xray.png" width="130"><br><sub><b>xray</b></sub></a></td>
 <td align="center" width="140"><a href="files/denoise/README.md"><img src="files/denoise/denoise.png" width="130"><br><sub><b>denoise</b></sub></a></td>
 <td align="center" width="140"><a href="files/color/README.md"><img src="files/color/color.png" width="130"><br><sub><b>color</b></sub></a></td>
-<td align="center" width="140"><a href="files/schwarz/README.md"><img src="files/schwarz/schwarz.png" width="130"><br><sub><b>schwarz</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/schwarz/README.md"><img src="files/schwarz/schwarz.png" width="130"><br><sub><b>schwarz</b></sub></a></td>
 <td align="center" width="140"><a href="files/dualcontour/README.md"><img src="files/dualcontour/dualcontour.png" width="130"><br><sub><b>dualcontour</b></sub></a></td>
 <td align="center" width="140"><a href="files/transport/README.md"><img src="files/transport/transport.png" width="130"><br><sub><b>transport</b></sub></a></td>
 <td align="center" width="140"><a href="files/elastica/README.md"><img src="files/elastica/elastica.png" width="130"><br><sub><b>elastica</b></sub></a></td>
 <td align="center" width="140"><a href="files/catenoid/README.md"><img src="files/catenoid/catenoid.png" width="130"><br><sub><b>catenoid</b></sub></a></td>
 <td align="center" width="140"><a href="files/allencahn/README.md"><img src="files/allencahn/allencahn.png" width="130"><br><sub><b>allencahn</b></sub></a></td>
-<td align="center" width="140"><a href="files/routes/README.md"><img src="files/routes/routes.png" width="130"><br><sub><b>routes</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/routes/README.md"><img src="files/routes/routes.png" width="130"><br><sub><b>routes</b></sub></a></td>
 <td align="center" width="140"><a href="files/geodesic/README.md"><img src="files/geodesic/geodesic.png" width="130"><br><sub><b>geodesic</b></sub></a></td>
 <td align="center" width="140"><a href="files/paths/README.md"><img src="files/paths/paths.png" width="130"><br><sub><b>paths</b></sub></a></td>
 <td align="center" width="140"><a href="files/tsp/README.md"><img src="files/tsp/tsp.png" width="130"><br><sub><b>tsp</b></sub></a></td>
 <td align="center" width="140"><a href="files/curves/README.md"><img src="files/curves/curves.png" width="130"><br><sub><b>curves</b></sub></a></td>
 <td align="center" width="140"><a href="files/nosecone/README.md"><img src="files/nosecone/nosecone.png" width="130"><br><sub><b>nosecone</b></sub></a></td>
-<td align="center" width="140"><a href="files/swarm/README.md"><img src="files/swarm/swarm.png" width="130"><br><sub><b>swarm</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/swarm/README.md"><img src="files/swarm/swarm.png" width="130"><br><sub><b>swarm</b></sub></a></td>
 <td align="center" width="140"><a href="files/merton/README.md"><img src="files/merton/merton.png" width="130"><br><sub><b>merton</b></sub></a></td>
 <td align="center" width="140"><a href="files/wiener/README.md"><img src="files/wiener/wiener.png" width="130"><br><sub><b>wiener</b></sub></a></td>
 <td align="center" width="140"><a href="files/frontier/README.md"><img src="files/frontier/frontier.png" width="130"><br><sub><b>frontier</b></sub></a></td>
 <td align="center" width="140"><a href="files/kan/README.md"><img src="files/kan/kan.png" width="130"><br><sub><b>kan</b></sub></a></td>
 <td align="center" width="140"><a href="files/diffusion/README.md"><img src="files/diffusion/diffusion.png" width="130"><br><sub><b>diffusion</b></sub></a></td>
-<td align="center" width="140"><a href="files/stories/README.md"><img src="files/stories/stories.png" width="130"><br><sub><b>stories</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/stories/README.md"><img src="files/stories/stories.png" width="130"><br><sub><b>stories</b></sub></a></td>
 <td align="center" width="140"><a href="files/modern/README.md"><img src="files/modern/modern.png" width="130"><br><sub><b>modern</b></sub></a></td>
 <td align="center" width="140"><a href="files/video/README.md"><img src="files/video/video.png" width="130"><br><sub><b>video</b></sub></a></td>
 <td align="center" width="140"><a href="files/circuit/README.md"><img src="files/circuit/circuit.png" width="130"><br><sub><b>circuit</b></sub></a></td>
 <td align="center" width="140"><a href="files/tline/README.md"><img src="files/tline/tline.png" width="130"><br><sub><b>tline</b></sub></a></td>
 <td align="center" width="140"><a href="files/overdrive/README.md"><img src="files/overdrive/overdrive.png" width="130"><br><sub><b>overdrive</b></sub></a></td>
-<td align="center" width="140"><a href="files/schmitt/README.md"><img src="files/schmitt/schmitt.png" width="130"><br><sub><b>schmitt</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/schmitt/README.md"><img src="files/schmitt/schmitt.png" width="130"><br><sub><b>schmitt</b></sub></a></td>
 <td align="center" width="140"><a href="files/pll/README.md"><img src="files/pll/pll.png" width="130"><br><sub><b>pll</b></sub></a></td>
 <td align="center" width="140"><a href="files/lqr/README.md"><img src="files/lqr/lqr.png" width="130"><br><sub><b>lqr</b></sub></a></td>
 <td align="center" width="140"><a href="files/bec/README.md"><img src="files/bec/bec.png" width="130"><br><sub><b>bec</b></sub></a></td>
 <td align="center" width="140"><a href="files/codec/README.md"><img src="files/codec/codec.png" width="130"><br><sub><b>codec</b></sub></a></td>
 <td align="center" width="140"><a href="files/transformer/README.md"><img src="files/transformer/transformer.png" width="130"><br><sub><b>transformer</b></sub></a></td>
-<td align="center" width="140"><a href="files/router/README.md"><img src="files/router/router.png" width="130"><br><sub><b>router</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/router/README.md"><img src="files/router/router.png" width="130"><br><sub><b>router</b></sub></a></td>
 <td align="center" width="140"><a href="files/slowrl/README.md"><img src="files/slowrl/slowrl.png" width="130"><br><sub><b>slowrl</b></sub></a></td>
 <td align="center" width="140"><a href="files/grpo/README.md"><img src="files/grpo/grpo.png" width="130"><br><sub><b>grpo</b></sub></a></td>
 <td align="center" width="140"><a href="files/zoo/README.md"><img src="files/zoo/zoo.png" width="130"><br><sub><b>zoo</b></sub></a></td>
 <td align="center" width="140"><a href="files/hello/README.md"><img src="files/hello/hello.png" width="130"><br><sub><b>hello</b></sub></a></td>
 <td align="center" width="140"><a href="files/optimizers/README.md"><img src="files/optimizers/optimizers.png" width="130"><br><sub><b>optimizers</b></sub></a></td>
-<td align="center" width="140"><a href="files/bilevel/README.md"><img src="files/bilevel/bilevel.png" width="130"><br><sub><b>bilevel</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/bilevel/README.md"><img src="files/bilevel/bilevel.png" width="130"><br><sub><b>bilevel</b></sub></a></td>
 <td align="center" width="140"><a href="files/tunneling/README.md"><img src="files/tunneling/tunneling.png" width="130"><br><sub><b>tunneling</b></sub></a></td>
 <td align="center" width="140"><a href="files/heavyfilm/README.md"><img src="files/heavyfilm/heavyfilm.png" width="130"><br><sub><b>heavyfilm</b></sub></a></td>
 <td align="center" width="140"><a href="files/arbitrage/README.md"><img src="files/arbitrage/arbitrage.png" width="130"><br><sub><b>arbitrage</b></sub></a></td>
 <td align="center" width="140"><a href="files/wells/README.md"><img src="files/wells/wells.png" width="130"><br><sub><b>wells</b></sub></a></td>
 <td align="center" width="140"><a href="files/ring/README.md"><img src="files/ring/ring.png" width="130"><br><sub><b>ring</b></sub></a></td>
-<td align="center" width="140"><a href="files/chirp/README.md"><img src="files/chirp/chirp.png" width="130"><br><sub><b>chirp</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/chirp/README.md"><img src="files/chirp/chirp.png" width="130"><br><sub><b>chirp</b></sub></a></td>
 <td align="center" width="140"><a href="files/raytrace/README.md"><img src="files/raytrace/raytrace.png" width="130"><br><sub><b>raytrace</b></sub></a></td>
 <td align="center" width="140"><a href="files/teapot/README.md"><img src="files/teapot/teapot.png" width="130"><br><sub><b>teapot</b></sub></a></td>
 </tr>
@@ -390,6 +391,26 @@ n2 = @[a2: R -> R] int[z: 0.0..Zm] (0.5 * dbz(a2)(z)^2 + z * bz(a2)(z)^2)
   st int[z: 0.0..Zm] bz(a2)(z)^2 = 1,
      int[z: 0.0..Zm] bz(a2)(z) * bz(a1)(z) = 0
 n2 via newton disc a2: cheb(48) quad 80 start a2: b2s
+```
+
+---
+
+<p align="center">
+  <a href="files/solitons/README.md"><img src="files/solitons/solitons.png" width="860" alt="A kink, a Higgs vortex, a BPS monopole and a Skyrmion, each with its solved energy"></a><br>
+  <b><a href="files/solitons/README.md">solitons</a></b> — four lumps of classical field theory, each the least-energy field with its topology: a domain wall, a flux tube, a magnetic monopole and a Skyrmion.<br>Check: the first three equal their exact energies 2√2/3, π and 4π to 5e-9, and the Skyrmion matches a scipy boundary-value solve.
+</p>
+
+```math
+E_{\text{vortex}}=\min_{f,a}\;2\pi\int_0^{\infty}\Big(\tfrac{a'^2}{2r^2}+\tfrac12f'^2+\tfrac{f^2(1-a)^2}{2r^2}+\tfrac18(f^2-1)^2\Big)\,r\,dr=\pi
+```
+
+```sel
+vortex = @[g: R -> R, h: R -> R] 2 pi * int[r: 0.0..Xv] (0.5 da(r)^2 / r + 0.5 r df(r)^2 + 0.5 f(r)^2 (1 - a(r))^2 / r + 0.125 r (f(r)^2 - 1)^2)
+  where f(r) = r / Xv + r (Xv - r) g(r),
+        a(r) = (r / Xv)^2 + r^2 (Xv - r) h(r),
+        df(r) = ('[r] f(r)),
+        da(r) = ('[r] a(r))
+vortex via lbfgs(400) >> newton disc g: cheb(48), h: cheb(48) quad 160
 ```
 
 ---
