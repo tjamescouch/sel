@@ -103,15 +103,16 @@ def draw(out, r, D):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    plt.style.use("dark_background")
 
     w = out["atom"]
     fig, (ax, bx, cx) = plt.subplots(1, 3, figsize=(15.6, 4.5), dpi=160)
 
     P = np.trapezoid(D, r, axis=1)
     P /= np.trapezoid(P, r)
-    ax.plot(r, P, lw=1.8, color="#2a6f97", label="helium (solved)")
-    for zeff, lab, colr in ((2.0, "hydrogenic Z = 2", "0.65"),
-                            (27.0 / 16.0, "screened Z = 27/16", "0.4")):
+    ax.plot(r, P, lw=1.8, color="#4fb3f0", label="helium (solved)")
+    for zeff, lab, colr in ((2.0, "hydrogenic Z = 2", "0.5"),
+                            (27.0 / 16.0, "screened Z = 27/16", "0.8")):
         Ph = r ** 2 * np.exp(-2.0 * zeff * r)
         Ph /= np.trapezoid(Ph, r)
         ax.plot(r, Ph, lw=1.0, ls="--", color=colr, label=lab)
@@ -134,8 +135,8 @@ def draw(out, r, D):
     Pa = np.trapezoid(Da, ra, axis=1)
     Pa /= np.trapezoid(Pa, ra)
     Ph = np.interp(ra, r, P, right=0.0)
-    cx.plot(ra, Pa, lw=1.8, color="#c1121f", label="H$^-$ (solved)")
-    cx.plot(ra, Ph, lw=1.2, color="#2a6f97", label="helium, same scale")
+    cx.plot(ra, Pa, lw=1.8, color="#ff5a5f", label="H$^-$ (solved)")
+    cx.plot(ra, Ph, lw=1.2, color="#4fb3f0", label="helium, same scale")
     cx.set_xlabel("$r_1$  (Bohr radii)")
     cx.set_title("The anion's halo: bound only through\ncorrelation, "
                  f"E = {float(out['anion'].objective):.5f} < $-1/2$",
