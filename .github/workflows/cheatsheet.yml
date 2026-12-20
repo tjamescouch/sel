@@ -7,9 +7,11 @@ name: cheatsheet
 on:
   push:
     branches: [main]
-    paths: [tools/make_cheatsheet.py, .github/workflows/cheatsheet.yml, "src/sel/solvers/plan.py"]
+    paths: [tools/make_cheatsheet.py, .github/workflows/cheatsheet.yml, "src/sel/solvers/plan.py",
+            pyproject.toml, CHEATSHEET.png]
   pull_request:
-    paths: [tools/make_cheatsheet.py, .github/workflows/cheatsheet.yml, "src/sel/solvers/plan.py"]
+    paths: [tools/make_cheatsheet.py, .github/workflows/cheatsheet.yml, "src/sel/solvers/plan.py",
+            pyproject.toml, CHEATSHEET.png]
   release:
     types: [published]
 
@@ -38,6 +40,10 @@ jobs:
           open("sel-cheat-sheet.png", "wb").write(pages)
           EOF
           cp ../CHEATSHEET.md .
+      - name: The README's picture is this sheet
+        run: |
+          cmp sheet/sel-cheat-sheet.png CHEATSHEET.png || {
+            echo "CHEATSHEET.png is stale: run python tools/make_cheatsheet.py --png"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: sel-cheat-sheet

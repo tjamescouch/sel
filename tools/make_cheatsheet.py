@@ -2,6 +2,8 @@
 
     python tools/make_cheatsheet.py            # rewrite CHEATSHEET.md
     python tools/make_cheatsheet.py --typst D  # write D/sel-cheat-sheet.typ for the PDF
+    python tools/make_cheatsheet.py --png      # redraw CHEATSHEET.png, the README's picture
+                                               # (needs typst==0.15.2, as CI pins)
 
 Every row is SEL, its mathematics, and a small instance with the number the
 mathematics gives. tests/test_cheatsheet.py parses each row, round-trips it
@@ -249,12 +251,35 @@ def typst(version: str) -> str:
     return "\n".join(out) + "\n"
 
 
+def release_version() -> str:
+    import tomllib
+    with open(ROOT / "pyproject.toml", "rb") as f:
+        return "v" + tomllib.load(f)["project"]["version"]
+
+
+def picture() -> bytes:
+    """The sheet as the PNG a release attaches: the same source, version and
+    resolution, so the bytes are the same (Typst renders them identically on
+    macOS and Linux). CI holds CHEATSHEET.png to it."""
+    import tempfile
+    import typst as typesetter
+    with tempfile.TemporaryDirectory() as d:
+        src = Path(d) / "sel-cheat-sheet.typ"
+        src.write_text(typst(release_version()), encoding="utf-8")
+        page = typesetter.compile(str(src), format="png", ppi=180)
+    assert isinstance(page, bytes), f"the sheet runs to {len(page)} pages"
+    return page
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--typst", type=Path, metavar="DIR", help="write the Typst source there")
     ap.add_argument("--version", default="")
+    ap.add_argument("--png", action="store_true", help="redraw CHEATSHEET.png")
     args = ap.parse_args()
-    if args.typst:
+    if args.png:
+        (ROOT / "CHEATSHEET.png").write_bytes(picture())
+    elif args.typst:
         args.typst.mkdir(parents=True, exist_ok=True)
         (args.typst / "sel-cheat-sheet.typ").write_text(typst(args.version), encoding="utf-8")
     else:
