@@ -1181,7 +1181,7 @@ def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
                        f"derivative; an outer selection cannot differentiate through it -- "
                        f"name a smooth method on '{label}' (newton, lbfgs), or solve the "
                        f"outer selection via grid(...) or via nelder")
-    pb = setup(ev, sel, Plan(disc=plan.disc), label)
+    pb = setup(ev, sel, Plan(disc=plan.disc, start=plan.start), label)
     if any(g.kind in ("module", "params") for g in pb.groups):
         raise SelError(f"'{label}': differentiating through an inner selection over network "
                        "parameters is not supported yet")

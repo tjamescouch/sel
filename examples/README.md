@@ -23,6 +23,9 @@ drawn from the solved program. A folder holds `<name>.sel` (the program),
 single copy of that independent check, `README.md`, and the picture. Click
 through for the program and the story.
 
+Drawing needs matplotlib 3.10 or later: hydrogen and maxwell use its
+`berlin` colours.
+
 ```
 python examples/files/make_images.py        # regenerate every picture and verify each one landed (~5 min)
 ```

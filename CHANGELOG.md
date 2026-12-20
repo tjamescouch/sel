@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **A nested selection starts where its `via` line says.** `b via newton
+  start z: 1.0` was dropped when `b` was solved inside another selection, run
+  or compiled, so a problem with two basins could settle in the wrong one and
+  report it as converged.
+- Compiling refuses `inner ...`, a wrong `disc` and a wrong `start` on a nested
+  selection, as running does.
+- Compiling a selection solved `via grid(...)` or `via nelder` is refused. It
+  used to compile and then stop with a `KeyError`.
+- `w.problem.residuals()` follows names: `||r||^2 where r = y - X w` lists
+  `y - X w`.
+- The error for a data set of 2^31 rows or more asks for `measure N`, which is
+  needed with `batch B` too.
+
 - **Adam, SGD and step rules need less memory.** Each step now works in the
   buffers of the last one, in compiled programs and in the interpreter. The
   answers are the same to the last bit, and the start you pass in is kept.

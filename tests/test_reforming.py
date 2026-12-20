@@ -38,7 +38,13 @@ def test_the_check_sees_a_missing_pressure(run):
     import sel
     src = (here / "reforming.sel").read_text(encoding="utf-8")
     assert src.count("log(P n[i]") == 1
-    p = sel.Program(src.replace("log(P n[i]", "log(n[i]"))
-    w = p.run("eq")
-    ref = run.reference.composition(p.eval("low"), p.eval("high"), 1000.0, 20.0)
-    assert abs(w["n"] - ref).max() > 0.3
+    assert src.count("\nP = 1.0\n") == 1
+    src = src.replace("\nP = 1.0\n", "\nP = 20.0\n")
+
+    def off(text):
+        p = sel.Program(text)
+        ref = run.reference.composition(p.eval("low"), p.eval("high"), 1000.0, 20.0)
+        return abs(p.run("eq")["n"] - ref).max()
+
+    assert off(src) < 1e-3              # right with it
+    assert off(src.replace("log(P n[i]", "log(n[i]")) > 0.3

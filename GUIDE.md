@@ -529,7 +529,8 @@ flat vector and what each entry is; `q.objective(X)`, `q.constraints(X)` and
 second derivative along orthogonal directions the constraints allow, smallest
 first, negative meaning a saddle; `q.residuals()` lists the squared differences
 in the objective, unsquared, at the answer, with one entry for each call of a
-helper. A `via eigen` witness also has
+helper. It finds a difference written inside the square or given a name
+(`||r||^2 where r = y - X w`), not one passed to a helper as an argument. A `via eigen` witness also has
 `w.spectrum`, every eigenvalue of the discrete problem in the objective's
 units. Nothing here moves the answer.
 
