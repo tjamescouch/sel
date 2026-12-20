@@ -28,3 +28,6 @@ fit = @[cx, cy, cz, r, cr, cg, cb] ||red - shade(cx, cy, cz, r, cr, sky(0.04, 0.
      cg >= 0, cg <= 1,
      cb >= 0, cb <= 1
 fit via lbfgs start cx: -0.05, cy: -0.08, cz: 0.40, r: 0.52, cr: 0.28, cg: 0.72, cb: 0.88
+
+side = sqrt(len(dx))
+picture[i: 0..side-1, j: 0..side-1] = shade(cx, cy, cz, r, cr, sky(0.04, 0.05))[side * (side - 1 - i) + j]

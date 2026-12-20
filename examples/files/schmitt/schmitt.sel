@@ -20,3 +20,7 @@ schmitt = @[h: R -> R] gate_res(h, beta_s)
 
 plain   via lbfgs(1500) >> newton disc h: cheb(256) quad 640
 schmitt via lbfgs(1500) >> newton disc h: cheb(256) quad 640
+
+-- xaxis: cycle t
+picture[i: 0..600] = Vdd + i / 600 * plain(i / 600)
+picture_x[i: 0..600] = i / 600

@@ -41,23 +41,19 @@ pot(wx, wy, wz) = smin(smin(body_all, spout, 0.08), handle, 0.03)
         x = c * wx + s * wz
         y = wy
         z = -s * wx + c * wz
-
         belly_raw = sd_ellipsoid(x, y, z, 0.88, 0.62, 0.88)
         belly     = smax(belly_raw, -(y + 0.56), 0.04)
         foot      = sd_torus_xz(x, y + 0.55, z, 0.50, 0.06)
         collar    = sd_torus_xz(x, y - 0.52, z, 0.52, 0.045)
         body_mid  = smin(smin(belly, foot, 0.03), collar, 0.03)
-
         lid_dome  = smax(sd_ellipsoid(x, y - 0.44, z, 0.58, 0.28, 0.58), -(y - 0.50), 0.02)
         knob_stem = sd_cap(x, y, z, 0.0, 0.68, 0.0, 0.0, 0.82, 0.0, 0.065)
         knob      = sd_sphere(x, y - 0.88, z, 0.13)
         body_all  = smin(smin(body_mid, lid_dome, 0.02), smin(knob_stem, knob, 0.025), 0.025)
-
         sp1   = sd_tcap(x, y, z, 0.68, -0.18, 0.0, 1.08, -0.02, 0.0, 0.17, 0.12)
         sp2   = sd_tcap(x, y, z, 1.08, -0.02, 0.0, 1.38, 0.44, 0.0, 0.12, 0.085)
         lip   = sd_sphere(x - 1.41, y - 0.47, z, 0.088)
         spout = smin(smin(sp1, sp2, 0.06), lip, 0.03)
-
         handle_raw = sd_torus_xy(x + 0.78, y - 0.04, z, 0.42, 0.075)
         handle     = smax(handle_raw, x + 0.42, 0.02)
 
@@ -119,3 +115,5 @@ tone(c) = clamp(c / (1.0 + c), 0.0, 1.0)^(1.0 / 2.2)
 red   = tone(channel(0.74, 0.10, 0.38, 0.07, 0.14))
 green = tone(channel(0.45, 0.11, 0.46, 0.09, 0.18))
 blue  = tone(channel(0.24, 0.13, 0.62, 0.14, 0.27))
+
+picture[i: 0..rows-1, j: 0..cols-1] = green[cols * (rows - 1 - i) + j]

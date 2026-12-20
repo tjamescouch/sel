@@ -41,3 +41,5 @@ fit via adam(0.01, 250) batch 32
 loss  = E[(x, y) ~ Dte] +[i] xent(net(x)[i], y[i]) / L
 ploss = E[(x, y) ~ Dte] posxent
   where posxent[i] = xent(net(x)[i], y[i])
+
+picture[i: 0..L-1] = E[(x, y) ~ Dte] xent(net(x)[i], y[i])
