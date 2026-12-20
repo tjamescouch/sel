@@ -29,7 +29,7 @@ python examples/files/make_images.py        # regenerate every picture and verif
 
 ## At a glance
 
-Sixty-nine programs, each checked against an independent reference. Click any
+Seventy programs, each checked against an independent reference. Click any
 tile for the program and its story; the full gallery, with the math and
 the sel for every example, continues below.
 
@@ -126,6 +126,7 @@ the sel for every example, continues below.
 <td align="center" width="140"><a href="files/chirp/README.md"><img src="files/chirp/chirp.png" width="130"><br><sub><b>chirp</b></sub></a></td>
 <td align="center" width="140"><a href="files/raytrace/README.md"><img src="files/raytrace/raytrace.png" width="130"><br><sub><b>raytrace</b></sub></a></td>
 <td align="center" width="140"><a href="files/teapot/README.md"><img src="files/teapot/teapot.png" width="130"><br><sub><b>teapot</b></sub></a></td>
+<td align="center" width="140"><a href="files/reforming/README.md"><img src="files/reforming/reforming.png" width="130"><br><sub><b>reforming</b></sub></a></td>
 </tr>
 </table>
 
@@ -189,6 +190,23 @@ u_t=D_u\Delta u-uv^2+f(1-u),\quad v_t=D_v\Delta v+uv^2-(f{+}k)v;\qquad\min_{f,k\
 ```sel
 U[t: 0..T] = U[t-1] + dt (Du (A U[t-1] + U[t-1] A) - U[t-1] * V[t-1]^2 + f (1 - U[t-1]))
 V[t: 0..T] = V[t-1] + dt (Dv (A V[t-1] + V[t-1] A) + U[t-1] * V[t-1]^2 - (f + k) V[t-1])
+```
+
+---
+
+<p align="center">
+  <a href="files/reforming/README.md"><img src="files/reforming/reforming.png" width="860" alt="Equilibrium moles of five gases from 700 to 1300 K at two pressures, dots on curves"></a><br>
+  <b><a href="files/reforming/README.md">reforming</a></b> — chemical equilibrium without writing a reaction: methane and steam settle at the composition with the least Gibbs energy.<br>Check: 26 compositions match the equilibrium-constant route to 5e-5 mol, and the atoms balance to 1e-6.
+</p>
+
+```math
+\min_{n\ge0}\ \sum_i n_i\Big(\frac{\mu_i(T)}{RT}+\ln\frac{P\,n_i}{\sum_j n_j}\Big)\quad\text{s.t.}\quad A\,n=b
+```
+
+```sel
+eq = @[n: [5]] +[i] n[i] (mu[i] + log(P n[i] / (+[j] n[j])))
+  st A n = b, n >= 1e-12
+eq via lbfgs start [0.5, 2.3, 0.3, 0.2, 1.5]
 ```
 
 ---

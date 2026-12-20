@@ -18,7 +18,7 @@ EXAMPLES = ["hello", "transformer", "bilevel", "grpo", "soapfilm", "heavyfilm", 
             "zoo", "stokes", "trefoil", "optimizers", "schrodinger", "orbitals",
             "transport", "turing", "swarm", "geodesic", "maxwell", "frontier", "curves", "wiener", "denoise", "vortex", "merton", "blowup", "nls3d", "ct", "modern",
             "bec", "choreo", "codec", "schwarz", "dualcontour", "kan", "diffusion", "bell", "overdrive", "schmitt", "nosecone", "pll",
-            "wells", "ring", "chirp", "raytrace", "teapot", "solitons"]
+            "wells", "ring", "chirp", "raytrace", "teapot", "solitons", "reforming"]
 # examples/files/stories is left out on purpose: its run.py trains for about a
 # quarter-hour (python examples/files/stories/run.py regenerates stories.png)
 
