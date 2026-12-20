@@ -58,6 +58,7 @@ except ImportError:
 
 # the orbital view: the electron cloud itself -- points drawn from |psi|^2,
 # coloured by the sign of psi, with the densest half drawn again as the core
+plt.style.use("dark_background")
 rng = np.random.default_rng(0)
 cell = xs[1] - xs[0]
 fig = plt.figure(figsize=(13.2, 5.0), dpi=160)
@@ -72,11 +73,11 @@ for k, name in enumerate(ORBITALS):
     sgn = f.ravel()[idx] >= 0
     ax = fig.add_subplot(1, 3, k + 1, projection="3d")
     ax.scatter(pts[:, 0], pts[:, 1], pts[:, 2],
-               c=np.where(sgn, "#2a6f97", "#c1121f"), s=3.4, alpha=0.5,
+               c=np.where(sgn, "#3fa7e0", "#ff4d5a"), s=3.4, alpha=0.75,
                linewidths=0, depthshade=True)
     core = prob[idx] > np.quantile(prob[idx], 0.55)
     ax.scatter(pts[core, 0], pts[core, 1], pts[core, 2],
-               c=np.where(sgn[core], "#174a68", "#8c0d18"), s=4.4, alpha=0.75,
+               c=np.where(sgn[core], "#9bd8ff", "#ffa0a0"), s=4.4, alpha=0.6,
                linewidths=0, depthshade=True)
     ax.set_xlim(-3.1, 3.1), ax.set_ylim(-3.1, 3.1), ax.set_zlim(-3.1, 3.1)
     ax.set_box_aspect((1, 1, 1), zoom=1.32)
