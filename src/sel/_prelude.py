@@ -890,6 +890,20 @@ def _dense_hessian(f):
     return H
 
 
+def gradient_and_hessian(f, x, block=8):
+    """(gradient, dense Hessian) of f at x: _hessian_blocks's forward tangents
+    of the gradient, whose primal output is the gradient itself, so it costs
+    no second pass."""
+    x = jnp.asarray(x, dtype=jnp.float64)
+    g = jax.grad(f)
+    n = x.size
+    nb = -(-n // block)
+    T = jnp.concatenate([jnp.eye(n), jnp.zeros((nb * block - n, n))])
+    blk = lambda V: jax.vmap(lambda v: jax.jvp(g, (x,), (v,)))(V)
+    G, H = jax.lax.map(blk, T.reshape(nb, block, n))
+    return np.asarray(G[0, 0]), np.asarray(H.reshape(nb * block, n)[:n])
+
+
 def escape_direction(f, x, project=None, steps=96):
     """Look for a direction of clearly negative curvature of f at x, where the
     Hessian is too large to assemble: Lanczos on Hessian-vector products from

@@ -154,6 +154,52 @@ def reduced_hessian(F, RES, xs, lam, mu, act):
     return _on_tangent(lagr, xs, J, rank)
 
 
+def _cone_way_down(lagr, RES, xs, lam, mu, act, fx):
+    """Tight inequalities with no multiplier block one side only. Look for
+    negative curvature in that cone: (direction | None, undecided)."""
+    from scipy.optimize import nnls
+    act, mu = np.asarray(act, dtype=bool), np.asarray(mu)
+    if not act.size:
+        return None, False
+    weak = act & (mu <= 1e-6 * (1.0 + abs(fx)))
+    if not weak.any():
+        return None, False
+    J = np.asarray(jax.jacobian(lambda z: jnp.concatenate(RES(z)))(xs))
+    ne = J.shape[0] - act.size
+    strong = np.concatenate([np.ones(ne, bool), act & ~weak])
+    Js, Jw = J[strong], J[ne:][weak]
+    if Js.shape[0]:
+        _, sv, Vt = np.linalg.svd(Js, full_matrices=True)
+        N = Vt[int(np.sum(sv > 1e-10 * max(sv[0], 1e-300))):]
+    else:
+        N = np.eye(xs.size)
+    if not N.shape[0]:
+        return None, False
+    S = N @ np.asarray(jax.hessian(lagr)(xs)) @ N.T
+    A = Jw @ N.T
+    ev, Q = np.linalg.eigh(S)
+    bar = -1e-8 * max(1.0, float(np.max(np.abs(ev))))
+    if ev[0] >= bar:
+        return None, False
+    proj = lambda y: y - A.T @ nnls(A.T, y)[0]
+    rng = np.random.default_rng(0)
+    cands = [sg * q for q in Q.T[: min(8, len(ev))] for sg in (1, -1)]
+    cands += list(rng.normal(size=(16, N.shape[0])))
+    best, by, L = bar, None, float(np.max(np.abs(ev)))
+    for y in cands:
+        for _ in range(60):
+            y = proj(y)
+            n = np.linalg.norm(y)
+            if n < 1e-9:
+                break
+            y = y / n
+            q = y @ S @ y
+            if q < best:
+                best, by = q, y
+            y = y - S @ y / L
+    return (None if by is None else N.T @ by), True
+
+
 def tangent_curvature(F, RES, xs, lam, mu, act, retry: int = 0):
     """Is a constrained stationary point a saddle? (verdict, way down).
 
@@ -181,7 +227,10 @@ def tangent_curvature(F, RES, xs, lam, mu, act, retry: int = 0):
             bar = -1e-8 * max(1.0, float(jnp.max(jnp.abs(evals))))
             if float(evals[0]) < bar:
                 return "saddle", N.T @ _way_down(evals, evecs, bar, retry)
-        return "clear", None
+        v, undecided = _cone_way_down(lagr, RES, xs, lam, mu, act, float(F(xs)))
+        if v is not None:
+            return "saddle", jnp.asarray(v)
+        return ("searched" if undecided else "clear"), None
     except Exception:
         return None, None
 
