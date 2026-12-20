@@ -160,14 +160,14 @@ window/level, volumes you can scrub cut by cut.
 
 | | What it shows |
 | --- | --- |
-| [`examples/files/hello/`](examples/files/hello/README.md) | A complete training program in 12 lines: Tiny Shakespeare, a bigram and an MLP — start here |
+| [`examples/files/hello/`](examples/files/hello/README.md) | A complete training program in 10 lines: Tiny Shakespeare, a bigram and an MLP — start here |
 | [`examples/files/soapfilm/`](examples/files/soapfilm/README.md) | A nonlinear PDE in three lines: the minimal surface over a wavy wire frame, cross-checked against a finite-difference solve |
 | [`examples/files/choreo/`](examples/files/choreo/README.md) | The three-body figure-eight as a strict local minimum of the action over a curve's Fourier coefficients, found from a Lissajous seed, the bodies staying on it under a sel-free Newton integration to 2e-6 |
 | [`examples/files/stories/`](examples/files/stories/README.md) | A transformer learns English over lunch: 1.4M parameters on TinyStories, trained as one argmin; the solved model equals an independent numpy forward pass to 1e-12 |
 | [`examples/files/vortex/`](examples/files/vortex/README.md) | The 3D Navier–Stokes Burgers–Rott vortex family at three viscosities, each circulation profile matching the exact closed form (to 2e-13) |
 | [`examples/files/ct/`](examples/files/ct/README.md) | Computed tomography in one file: the Radon transform, filtered backprojection, and the nonnegative-TV argmin that replaces it and halves its RMSE — all matching NumPy/SciPy to ~1e-12 |
 
-…and 32 more — physics, imaging, geometry, finance, learning, control, solvers — in the
+…and 65 more — physics, imaging, geometry, finance, learning, control, solvers — in the
 **[example gallery](examples/README.md)**, each with its picture and the
 independent check it carries.
 
@@ -206,8 +206,8 @@ keeps learning. Value-level vectors (`w[t-1]` carrying a `[4]`), dot
 products, constant matrices applied by juxtaposition, sums, deep lags of
 streams and `relu` all lower; what cannot be compiled is refused by name.
 Every build is held to an exact integer reference bit-for-bit in
-[Icarus](https://steveicarus.github.io/iverilog/), the 16-bit builds in
-[owaveform](https://github.com/tjamescouch/owaveform) too, **and to SEL's
+[Icarus](https://steveicarus.github.io/iverilog/) and
+[owaveform](https://github.com/tjamescouch/owaveform), **and to SEL's
 own float answer** — and where a no-overflow
 contract can be proved, z3 proves it by induction for every in-range
 input stream. The honest coverage map of this repo's own examples is
