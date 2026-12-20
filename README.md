@@ -82,7 +82,12 @@ be held to the math.
 
 **[The cheat sheet](CHEATSHEET.md)** puts SEL beside the mathematics it means, one
 line each. It is generated, and every line is run against its mathematics by
-the tests; a one-page PDF comes with each release.
+the tests; a [one-page PDF](https://github.com/tjamescouch/sel/releases/latest/download/sel-cheat-sheet.pdf)
+comes with each release.
+
+<p align="center">
+  <a href="https://github.com/tjamescouch/sel/releases/latest/download/sel-cheat-sheet.pdf"><img src="CHEATSHEET.png" width="860" alt="The SEL cheat sheet: selections, binders, calculus, probability, tensors and recurrences beside their mathematics, the solvers, and lines easy to misread"></a>
+</p>
 
 ## Quickstart
 
