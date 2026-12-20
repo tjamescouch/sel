@@ -6,3 +6,7 @@ elastica = @[th: R -> R]
   where thp(s) = '[s] th(s)
 
 elastica via newton disc th: cheb(20) quad 48
+
+-- xaxis: arc length s
+picture[i: 0..240] = th(i / 240)
+picture_x[i: 0..240] = i / 240

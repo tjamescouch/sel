@@ -7,3 +7,5 @@ V(x, y) = 0.08 * (x^2 + y^2)
 
 well = @[x: R, y: R] V(x, y)
 well via lbfgs >> newton start x: 1.0, y: 0.8
+
+picture[j: 0..120, i: 0..120] = V(i / 20 - 3, j / 20 - 3)

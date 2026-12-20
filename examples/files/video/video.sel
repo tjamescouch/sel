@@ -9,3 +9,5 @@ flow = @[u: [n, n], v: [n, n]]
         dc(W)[i: 0..n-1, j: 0..n-1] = W[i, min(j + 1, n - 1)] - W[i, j]
 
 flow via lbfgs
+
+picture[i: 0..n-1, j: 0..n-1] = sqrt(u[n-1-i, j]^2 + v[n-1-i, j]^2)

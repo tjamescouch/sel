@@ -11,3 +11,5 @@ fit   = @ E[(x, y) ~ Dtr] xent(model x, y)
 fit   via adam(0.05, 3000) batch 1024
 
 loss  = E[(x, y) ~ Dte] xent(model x, y)
+
+picture[c: 0..V-1] = softmax(model c)

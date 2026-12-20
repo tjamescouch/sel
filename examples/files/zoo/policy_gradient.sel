@@ -52,3 +52,5 @@ curveDR[k] = score(thDR[k])
 
 oracle = @+[W: [zoo_C, zoo_K]] E[c ~ prompts] (E[a ~ pi(W, c)] zoo_r[c, a]) - bkl kl(W, c)
 oracle via adam(0.1, 120)
+
+picture[c: 0..zoo_C-1] = softmax(oracle[c])
