@@ -7,62 +7,62 @@ Every row here is parsed, run, and compared with the mathematics beside it by
 
 ## Selections
 
-| SEL | Unicode | Means | |
-| --- | --- | --- | --- |
-| `@ \|\|y - X ?w\|\|^2` | `argmin ‖y - X ?w‖^2` | $`\arg\min_w \lVert y - Xw\rVert^2`$ | `?w` marks the unknown |
-| `@[a: R] f(a)` | `argmin[a: ℝ] f(a)` | $`\arg\min_{a\in\mathbb{R}} f(a)`$ | the unknown, with its type |
-| `@+[a: R] g(a)` | `argmax[a: ℝ] g(a)` | $`\arg\max_a g(a)`$ | argmax |
-| `@[l >= 3] f(l)` | `argmin[l ≥ 3] f(l)` | $`\arg\min_{l\ge 3} f(l)`$ | a bound |
-| `@[x] \|\|x - p\|\|^2 st +[i] x[i] = 1, x >= 0` | `argmin[x] ‖x - p‖^2 st Σ[i] x[i] = 1, x ≥ 0` | $`\arg\min_x \lVert x-p\rVert^2\ \text{s.t.}\ \textstyle\sum_i x_i = 1,\ x\ge 0`$ | `st` takes every comma after it |
-| `@[x: R] ^[y: R] x^2 + x y - y^2 + 3 y` | `argmin[x: ℝ] max[y: ℝ] (x^2 + x y - y^2 + 3 y)` | $`\arg\min_x \max_y\ x^2 + xy - y^2 + 3y`$ | a game; `w["y"]` is the other player |
+| SEL | Means | |
+| --- | --- | --- |
+| `@ \|\|y - X ?w\|\|^2` | $`\arg\min_w \lVert y - Xw\rVert^2`$ | `?w` marks the unknown |
+| `@[a: R] f(a)` | $`\arg\min_{a\in\mathbb{R}} f(a)`$ | the unknown, with its type |
+| `@+[a: R] g(a)` | $`\arg\max_a g(a)`$ | argmax |
+| `@[l >= 3] f(l)` | $`\arg\min_{l\ge 3} f(l)`$ | a bound |
+| `@[x] \|\|x - p\|\|^2 st +[i] x[i] = 1, x >= 0` | $`\arg\min_x \lVert x-p\rVert^2\ \text{s.t.}\ \textstyle\sum_i x_i = 1,\ x\ge 0`$ | `st` takes every comma after it |
+| `@[x: R] ^[y: R] x^2 + x y - y^2 + 3 y` | $`\arg\min_x \max_y\ x^2 + xy - y^2 + 3y`$ | a game; `w["y"]` is the other player |
 
 ## Binders
 
-| SEL | Unicode | Means | |
-| --- | --- | --- | --- |
-| `+[i] v[i]` | `Σ[i] v[i]` | $`\sum_i v_i`$ | sum; also `sum[i]` |
-| `*[i] v[i]` | `∏[i] v[i]` | $`\prod_i v_i`$ | product; also `prod[i]` |
-| `_[i] v[i]` | `min[i] v[i]` | $`\min_i v_i`$ | min; also `min[i]` |
-| `^[i] v[i]` | `max[i] v[i]` | $`\max_i v_i`$ | max; also `max[i]` |
-| `lse[i] v[i]` |  | $`\log \sum_i e^{v_i}`$ | log-sum-exp |
-| `all[i] v[i] > 0` | `∀[i] v[i] > 0` | $`\forall i\ (v_i \gt  0)`$ | takes the comparison in |
-| `any[i] v[i] > 5` | `∃[i] v[i] > 5` | $`\exists i\ (v_i \gt  5)`$ | takes the comparison in |
+| SEL | Means | |
+| --- | --- | --- |
+| `+[i] v[i]` | $`\sum_i v_i`$ | sum; also `sum[i]` |
+| `*[i] v[i]` | $`\prod_i v_i`$ | product; also `prod[i]` |
+| `_[i] v[i]` | $`\min_i v_i`$ | min; also `min[i]` |
+| `^[i] v[i]` | $`\max_i v_i`$ | max; also `max[i]` |
+| `lse[i] v[i]` | $`\log \sum_i e^{v_i}`$ | log-sum-exp |
+| `all[i] v[i] > 0` | $`\forall i\ (v_i \gt  0)`$ | takes the comparison in |
+| `any[i] v[i] > 5` | $`\exists i\ (v_i \gt  5)`$ | takes the comparison in |
 
 ## Calculus
 
-| SEL | Unicode | Means | |
-| --- | --- | --- | --- |
-| `'[a] f(a)` | `∇[a] f(a)` | $`\nabla_a f(a)`$ | gradient, at the `a` in scope |
-| `u'(2)` |  | $`u'(2)`$ | derivative of a function |
-| `int[t: 0..2] u(t)` | `∫[t: 0..2] u(t)` | $`\int_0^2 u(t)\,dt`$ | integral |
+| SEL | Means | |
+| --- | --- | --- |
+| `'[a] f(a)` | $`\nabla_a f(a)`$ | gradient, at the `a` in scope |
+| `u'(2)` | $`u'(2)`$ | derivative of a function |
+| `int[t: 0..2] u(t)` | $`\int_0^2 u(t)\,dt`$ | integral |
 
 ## Probability
 
-| SEL | Unicode | Means | |
-| --- | --- | --- | --- |
-| `%[i; T] v[i]` | `softmin[i; T] v[i]` | $`e^{-v_i/T} \,/\, \textstyle\sum_j e^{-v_j/T}`$ | softmin: low cost, high weight |
-| `softmax[i; T] v[i]` | `softmin[i; T] -v[i]` | $`e^{v_i/T} \,/\, \textstyle\sum_j e^{v_j/T}`$ | prints as `%[i; T] -v[i]` |
-| `E[i ~ %[j; T] v[j]] v[i]` | `𝔼[i ∼ softmin[j; T] v[j]] v[i]` | $`\mathbb{E}_{i\sim q}[v_i]`$ | an exact sum when discrete |
-| `KL(N(0, 1), N(1, 2))` |  | $`D_{\mathrm{KL}}(p\,\Vert\,q)`$ | closed form for normals |
+| SEL | Means | |
+| --- | --- | --- |
+| `%[i; T] v[i]` | $`e^{-v_i/T} \,/\, \textstyle\sum_j e^{-v_j/T}`$ | softmin: low cost, high weight |
+| `softmax[i; T] v[i]` | $`e^{v_i/T} \,/\, \textstyle\sum_j e^{v_j/T}`$ | prints as `%[i; T] -v[i]` |
+| `E[i ~ %[j; T] v[j]] v[i]` | $`\mathbb{E}_{i\sim q}[v_i]`$ | an exact sum when discrete |
+| `KL(N(0, 1), N(1, 2))` | $`D_{\mathrm{KL}}(p\,\Vert\,q)`$ | closed form for normals |
 
 ## Tensors and functions
 
-| SEL | Unicode | Means | |
-| --- | --- | --- | --- |
-| `z[i] = W[i, j] v[j]` |  | $`z_i = \textstyle\sum_j W_{ij} v_j`$ | an index missing on the left is summed |
-| `W v` |  | $`W v`$ | matrix times vector |
-| `a . b` | `a · b` | $`a \cdot b`$ | contraction |
-| `\|\|v\|\|` | `‖v‖` | $`\lVert v\rVert_2`$ | `\|\|v\|\|_1` for the 1-norm |
-| `v[0..1]` |  | $`(v_0, v_1)`$ | slices include both ends |
-| `\x. x^2` | `λx. x^2` | $`x \mapsto x^2`$ | a function |
-| `g >> h` |  | $`h \circ g`$ | `g` first |
-| `res(norm >> mlp(d, 4*d, d)) ** 3` |  | $`f_3 \circ f_2 \circ f_1`$ | three copies, each with its own weights |
+| SEL | Means | |
+| --- | --- | --- |
+| `z[i] = W[i, j] v[j]` | $`z_i = \textstyle\sum_j W_{ij} v_j`$ | an index missing on the left is summed |
+| `W v` | $`W v`$ | matrix times vector |
+| `a . b` | $`a \cdot b`$ | contraction |
+| `\|\|v\|\|` | $`\lVert v\rVert_2`$ | `\|\|v\|\|_1` for the 1-norm |
+| `v[0..1]` | $`(v_0, v_1)`$ | slices include both ends |
+| `\x. x^2` | $`x \mapsto x^2`$ | a function |
+| `g >> h` | $`h \circ g`$ | `g` first |
+| `res(norm >> mlp(d, 4*d, d)) ** 3` | $`f_3 \circ f_2 \circ f_1`$ | three copies, each with its own weights |
 
 ## Recurrences
 
-| SEL | Unicode | Means | |
-| --- | --- | --- | --- |
-| `s[t] = s[t-1] + v[t]`<br>`s[0] = 0` |  | $`s_t = s_{t-1} + v_t,\quad s_0 = 0`$ | runs as one scan |
+| SEL | Means | |
+| --- | --- | --- |
+| `s[t] = s[t-1] + v[t]`<br>`s[0] = 0` | $`s_t = s_{t-1} + v_t,\quad s_0 = 0`$ | runs as one scan |
 
 ## Solvers: `NAME via ...`
 

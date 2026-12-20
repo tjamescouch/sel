@@ -22,7 +22,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from sel import parse, parse_expr, to_ascii, to_unicode  # noqa: E402
+from sel import parse, parse_expr  # noqa: E402
 from sel import nodes as N  # noqa: E402
 from sel.solvers import plan  # noqa: E402
 
@@ -173,12 +173,10 @@ def markdown() -> str:
            "Every row here is parsed, run, and compared with the mathematics beside it by",
            "`tests/test_cheatsheet.py`. The full language is in [GUIDE.md](GUIDE.md).", ""]
     for title, rows in SECTIONS:
-        out += [f"## {title}", "", "| SEL | Unicode | Means | |", "| --- | --- | --- | --- |"]
+        out += [f"## {title}", "", "| SEL | Means | |", "| --- | --- | --- |"]
         for r in rows:
-            uni = to_unicode(r.tree())
-            shown = _code(uni) if uni != to_ascii(r.tree()) else ""
             note = r.note.replace("|", "\\|")
-            out.append(f"| {_code(r.sel)} | {shown} | {_math(r.math)} | {note} |")
+            out.append(f"| {_code(r.sel)} | {_math(r.math)} | {note} |")
         out.append("")
     out += ["## Solvers: `NAME via ...`", "", "| | |", "| --- | --- |"]
     out += [f"| {_code(line)} | {note} |" for line, note in VIA]
