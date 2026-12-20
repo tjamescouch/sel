@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.3.0 — 2026-12-20
+
+v1.2.1 was tagged but never reached PyPI. This release includes everything
+listed under it.
+
+- **Strategy options that did nothing are refused.** `inner ...` on a `via`
+  line was accepted and ignored; the error now says to name the inner
+  selection and give it its own `via` line. `disc u: cheb(n)` must name a
+  function the selection chooses, and the error lists them. Programs that
+  carried such an option need it removed.
+
+- **`disc` reaches an inner selection** that an outer one differentiates
+  through. It was dropped there before.
+
+- **A failure inside an inner solve reports its own cause** when its result is
+  called as a function.
+
+- **New examples:** `solitons`, four least-energy fields from high energy
+  physics, and `reforming`, steam reforming as the least Gibbs energy.
+  Twenty-five more examples define the `picture` that answers them.
+
 ## Unreleased
 
 - **Strategy options that did nothing are refused.** `inner R: closed` was
