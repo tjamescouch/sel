@@ -1221,6 +1221,17 @@ print(to_unicode(tree))   # argmin ‖y - X ?w‖^2 + l ‖w‖^2
 
 ## Where the transformer's fixed start-up goes (2026-12-19)
 
+**Update 2026-12-20: with `SEL_CACHE` set, a repeat run takes 0.93 s.** About
+half of a cold run is XLA compiling (0.94 s of 1.93 s in the table of the
+day before), and JAX can keep that on disk. Three fresh processes each, the
+example's 500 steps, JAX imported before the clock (Apple M3 Ultra, JAX
+0.10.2): 1.77 to 1.90 s without the cache; with it 1.82 s on the first run
+and 0.93 s on each later one, the same objective to the last digit. The
+hand-written twin in `tax.py` takes about 1.2 s and has no cache. The first
+run is not faster, so THESIS T5 as `tax.py` measures it, one cold run, does
+not move; what is left of a cold run after the cuts below is the compile
+itself and the witness's full-data measurement.
+
 **Correction, the same day: the per-step claim was wrong.** The JAX twin in
 `tax.py` called its compiled step from a Python loop, while SEL trains inside
 one compiled loop, so the "0.68x per step" reported for SEL was the twin's

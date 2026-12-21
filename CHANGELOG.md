@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **`SEL_CACHE=<directory>` keeps compiled code on disk.** A later run of
+  the same program in a fresh process reads it back instead of compiling
+  again: the transformer example goes from 1.8 s to 0.9 s on its second run,
+  with the same numbers to the bit. Off unless set.
 - **A float32 solve is no longer refused a certificate over its own rounding.**
   The search for a lower point next to the answer took one float32 step of
   the objective (about 1e-7 of its size) for a way down, on some machines
