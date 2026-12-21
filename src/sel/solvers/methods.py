@@ -705,6 +705,7 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
     return x, info
 
 
+SCALE_NOTE_MAX = 2000      # unknowns: up to here a failed Newton measures how unevenly they are scaled
 NEWTON_DENSE_MAX = 400     # above this, Newton goes matrix-free (CG on Hessian-vector products)
 
 
@@ -819,12 +820,19 @@ def newton(fun, x0, max_iter: int = 100, params=(), compiled=None):
     info = {"iterations": it, "converged": converged, "grad_norm": gn}
     if Hconst is not None:
         info["hessian"] = np.asarray(Hconst)   # constant, so exact at the solution too
-    if not converged and not big and it >= max_iter:
+    if not converged and it >= max_iter and x.size <= SCALE_NOTE_MAX:
         # out of steps: say how unevenly the unknowns are scaled, the usual
         # cause. The Hessian's diagonal is each unknown's own curvature; when
         # it spans many decades the line search crawls along the stiff ones.
         try:
-            d = np.abs(np.diag(np.asarray(H(x), dtype=np.float64)))
+            if Hconst is not None:
+                d = np.diag(np.asarray(Hconst, dtype=np.float64))
+            elif big:                     # matrix-free: one Hessian-vector product an unknown
+                eye = np.eye(x.size)
+                d = np.array([float(hvp(x, jnp.asarray(eye[i]))[i]) for i in range(x.size)])
+            else:
+                d = np.diag(np.asarray(H(x), dtype=np.float64))
+            d = np.abs(d)
             d = d[np.isfinite(d) & (d > 0)]
             if d.size > 1:
                 info["scale_spread"] = float(d.max() / d.min())
