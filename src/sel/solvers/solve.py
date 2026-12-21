@@ -657,7 +657,7 @@ def _equation_evidence(ev, node, env):
     return entries, ("; " + "; ".join(frags) if frags else "")
 
 
-SCALE_SPREAD_NOTE = 1e8        # Hessian diagonal, largest over smallest: past this, say so
+SCALE_SPREAD_NOTE = 1e6        # Hessian diagonal, largest over smallest: past this, say so (a factor of 1,000 in the units)
 PROBE_MAX = 2000                # unknowns; the probe is ~200 + 8n evaluations
 
 
