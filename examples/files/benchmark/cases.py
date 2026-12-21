@@ -218,6 +218,21 @@ def _turing_ref(c):
     return c["ref"].rollout(c["U0"], c["V0"], c["A"], r.DT, r.DU, r.DV, c["f"], c["k"], c["steps"])[1]
 
 
+def _flow():
+    d, ref, run = example("flow")
+    x = evaluated(d / "flow.sel", ["w0", "nu", "dt", "m"])
+    return dict(d=d, ref=ref, steps=500, w0=x["w0"], nu=float(x["nu"]), dt=float(x["dt"]),
+                m=int(x["m"]))
+
+
+def _flow_sel(c):
+    p = _sel().load(c["d"] / "flow.sel").edit(T=f"T = {c['steps']}")
+    return np.asarray(p.eval(f"vort({c['steps']})"))
+
+
+def _flow_ref(c):
+    return c["ref"].run(c["w0"], c["nu"], c["dt"], c["steps"], c["m"])
+
 def _video():
     d, ref, run = example("video")
     frames, masks, pan, qv = run.setup()
@@ -517,6 +532,14 @@ CASES = {
         "The cleanest measure of what the abstraction costs. SEL keeps evaluated values, "
         "so each WARM repetition builds the program again and pays its tracing",
         _turing, _turing_sel, _turing_ref, 1e-11),
+    "flow": Case(
+        "2-D Navier-Stokes, two shear layers, 256x256, 500 Runge-Kutta steps (to t = 5)",
+        "the same flow, time step and Runge-Kutta scheme by two methods: SEL multiplies by "
+        "a 171-mode cosine and sine basis and keeps all 500 steps; numpy uses FFTs and the "
+        "flux form and keeps one. The example's own test at t = 5 (1e-3, of time-step "
+        "error); its full run is 4,000 steps. SEL keeps evaluated values, so each WARM "
+        "repetition builds the program again and pays its tracing",
+        _flow, _flow_sel, _flow_ref, 1e-3, kind="caveat", metric="rel"),
     "video": Case(
         "Horn-Schunck optical flow, one frame pair (73,728 unknowns)",
         "the same quadratic; scipy conjugate gradients (rtol 1e-9)",
