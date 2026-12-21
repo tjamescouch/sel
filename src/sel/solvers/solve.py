@@ -660,6 +660,38 @@ def _equation_evidence(ev, node, env):
     return entries, ("; " + "; ".join(frags) if frags else "")
 
 
+SQUARES_SOLVED = 1e-6           # residual, as a fraction of its size at the start: at most this is a solution
+SQUARES_BEST_FIT = 1e-3         # and more than this is only a best fit
+
+
+def _squares_verdict(ev, node, env, pb, method, info, residuals, fx, Fval, x0):
+    """For an objective that is a sum of squares, whether the minimum found
+    is a solution of its equations: (value, value at the start, verdict,
+    sentence), verdict True, False or None. None when the objective is not
+    one, or the solve gives no minimum to judge."""
+    from .squares import sum_of_squares
+    if node.kind != "argmin" or pb.cons or method in STOCHASTIC or not info.get("converged"):
+        return None
+    if any(ok is not None for _, _, ok, _ in residuals):
+        return None                      # the integral evidence has already judged it
+    if not sum_of_squares(ev, env, node.body, {s.name for s in pb.decision}):
+        return None
+    f, f0 = max(float(fx), 0.0), float(Fval(jnp.asarray(x0)))
+    if not np.isfinite(f) or not np.isfinite(f0):
+        return None
+    lead = (f"the objective is a sum of squares, zero only where every squared term "
+            f"vanishes: it is {f:.2g}")
+    if f == 0.0 or f <= 1e-24 * (1.0 + f0):
+        return f, f0, True, lead + " -- they all do, to rounding"
+    if f0 <= 0.0 or f >= f0:
+        return f, f0, None, lead
+    part = float(np.sqrt(f / f0))
+    ok = True if part <= SQUARES_SOLVED else False if part > SQUARES_BEST_FIT else None
+    return f, f0, ok, (lead + f", a residual {part:.1g} of its size at the start"
+                       + ("" if ok is None else " -- they all do" if ok
+                          else " -- a best fit, not a solution of them"))
+
+
 PROBE_MAX = 2000                # unknowns; the probe is ~200 + 8n evaluations
 
 
@@ -1146,12 +1178,20 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
     except Exception:
         residuals, res_note = [], ""
     note += res_note
+    squares = None
+    try:
+        squares = _squares_verdict(ev, node, env3, pb, method, info, residuals, fx, Fval, x0)
+    except Exception:
+        pass
+    if squares is not None:
+        note += "; " + squares[3]
     return Witness(label=label, kind=node.kind, values=values, value=value, objective=objective,
                    violation=info["violation"], method=describe(method, plan),
                    iterations=info["iterations"], converged=info["converged"],
                    grad_norm=info.get("grad_norm"), starts=starts if len(starts) > 1 else [],
                    note=note, inner=inner, distinct=distinct, scope=(ev, env3),
                    reason=reason, curvature=curvature, residuals=residuals,
+                   squares=None if squares is None else squares[:3],
                    caveats=caveats, point=np.asarray(x, dtype=np.float64),
                    problem=SolvedProblem(
                        ev, {"samples": ev.samples, "quad": ev.quad,
