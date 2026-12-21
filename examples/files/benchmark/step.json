@@ -1,0 +1,27 @@
+{
+ "date": "2026-12-21",
+ "float32": {
+  "hand_ms": 121.5,
+  "sel_ms": 152.3
+ },
+ "float64": {
+  "hand_ms": 213.6,
+  "sel_ms": 273.5
+ },
+ "hardware": {
+  "blas": "accelerate unknown",
+  "cores": 32,
+  "cpu": "Apple M3 Ultra",
+  "jax": "0.10.2",
+  "jax_backend": "cpu",
+  "jax_devices": [
+   "cpu:cpu"
+  ],
+  "numpy": "2.4.6",
+  "os": "Darwin 27.3.0 (arm64)",
+  "python": "3.11.9",
+  "scipy": "1.17.1",
+  "threads": {},
+  "x64": false
+ }
+}

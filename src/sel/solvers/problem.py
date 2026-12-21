@@ -495,7 +495,9 @@ def flatten(values):
 
     def unravel(x):
         if isinstance(x, jax.core.Tracer):
-            return [jnp.reshape(x[e - n:e], sh) for e, n, sh in zip(ends, sizes, shapes)]
+            # split, not slices: the gradient of a split is one concatenate, and
+            # the gradient of each slice is a pad to full length, summed
+            return [jnp.reshape(part, sh) for part, sh in zip(jnp.split(x, ends[:-1]), shapes)]
         h = np.asarray(x)
         return [jnp.asarray(h[e - n:e].reshape(sh)) for e, n, sh in zip(ends, sizes, shapes)]
 

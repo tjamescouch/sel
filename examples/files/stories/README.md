@@ -73,7 +73,7 @@ every character of a test window into training.
 
 `SEL_F32=1 python examples/files/stories/run.py` runs the identical program in
 single precision: half the memory (3.3 GB peak instead of 6.2), 1.8 times the
-step speed (162 vs 295 ms/step; 7.5 minutes of training against 13), and every
+step speed (152 vs 274 ms/step; 7.5 minutes of training against 13), and every
 witness stamps `[float32]` so the regime is never silent. The cost,
 measured -- same seeds, same data order:
 
@@ -95,14 +95,18 @@ float64, from the float32 parameters): agreement lands near 2e-8 instead of
 ## Against writing it by hand
 
 The same architecture hand-written in idiomatic JAX -- attention as batched
-einsums, [`hand_jax.py`](hand_jax.py) -- steps at 123 ms in float32 and 216
-in float64 on this machine; sel steps at 162 and 295, about 1.3 times the
-hand-written time in either precision. Measured 2026-12-21 on an M3 Ultra,
-JAX 0.10.2, warm, as the difference between a 250-step and a 50-step run.
+einsums, [`hand_jax.py`](hand_jax.py) -- steps at 122 ms in float32 and 214
+in float64 on this machine; sel steps at 152 and 274, between 1.2 and 1.3
+times the hand-written time. Measured 2026-12-21 on an M3 Ultra,
+JAX 0.10.2, warm, as the difference between a 250-step and a 50-step run,
+by [`step_time.py`](step_time.py).
 
-An earlier measurement had sel at 124 and 250, level with the hand-written
-code. The hand-written figures have not moved since (131 and 222 then); sel's
-have, and the cause has not been found. What is known: an early version
-trained 8x slower because one inner product broadcast to a rank-5 tensor
-(the release notes tell the story), and `tests/test_contraction.py`, which
-pins the compiled shape against that, still passes.
+An earlier version of this page had sel at 124 and 250, level with the
+hand-written code. Measured the way it is here, the commit that recorded
+those figures steps at 152 ms in float32, so that difference is in how the
+step was timed then, which was not recorded, and not in sel. One real
+slowdown was found on the way and fixed: the weight vector was split into
+its unknowns with one slice each, and the gradient of every slice is a
+vector padded to full length (162 and 295 ms a step until it was one split).
+`tests/test_flatten_gradient.py` pins that, and `tests/test_contraction.py`
+still pins the compiled shape of attention.
