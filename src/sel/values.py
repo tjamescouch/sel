@@ -872,6 +872,9 @@ class Witness:
     residuals: list = field(default_factory=list)  # equation evidence: one (rms, scale, satisfied,
                                                    # domain) per integral-of-squared-residuals term
                                                    # in the objective; [] when none qualify
+    squares: Optional[tuple] = None                # when the objective is a sum of squares: (value,
+                                                   # value at the start, solved), solved True, False
+                                                   # or None for in between; None when it is not one
     caveats: list = field(default_factory=list)    # machine-readable reasons the NUMBER may be
                                                    # wrong even though the gradient test passed:
                                                    # "under-resolved quadrature", "unresolved
