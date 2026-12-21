@@ -9,11 +9,22 @@ import jax.numpy as jnp
 import jax.scipy.optimize
 import jax.scipy.sparse.linalg
 import numpy as np
-import scipy.optimize as so
 from jax.flatten_util import ravel_pytree
 from .. import nodes as N
 from .._prelude import SADDLE_DENSE_MAX, curvature_verdict, escape_direction  # single-sourced: the compiler inlines the same code
 from .eigen import blocked_hessian
+
+
+class _OnFirstUse:
+    """scipy.optimize, imported when a method first needs it: the import
+    costs 0.2 s, and a first-order run never does."""
+
+    def __getattr__(self, name):
+        import scipy.optimize
+        return getattr(scipy.optimize, name)
+
+
+so = _OnFirstUse()
 from ..evaluator import Let, group_defs, poison, push_where, src, walk
 from ..values import (FLOAT32, PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, Fn, Range, SelError,
                      Selection, Slot, SlotRef, Thunk, Uninit, Witness)

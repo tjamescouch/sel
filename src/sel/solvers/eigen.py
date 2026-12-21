@@ -35,7 +35,6 @@ from __future__ import annotations
 import jax
 import jax.numpy as jnp
 import numpy as np
-import scipy.linalg as sla
 
 from ..values import SelError
 
@@ -178,6 +177,7 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
 
     # ---- project, whiten, solve
     del Hc, Hi
+    import scipy.linalg as sla     # on first use: importing scipy costs 0.2 s
     Z = sla.null_space(np.vstack(rows)) if rows else None
     if Z is not None and Z.shape[1] == 0:
         raise _shape_error(label, "the linear constraints leave no freedom")
