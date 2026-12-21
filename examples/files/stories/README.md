@@ -100,9 +100,10 @@ in float64 on this machine; sel steps at 162 and 295, about 1.3 times the
 hand-written time in either precision. Measured 2026-12-21 on an M3 Ultra,
 JAX 0.10.2, warm, as the difference between a 250-step and a 50-step run.
 
-An earlier measurement had sel at 124 and 250, level with the hand-written
-code. The hand-written figures have not moved since (131 and 222 then); sel's
-have, and the cause has not been found. What is known: an early version
-trained 8x slower because one inner product broadcast to a rank-5 tensor
-(the release notes tell the story), and `tests/test_contraction.py`, which
-pins the compiled shape against that, still passes.
+An earlier version of this page had sel at 124 and 250, level with the
+hand-written code. Measured the same way today, the commit that recorded
+those figures steps at 152 ms in float32, so most of that difference is in
+how the step was timed then, which was not recorded, and not in sel. About
+10 ms a step is sel's: commit `65c0ef4`, which made a cold start faster,
+took the float32 step from 150 to 159 ms. `tests/test_contraction.py`, which
+pins the compiled shape against the old rank-5 broadcast, still passes.
