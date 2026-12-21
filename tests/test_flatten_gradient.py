@@ -1,8 +1,8 @@
 """The decision vector is split into its unknowns inside the compiled
 objective. How it is split decides what the gradient costs: the gradient of
 a split is one concatenate, but the gradient of k slices is k vectors padded
-to full length and added, which on the stories transformer (36 unknowns,
-3.2M weights) was 6% of every training step."""
+to full length and added, which on the stories transformer (27 unknowns,
+1.4M weights) was 6% of every training step."""
 import numpy as np
 import pytest
 
