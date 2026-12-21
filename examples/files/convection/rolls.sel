@@ -1,0 +1,65 @@
+Ra = 2000.0
+Pr = 0.71
+k  = 3.117
+M  = 16
+N  = 20
+J  = 24
+I  = 28
+
+T(n, s) = c[n]
+  where c[i: 0..N-1] = 2 s c[i-1] - c[i-2], c[0] = 1, c[1] = s
+f0(n, z) = z^2 (1 - z)^2 T(n, 2 z - 1)
+g0(n, z) = z (1 - z) T(n, 2 z - 1)
+f1(n, z) = '[z] f0(n, z)
+f2(n, z) = '[z] f1(n, z)
+f3(n, z) = '[z] f2(n, z)
+f4(n, z) = '[z] f3(n, z)
+g1(n, z) = '[z] g0(n, z)
+g2(n, z) = '[z] g1(n, z)
+
+zc[i: 0..I-1] = 0.5 - 0.5 cos(pi (i + 0.5) / I)
+F0[n: 0..N-1, i: 0..I-1] = f0(n, zc[i])
+F1[n: 0..N-1, i: 0..I-1] = f1(n, zc[i])
+F2[n: 0..N-1, i: 0..I-1] = f2(n, zc[i])
+F3[n: 0..N-1, i: 0..I-1] = f3(n, zc[i])
+F4[n: 0..N-1, i: 0..I-1] = f4(n, zc[i])
+G0[n: 0..N-1, i: 0..I-1] = g0(n, zc[i])
+G1[n: 0..N-1, i: 0..I-1] = g1(n, zc[i])
+G2[n: 0..N-1, i: 0..I-1] = g2(n, zc[i])
+S[j: 0..J-1, m: 0..M] = sin(m pi (j + 0.5) / J)
+C[j: 0..J-1, m: 0..M] = cos(m pi (j + 0.5) / J)
+q[m: 0..M] = k m
+Sq[j: 0..J-1, m: 0..M]  = S[j, m] q[m]
+Cq[j: 0..J-1, m: 0..M]  = C[j, m] q[m]
+Sq2[j: 0..J-1, m: 0..M] = S[j, m] q[m]^2
+Cq2[j: 0..J-1, m: 0..M] = C[j, m] q[m]^2
+Cq3[j: 0..J-1, m: 0..M] = C[j, m] q[m]^3
+Sq4[j: 0..J-1, m: 0..M] = S[j, m] q[m]^4
+
+u(A)   = S A F1
+w(A)   = 0 - Cq A F0
+om(A)  = Sq2 A F0 - S A F2
+omx(A) = Cq3 A F0 - Cq A F2
+omz(A) = Sq2 A F1 - S A F3
+lom(A) = 2 (Sq2 A F2) - Sq4 A F0 - S A F4
+thx(B) = 0 - Sq B G0
+thz(B) = C B G1
+lth(B) = C B G2 - Cq2 B G0
+spin(A, B) = (u(A) * omx(A) + w(A) * omz(A)) / Pr - lom(A) - Ra thx(B)
+heat(A, B) = u(A) * thx(B) + w(A) * thz(B) - w(A) - lth(B)
+
+miss(A, B) = ||spin(A, B)||^2 / Ra^2 + ||heat(A, B)||^2
+
+da[m: 0..M, n: 0..N-1] = Ra / sqrt(J (+[i] (F4[n, i]^2 + 4 q[m]^4 F2[n, i]^2 + q[m]^8 F0[n, i]^2)))
+db[m: 0..M, n: 0..N-1] = 1 / sqrt(J (+[i] (G2[n, i]^2 + q[m]^4 G0[n, i]^2)))
+A0[m: 0..M, n: 0..N-1] = 0 - 200.0 (m = 1) (n = 0) / da[m, n]
+B0[m: 0..M, n: 0..N-1] = (1.2 (m = 1) (n = 0) + 0.6 (m = 0) (n = 1)) / db[m, n]
+
+roll = @[X: [M+1, N], Y: [M+1, N]] miss(X * da, Y * db) + ||X[0]||^2
+roll via newton(100) start X: A0, Y: B0
+
+A = X * da
+B = Y * db
+nusselt = 1 - +[n] B[0, n] (0 - 1)^n
+psi(x, z)  = +[m] +[n] A[m, n] sin(m k x) f0(n, z)
+temp(x, z) = 1 - z + (+[m] +[n] B[m, n] cos(m k x) g0(n, z))
