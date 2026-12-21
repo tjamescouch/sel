@@ -51,36 +51,36 @@ Measured on Apple M3 Ultra (32 cores), Darwin 27.3.0 (arm64); Python 3.11.9, JAX
 
 | case | problem | SEL cold | SEL warm | reference cold | reference warm | warm ratio | answers |
 |---|---|---|---|---|---|---|---|
-| ring | 16 energy levels of a tight-binding ring (16x16 eigenproblem) | 1.95 s | 39 ms | 0.22 s | 0.065 ms | 596x | agree: max abs diff 0.0e+00 (tol 1e-12) |
-| lqr | 40-step linear-quadratic regulator, 2 states | 1.65 s | 0.40 s | 0.22 s | 0.41 ms | 982x | agree: max abs diff 8.3e-14 (tol 1e-09) |
-| chirp | nonlinear least squares, 160 samples, 8 parameters | 1.43 s | 0.49 s | 0.22 s | 2.2 ms | 224x | agree: max abs diff 2.7e-10 (tol 1e-06) |
-| arbitrage | currency arbitrage LP, 4 currencies (16 unknowns) | 2.72 s | 0.30 s | 0.22 s | 0.62 ms | 473x | agree: max abs diff 2.8e-13 (tol 2e-07) |
-| bell * | three lowest modes of a beaded string | 7.63 s | 4.48 s | 0.22 s | 4.1 ms | 1105x | agree: max abs diff 2.7e-06 (tol 1e-03) |
-| blowup | second mode of a nonlinear eigenvalue BVP (Bratu-type) | 5.65 s | 3.50 s | 0.25 s | 25 ms | 141x | agree: max abs diff 7.2e-13 (tol 1e-08) |
-| overdrive * | periodic steady state of a clipping op-amp circuit | 10 s | 7.93 s | 0.29 s | 68 ms | 116x | agree: max abs diff 1.0e-08 (tol 1e-03) |
-| frontier | long-only mean-variance frontier, 8 assets, 12 target returns | 4.43 s | 2.06 s | 0.25 s | 25 ms | 84x | agree: max abs diff 3.8e-07 (tol 1e-05) |
-| reforming | steam-reforming equilibrium, 13 temperatures x 2 pressures | 13 s | 11 s | 0.23 s | 6.8 ms | 1676x | agree: max abs diff 1.1e-05 (tol 5e-05) |
-| skyrmion | energy of the hedgehog Skyrmion (radial profile BVP) | 4.61 s | 2.80 s | 0.26 s | 13 ms | 221x | agree: max abs diff 3.3e-11 (tol 1e-07) |
-| swarm | 8 agents, 24 steps, collision-free (368 unknowns, ~700 constraints) | 9.97 s | 1.86 s | 0.96 s | 0.74 s | 2.5x | agree: max abs diff 5.6e-12 (tol 2e-06) |
-| transport | entropic optimal transport, 2200 x 1800 points | 2.82 s | 0.99 s | 35 s | 35 s | 0.03x (SEL 35x faster) | agree: max abs diff 3.4e-09 (tol 1e-07) |
-| turing | Gray-Scott reaction-diffusion, 128x128, 400 explicit steps | 2.54 s | 1.53 s | 0.28 s | 53 ms | 29x | agree: max abs diff 3.2e-15 (tol 1e-11) |
-| flow * | 2-D Navier-Stokes, two shear layers, 256x256, 500 Runge-Kutta steps (to t = 5) | 7.11 s | 4.85 s | 5.79 s | 5.53 s | 0.88x (SEL 1.1x faster) | agree: relative difference 5.5e-05 (tol 1e-03) |
-| video | Horn-Schunck optical flow, one frame pair (73,728 unknowns) | 3.83 s | 2.96 s | 0.44 s | 0.22 s | 14x | agree: max abs diff 2.5e-04 (tol 1e-03) |
-| schmitt * | switching waveform of a comparator and a Schmitt trigger | 11 s | 9.72 s | 0.30 s | 79 ms | 122x | agree: max abs diff 1.5e-02 (tol 5e-02) |
-| denoise | total-variation denoising, 48x48 image | 1.92 s | 0.18 s | 0.24 s | 16 ms | 12x | agree: max abs diff 4.5e-07 (tol 5e-03) |
-| ct | CT reconstruction, 48x48: ridge then total variation | 5.74 s | 4.13 s | 0.87 s | 0.63 s | 6.5x | agree: max abs diff 2.9e-12 (tol 1e-05) |
-| soapfilm * | minimal surface over a square, 48x48 | 4.36 s | 1.29 s | 0.84 s | 44 ms | 29x | agree: max abs diff 1.4e-04 (tol 2e-03) |
-| paths-lp | shortest-path field on a 32x32 grid, as a linear program | 5.69 s | 4.62 s | 0.25 s | 22 ms | 212x | agree: max abs diff 4.4e-06 (tol 1e-04) |
-| paths-bellman * | the same field by value iteration, 96 sweeps | 1.06 s | 52 ms | 0.23 s | 1.3 ms | 40x | agree: max abs diff 0.0e+00 (tol 1e-09) |
-| rectifier * | half-wave rectifier transient, 801 time points | 3.35 s | 1.71 s | 0.40 s | 0.17 s | 10.0x | agree: max abs diff 2.1e-03 (tol 5e-03) |
-| fano * | broadband matching network: minimax gain over a band | 1.38 s | 0.28 s | 1.12 s | 0.89 s | 0.32x (SEL 3x faster) | agree: max abs diff 3.4e-09 (tol 1e-05) |
-| aufbau * | screened-atom 2p and 3p energies (radial eigenproblem) | 6.90 s | 2.99 s | 0.25 s | 28 ms | 107x | agree: max abs diff 1.2e-08 (tol 2e-04) |
-| maxwell * | a dipole's field in 2+1-D spacetime, until half a light-crossing | 77 s | 74 s | 0.30 s | 70 ms | 1049x | agree: relative difference 1.0e-03 (tol 2e-02) |
-| tsp * | travelling salesman, 40 cities: tour length | 9.98 s | 8.79 s | 0.50 s | 0.26 s | 34x | agree: relative difference 4.2e-03 (tol 1e-02) |
-| pendulum * | a damped pendulum's swing from 2.4 rad over 20 s | 6.16 s | 3.83 s | 0.23 s | 7.5 ms | 511x | agree: max abs diff 7.3e-06 (tol 1e-03) |
-| double-well * | the two lowest levels of a quantum double well | 5.95 s | 3.07 s | 0.23 s | 2.9 ms | 1062x | agree: max abs diff 9.2e-07 (tol 1e-04) |
-| trefoil * | electrostatic energy of a charged trefoil knot in a box | 11 s | 5.03 s | 0.35 s | 0.12 s | 40x | agree: relative difference 1.4e-05 (tol 2e-02) |
-| momentum | 500 steps of heavy-ball momentum on the Rosenbrock function | 0.97 s | 80 ms | 0.23 s | 0.9 ms | 89x | agree: max abs diff 6.9e-15 (tol 1e-12) |
+| ring | 16 energy levels of a tight-binding ring (16x16 eigenproblem) | 1.82 s | 39 ms | 0.22 s | 0.065 ms | 605x | agree: max abs diff 0.0e+00 (tol 1e-12) |
+| lqr | 40-step linear-quadratic regulator, 2 states | 1.52 s | 0.42 s | 0.22 s | 0.41 ms | 1015x | agree: max abs diff 8.3e-14 (tol 1e-09) |
+| chirp | nonlinear least squares, 160 samples, 8 parameters | 1.44 s | 0.52 s | 0.23 s | 2.2 ms | 237x | agree: max abs diff 2.7e-10 (tol 1e-06) |
+| arbitrage | currency arbitrage LP, 4 currencies (16 unknowns) | 2.78 s | 0.31 s | 0.22 s | 0.61 ms | 503x | agree: max abs diff 2.8e-13 (tol 2e-07) |
+| bell * | three lowest modes of a beaded string | 7.87 s | 4.66 s | 0.22 s | 4.1 ms | 1146x | agree: max abs diff 2.7e-06 (tol 1e-03) |
+| blowup | second mode of a nonlinear eigenvalue BVP (Bratu-type) | 5.59 s | 3.46 s | 0.25 s | 26 ms | 135x | agree: max abs diff 7.2e-13 (tol 1e-08) |
+| overdrive * | periodic steady state of a clipping op-amp circuit | 11 s | 8.77 s | 0.29 s | 67 ms | 130x | agree: max abs diff 1.0e-08 (tol 1e-03) |
+| frontier | long-only mean-variance frontier, 8 assets, 12 target returns | 4.43 s | 2.09 s | 0.25 s | 25 ms | 83x | agree: max abs diff 3.8e-07 (tol 1e-05) |
+| reforming | steam-reforming equilibrium, 13 temperatures x 2 pressures | 13 s | 11 s | 0.23 s | 6.8 ms | 1691x | agree: max abs diff 1.1e-05 (tol 5e-05) |
+| skyrmion | energy of the hedgehog Skyrmion (radial profile BVP) | 4.62 s | 2.80 s | 0.26 s | 13 ms | 221x | agree: max abs diff 3.3e-11 (tol 1e-07) |
+| swarm | 8 agents, 24 steps, collision-free (368 unknowns, ~700 constraints) | 10 s | 1.94 s | 0.95 s | 0.72 s | 2.7x | agree: max abs diff 5.6e-12 (tol 2e-06) |
+| transport | entropic optimal transport, 2200 x 1800 points | 2.78 s | 1.00 s | 35 s | 35 s | 0.03x (SEL 35x faster) | agree: max abs diff 3.4e-09 (tol 1e-07) |
+| turing | Gray-Scott reaction-diffusion, 128x128, 400 explicit steps | 2.58 s | 1.54 s | 0.28 s | 51 ms | 30x | agree: max abs diff 3.2e-15 (tol 1e-11) |
+| flow * | 2-D Navier-Stokes, two shear layers, 256x256, 500 Runge-Kutta steps (to t = 5) | 6.60 s | 4.60 s | 5.19 s | 4.96 s | 0.93x (SEL 1.1x faster) | agree: relative difference 5.5e-05 (tol 1e-03) |
+| video | Horn-Schunck optical flow, one frame pair (73,728 unknowns) | 3.98 s | 3.23 s | 0.49 s | 0.23 s | 14x | agree: max abs diff 2.5e-04 (tol 1e-03) |
+| schmitt * | switching waveform of a comparator and a Schmitt trigger | 12 s | 11 s | 0.31 s | 82 ms | 130x | agree: max abs diff 1.5e-02 (tol 5e-02) |
+| denoise | total-variation denoising, 48x48 image | 1.94 s | 0.19 s | 0.25 s | 16 ms | 12x | agree: max abs diff 4.5e-07 (tol 5e-03) |
+| ct | CT reconstruction, 48x48: ridge then total variation | 5.77 s | 4.21 s | 0.88 s | 0.64 s | 6.6x | agree: max abs diff 2.9e-12 (tol 1e-05) |
+| soapfilm * | minimal surface over a square, 48x48 | 4.54 s | 1.38 s | 0.85 s | 44 ms | 31x | agree: max abs diff 1.4e-04 (tol 2e-03) |
+| paths-lp | shortest-path field on a 32x32 grid, as a linear program | 5.76 s | 4.69 s | 0.25 s | 22 ms | 216x | agree: max abs diff 4.4e-06 (tol 1e-04) |
+| paths-bellman * | the same field by value iteration, 96 sweeps | 1.06 s | 53 ms | 0.23 s | 1.3 ms | 40x | agree: max abs diff 0.0e+00 (tol 1e-09) |
+| rectifier * | half-wave rectifier transient, 801 time points | 3.54 s | 1.85 s | 0.40 s | 0.17 s | 11x | agree: max abs diff 2.1e-03 (tol 5e-03) |
+| fano * | broadband matching network: minimax gain over a band | 1.41 s | 0.30 s | 1.12 s | 0.89 s | 0.34x (SEL 3x faster) | agree: max abs diff 3.4e-09 (tol 1e-05) |
+| aufbau * | screened-atom 2p and 3p energies (radial eigenproblem) | 6.86 s | 3.07 s | 0.25 s | 28 ms | 110x | agree: max abs diff 1.2e-08 (tol 2e-04) |
+| maxwell * | a dipole's field in 2+1-D spacetime, until half a light-crossing | 77 s | 74 s | 0.30 s | 71 ms | 1053x | agree: relative difference 1.0e-03 (tol 2e-02) |
+| tsp * | travelling salesman, 40 cities: tour length | 11 s | 9.79 s | 0.49 s | 0.26 s | 37x | agree: relative difference 4.2e-03 (tol 1e-02) |
+| pendulum * | a damped pendulum's swing from 2.4 rad over 20 s | 6.28 s | 3.96 s | 0.23 s | 7.6 ms | 524x | agree: max abs diff 7.3e-06 (tol 1e-03) |
+| double-well * | the two lowest levels of a quantum double well | 6.15 s | 3.24 s | 0.23 s | 2.9 ms | 1120x | agree: max abs diff 9.2e-07 (tol 1e-04) |
+| trefoil * | electrostatic energy of a charged trefoil knot in a box | 14 s | 7.63 s | 0.35 s | 0.12 s | 61x | agree: relative difference 1.4e-05 (tol 2e-02) |
+| momentum | 500 steps of heavy-ball momentum on the Rosenbrock function | 0.75 s | 70 ms | 0.23 s | 0.89 ms | 79x | agree: max abs diff 6.9e-15 (tol 1e-12) |
 
 \* the two sides use different methods or discretisations for the same
 answer; the notes below say how.
@@ -90,26 +90,26 @@ answer; the notes below say how.
 - **A fixed cost of 1 to 2 seconds per program, cold.** On problems that take
   scipy a millisecond (ring, lqr, chirp, arbitrage, momentum) this is nearly
   all of SEL's time: parsing, tracing, compiling, and the checks.
-- **Warm, SEL is slower on most problems:** the median warm ratio is 98x,
+- **Warm, SEL is slower on most problems:** the median warm ratio is 96x,
   and the median cold ratio 11x. Most references are specialised: a
   tridiagonal eigensolver (bell, double-well), a Riccati recursion (lqr),
   shooting in one dimension (blowup), two root-finds on reaction extents
   (reforming), or an explicit time-stepper (pendulum, maxwell). SEL states
   the problem, solves it with a general method, then checks the answer.
 - **Where both sides use the same kind of method, the gap is smaller:**
-  ct, video, denoise, swarm and the rectifier sit between 2.5x and 14x warm.
+  ct, video, denoise, swarm and the rectifier sit between 2.7x and 14x warm.
   Maxwell shows the other extreme: one spacetime least-squares solve over
   9,216 coefficients against a leapfrog stepper, about 1000x.
 - **SEL is faster where the general method is the better method:**
   optimal transport (35x faster than numpy's Sinkhorn) and the Fano
   minimax (3x faster than 60 Nelder-Mead restarts).
 - **Identical arithmetic is the purest measure of the overhead:** momentum
-  (the same 500-step recurrence, 80 ms against 0.9 ms warm) and turing
-  (the same explicit steps, 29x; its warm rows build the program again,
+  (the same 500-step recurrence, 70 ms against 0.9 ms warm) and turing
+  (the same explicit steps, 30x; its warm rows build the program again,
   because SEL keeps the values it has evaluated).
 - **Where the work is dense matrix products, there is no gap:** flow, 500
-  Runge-Kutta steps of 2-D Navier-Stokes, takes SEL 4.8 s warm and a numpy
-  FFT solver 5.5 s. The two use different methods for the same flow.
+  Runge-Kutta steps of 2-D Navier-Stokes, takes SEL 4.6 s warm and a numpy
+  FFT solver 5.0 s. The two use different methods for the same flow.
 
 ## Where a fair timing is not possible
 
