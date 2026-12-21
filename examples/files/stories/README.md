@@ -12,7 +12,7 @@ float64.
 ```
 
 ```
-python examples/files/stories/run.py            # about twelve minutes; writes stories.png
+python examples/files/stories/run.py            # about thirteen minutes; writes stories.png
 python examples/files/stories/run.py --quick    # the same pipeline in a few minutes
 ```
 
@@ -72,32 +72,37 @@ every character of a test window into training.
 ## The same run in float32
 
 `SEL_F32=1 python examples/files/stories/run.py` runs the identical program in
-single precision: half the memory (3.3 GB peak instead of 6.2), twice the
-step speed (124 vs 250 ms/step; 7 minutes end to end against 12), and every
+single precision: half the memory (3.3 GB peak instead of 6.2), 1.8 times the
+step speed (162 vs 295 ms/step; 7.5 minutes of training against 13), and every
 witness stamps `[float32]` so the regime is never silent. The cost,
 measured -- same seeds, same data order:
 
 | chars seen | float64 | float32 |
 | --- | --- | --- |
-| 2.9M | 1.646 | 1.620 |
-| 8.6M | 1.099 | 1.111 |
-| 11.5M | 1.037 | 1.050 |
-| 17.2M | **0.970** | **0.982** |
+| 2.9M | 1.646 | 1.623 |
+| 8.6M | 1.099 | 1.110 |
+| 11.5M | 1.037 | 1.046 |
+| 17.2M | **0.969** | **0.980** |
 
-A consistent ~0.012 nats from mid-run on: gradient round-off acting as a
+A consistent ~0.01 nats from mid-run on: gradient round-off acting as a
 little extra noise in Adam, not a measurement artifact. Both runs cross the
 4-gram yardstick between 8.6M and 11.5M characters, and the samples read
 alike. Per minute of wall clock, float32 comes out ahead -- it sees twice
 the data in the same time. The independent numpy check still runs (in
-float64, from the float32 parameters): agreement lands near 6e-8 instead of
-6e-16, which is exactly what single precision costs, made visible.
+float64, from the float32 parameters): agreement lands near 2e-8 instead of
+2e-16, which is exactly what single precision costs, made visible.
 
-## As fast as writing it by hand
+## Against writing it by hand
 
 The same architecture hand-written in idiomatic JAX -- attention as batched
-einsums -- steps at 131 ms in float32 and 222 in float64 on this machine;
-sel steps at 124 and 250. Parity in float32, within 13% in float64. That
-was not free: it came from one line in the evaluator, found by bisecting
-the compiled HLO after an early version trained 8x slower (the release
-notes tell the story), and `tests/test_contraction.py` now pins the
-compiled shape so it stays true.
+einsums, [`hand_jax.py`](hand_jax.py) -- steps at 123 ms in float32 and 216
+in float64 on this machine; sel steps at 162 and 295, about 1.3 times the
+hand-written time in either precision. Measured 2026-12-21 on an M3 Ultra,
+JAX 0.10.2, warm, as the difference between a 250-step and a 50-step run.
+
+An earlier measurement had sel at 124 and 250, level with the hand-written
+code. The hand-written figures have not moved since (131 and 222 then); sel's
+have, and the cause has not been found. What is known: an early version
+trained 8x slower because one inner product broadcast to a rank-5 tensor
+(the release notes tell the story), and `tests/test_contraction.py`, which
+pins the compiled shape against that, still passes.
