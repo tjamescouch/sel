@@ -18,6 +18,7 @@ from .plan import EIGEN_METHODS, FREE_METHODS, GRADIENT_METHODS, Plan, SADDLE_ME
 from .problem import Group, apply_start, box_bounds, call_bodies, check_disc, declare, is_quadratic, is_saddle, nonsmooth_parts, setup
 from .methods import NEWTON_DENSE_MAX, _CONSTRAINED, _DEPTH, maybe_jit, bounds_saddle_check, constrained, derivative_free, grad_converged, lbfgs, measure_at
 from .solved import SolvedProblem
+from .probe import lower_point
 from .rules import make_rule_solver, rule_apply, rule_arity
 
 
@@ -656,6 +657,9 @@ def _equation_evidence(ev, node, env):
     return entries, ("; " + "; ".join(frags) if frags else "")
 
 
+PROBE_MAX = 2000                # unknowns; the probe is ~200 + 8n evaluations
+
+
 def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
                 held: Witness | None = None) -> Witness:
     if held is not None and held.point is None:
@@ -952,6 +956,24 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
         eigen_caveats = []
     caveats: list = []          # the notes that outrank the boolean, as slugs:
     caveats.extend(eigen_caveats)
+    # last: look for a lower feasible point next to the answer. Every known way
+    # the tests above pass at a non-optimum (tolerances in small units,
+    # inflections, bounds without multipliers) leaves one there.
+    if (method in GRADIENT_METHODS and method not in STOCHASTIC and not kinks
+            and info.get("converged") and np.isfinite(fx) and 0 < np.size(x) <= PROBE_MAX):
+        try:
+            fv = lambda z: float(Fval(jnp.asarray(z, dtype=jnp.float64)))
+            rv = ((lambda z: Rval(jnp.asarray(z, dtype=jnp.float64))) if pb.cons else None)
+            hit = lower_point(fv, rv, np.asarray(x), hessian=info.get("hessian"))
+        except Exception:
+            hit = None
+        if hit is not None:
+            _, f_low, f_here = hit
+            note += (f"; a feasible point next to this one has objective {sign * f_low:.9g} "
+                     f"against {sign * f_here:.9g} here, so this is not a local optimum -- "
+                     "the tests passed on a tolerance (check the objective's units or scale) "
+                     "or at a flat point; try another start or rescale")
+            caveats.append("a lower point nearby")
     # every append below marks a reason the NUMBER may be wrong even when the
     # gradient test passed, and Witness.certified refuses while any is present
     if distinct is not None and distinct > 1:
