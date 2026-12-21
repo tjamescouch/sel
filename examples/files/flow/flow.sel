@@ -1,0 +1,47 @@
+n  = 256
+m  = 85
+nu = 0.0003
+dt = 0.01
+T  = 4000
+h  = 2 pi / n
+
+k[a: 0..2*m]  = a - m (a > m)
+ph[a: 0..2*m] = (pi / 2) (a > m)
+c[a: 0..2*m]  = sqrt((2 - (a = 0)) / n)
+Q[i: 0..n-1, a: 0..2*m]  = c[a] cos(k[a] h i - ph[a])
+D[i: 0..n-1, a: 0..2*m]  = 0 - c[a] k[a] sin(k[a] h i - ph[a])
+Qt[a: 0..2*m, i: 0..n-1] = Q[i, a]
+Dt[a: 0..2*m, i: 0..n-1] = D[i, a]
+K[a: 0..2*m, b: 0..2*m]  = k[a]^2 + k[b]^2
+S[a: 0..2*m, b: 0..2*m]  = (K[a, b] > 0) / max(K[a, b], 1)
+
+adv(w) = Qt ((Q (w * S) Dt) * (D w Qt) - (D (w * S) Qt) * (Q w Dt)) Q
+G(q)[a: 0..2*m, b: 0..2*m] = exp(0 - q K[a, b] dt / 2)
+step(w, g) = g * g * w + (dt / 6) (g * g * k1 + 2 g * (k2 + k3) + k4)
+  where k1 = adv(w)
+        k2 = adv(g * (w + (dt / 2) k1))
+        k3 = adv(g * w + (dt / 2) k2)
+        k4 = adv(g * g * w + dt (g * k3))
+
+d = 0.12
+y(i) = h i
+w0[i: 0..n-1, j: 0..n-1] =
+    (1 / cosh((y(i) - 3 pi / 2) / d)^2 - 1 / cosh((y(i) - pi / 2) / d)^2) / d
+    + 0.05 (cos(4 h j) + 0.5 cos(2 h j + 1) + 0.3 cos(h j + 2) + 0.2 cos(3 h j + 0.5))
+
+g0 = G(nu)
+W[t: 0..T] = step(W[t-1], g0)
+W[0] = Qt w0 Q
+
+vort(t) = Q W[t] Qt
+energy[t: 0..T]    = 0.5 (h^2) (+[a] +[b] W[t, a, b]^2 S[a, b])
+enstrophy[t: 0..T] = 0.5 (h^2) (+[a] +[b] W[t, a, b]^2)
+
+T0 = 1000
+L  = 50
+fit = @[z: R >= 0] +[a] +[b] (X[L, a, b] - W[T0 + L, a, b])^2
+  where X[t: 0..L] = step(X[t-1], G(z))
+        X[0] = W[T0]
+fit via lbfgs start z: 0.01
+
+picture = vort(T)

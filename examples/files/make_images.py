@@ -4,7 +4,7 @@ Runs each example's run.py with this interpreter and checks that its image
 (<example>/<example>.png) exists and was rewritten. Exits non-zero if any
 run fails or leaves its image missing.
 
-    python examples/files/make_images.py              # all of them, ~3 minutes
+    python examples/files/make_images.py              # all of them, ~9 minutes
     python examples/files/make_images.py trefoil zoo  # just some
 """
 import subprocess
@@ -18,7 +18,7 @@ EXAMPLES = ["hello", "transformer", "bilevel", "grpo", "soapfilm", "heavyfilm", 
             "zoo", "stokes", "trefoil", "optimizers", "schrodinger", "orbitals",
             "transport", "turing", "swarm", "geodesic", "maxwell", "frontier", "curves", "wiener", "denoise", "vortex", "merton", "blowup", "nls3d", "ct", "modern",
             "bec", "choreo", "codec", "schwarz", "dualcontour", "kan", "diffusion", "bell", "overdrive", "schmitt", "nosecone", "pll",
-            "wells", "ring", "chirp", "raytrace", "teapot", "solitons", "reforming"]
+            "wells", "ring", "chirp", "raytrace", "teapot", "solitons", "reforming", "flow"]
 # examples/files/stories is left out on purpose: its run.py trains for about a
 # quarter-hour (python examples/files/stories/run.py regenerates stories.png)
 
