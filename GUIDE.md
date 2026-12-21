@@ -490,6 +490,14 @@ matrix-free (conjugate gradients on Hessian-vector products); L-BFGS for
 networks; grid or Nelder–Mead when the objective
 contains a constrained inner selection; gradient descent–ascent for games.
 
+**Start-up.** Most of a short run is JAX compiling the program. Set
+`SEL_CACHE=<directory>` and the compiled code is kept there: a later run of
+the same program on the same machine reads it back instead of compiling
+again, and gives the same numbers to the bit. The transformer example takes
+1.8 s the first time and 0.9 s after. Off by default; a compiled program
+(`sel compile`) honours it too. The directory grows by about half a megabyte
+per program and is safe to delete.
+
 **Precision.** SEL computes in float64. Set the environment variable
 `SEL_F32=1` (or `true`) for single precision -- half the memory, faster on CPUs, 2-30x
 faster on GPUs; results then match the double-precision run to about 1e-6

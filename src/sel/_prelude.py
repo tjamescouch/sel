@@ -33,6 +33,14 @@ if _f32_requested():
 else:
     jax.config.update("jax_enable_x64", True)
 
+if os.environ.get("SEL_CACHE", "").strip():
+    # SEL_CACHE=<directory>: keep compiled code there, so a later run of the
+    # same program on the same machine does not compile it again
+    jax.config.update("jax_compilation_cache_dir",
+                      os.path.expanduser(os.environ["SEL_CACHE"].strip()))
+    jax.config.update("jax_persistent_cache_min_compile_time_secs", 0.0)
+    jax.config.update("jax_persistent_cache_min_entry_size_bytes", -1)
+
 
 # ---- context: where randomness comes from --------------------------------
 
