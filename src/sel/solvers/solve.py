@@ -1259,13 +1259,23 @@ def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
 
         return jax.lax.while_loop(keep_going, step, (x, 0))[0]
 
+    def descent_direction(h, gz):
+        # |H|^-1 g: Newton where the curvature is positive, downhill where it
+        # is negative, and zero along null directions. The signed inverse can
+        # go downhill overall while climbing to a maximum along one direction,
+        # and the solve then stops on a saddle.
+        e, v = jnp.linalg.eigh(0.5 * (h + h.T))
+        a = jnp.abs(e)
+        keep = a > jnp.finfo(h.dtype).eps * h.shape[0] * jnp.max(a)
+        return v @ (jnp.where(keep, 1.0 / jnp.where(keep, a, 1.0), 0.0) * (v.T @ gz))
+
     def descent_solve(g, x, fun=None):
         # damped Newton on f itself, not just a root of its gradient: plain
         # Newton converges to any stationary point, so an outer selection
-        # could differentiate through an inner MAXIMUM (SEL-2). Keep the
-        # Newton direction only when it points downhill, otherwise fall back
-        # to the gradient, and backtrack on f (Armijo), so the root custom_root
-        # differentiates at is the same minimum the eager solver finds. A
+        # could differentiate through an inner MAXIMUM (SEL-2). Take every
+        # curvature as positive, fall back to the gradient when that leaves
+        # no direction, and backtrack on f (Armijo), so the root custom_root
+        # differentiates at is a minimum. A
         # while_loop stops at stationarity -- custom_root never differentiates
         # the forward solve, and well-behaved inner problems finish in a few
         # steps, not the full budget.
@@ -1275,7 +1285,7 @@ def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
         def step(carry):
             z, _ = carry
             gz = g(z)
-            d = min_norm(jax.jacobian(g)(z), gz)
+            d = descent_direction(jax.jacobian(g)(z), gz)
             slope = jnp.vdot(gz, d)
             d = jnp.where(slope > 0, d, gz)
             slope = jnp.where(slope > 0, slope, jnp.vdot(gz, gz))
