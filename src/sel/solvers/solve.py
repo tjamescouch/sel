@@ -964,7 +964,8 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
         try:
             fv = lambda z: float(Fval(jnp.asarray(z, dtype=jnp.float64)))
             rv = ((lambda z: Rval(jnp.asarray(z, dtype=jnp.float64))) if pb.cons else None)
-            hit = lower_point(fv, rv, np.asarray(x), hessian=info.get("hessian"))
+            hit = lower_point(fv, rv, np.asarray(x), hessian=info.get("hessian"),
+                              eps=float(np.finfo(PRECISION.name).eps))
         except Exception:
             hit = None
         if hit is not None:

@@ -168,3 +168,21 @@ def test_an_f32_solve_does_not_certify_a_saddle():
     assert not w.certified and "saddle check skipped" in w.caveats and "did not run" in w.note
     fine = sel.Program(FIT, data=ridge(0.25), config=BOTH).run("fit")
     assert fine.certified and fine.caveats == []
+
+
+def test_one_float32_step_of_the_objective_is_not_a_lower_point():
+    """A float32 objective moves in steps of about 1e-7 of its size. The probe
+    for a lower point next to the answer must not take one such step for a way
+    down: on some machines it did, and a good float32 solve was not certified."""
+    from sel.solvers.probe import lower_point
+    one = float(np.spacing(np.float32(0.02)))            # the step at this size
+    def f(z):                                             # a bowl at 0, rounded,
+        r2 = float(z @ z)                                 # one step low on one side
+        return float(np.float32(0.02 + r2)) - (one if z[0] > 0 and r2 < 1e-8 else 0.0)
+    x = np.zeros(8)
+    eps32 = float(np.finfo(np.float32).eps)
+    assert lower_point(f, None, x, eps=eps32) is None
+    assert lower_point(f, None, x) is not None            # read as float64, it is a drop
+    # a real way down is still found in float32
+    slope = lambda z: float(np.float32(0.02 + z @ z - 0.1 * z[0]))
+    assert lower_point(slope, None, x, eps=eps32) is not None
