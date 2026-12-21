@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A nested selection over more than 400 unknowns builds no Hessian.** Its
+  forward solve and its derivative use conjugate gradients on
+  Hessian-vector products, as top-level `newton` does above the same size:
+  2,000 ridge weights go from 5.3 s to 0.4 s for a value and gradient, and
+  2,000 logistic weights from 20 s to 0.2 s, with gradients equal to 1e-9.
+  Nested selections with constraints stay dense.
+- The line search of a nested solve allows for the rounding of the
+  objective, so it no longer stalls to its step limit next to the minimum.
 - **A nested selection is no longer differentiated at a saddle.** Its forward
   solve kept a Newton step that went downhill overall, which can still climb
   to a maximum along one direction, and the saddle it stopped on was used as

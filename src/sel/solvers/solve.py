@@ -9,7 +9,7 @@ import jax.scipy.sparse.linalg
 import numpy as np
 from jax.flatten_util import ravel_pytree
 from .. import nodes as N
-from .._prelude import SADDLE_DENSE_MAX, SEARCHED_NOTE, UNCHECKED_NOTE, gradient_and_hessian, second_order  # single-sourced: the compiler inlines the same code
+from .._prelude import NESTED_DENSE_MAX, SADDLE_DENSE_MAX, SEARCHED_NOTE, UNCHECKED_NOTE, gradient_and_hessian, second_order  # single-sourced: the compiler inlines the same code
 from ..evaluator import Let, group_defs, poison, push_where, src, walk
 from ..values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, Fn, Range, SelError,
                      Selection, Slot, SlotRef, Thunk, Uninit, Witness, precision_scope)
@@ -1269,7 +1269,32 @@ def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
         keep = a > jnp.finfo(h.dtype).eps * h.shape[0] * jnp.max(a)
         return v @ (jnp.where(keep, 1.0 / jnp.where(keep, a, 1.0), 0.0) * (v.T @ gz))
 
-    def descent_solve(g, x, fun=None):
+    def cg_direction(hvp, b, tol, maxiter):
+        # CG from zero on hvp(x) = b. Stops at non-positive curvature and
+        # keeps the last good iterate (zero if the first direction already
+        # fails). Ours, not jax.scipy's: on JAX 0.6 that one does not stop there.
+        def go(c):
+            x, r, q, rr, k, ok = c
+            return ok & (rr > tol ** 2 * (b @ b)) & (k < maxiter)
+
+        def step(c):
+            x, r, q, rr, k, _ = c
+            hq = hvp(q)
+            curv = q @ hq
+            ok = curv > 0
+            a = jnp.where(ok, rr / jnp.where(ok, curv, 1.0), 0.0)
+            x, r = x + a * q, r - a * hq
+            r2 = r @ r
+            return x, r, r + (r2 / jnp.where(rr > 0, rr, 1.0)) * q, r2, k + 1, ok
+
+        return jax.lax.while_loop(go, step, (jnp.zeros_like(b), b, b, b @ b, 0, True))[0]
+
+    # above NESTED_DENSE_MAX unknowns an unconstrained nested solve builds no
+    # Hessian, forward or tangent; the KKT solves stay dense (their matrix is
+    # indefinite and their penalty terms are badly conditioned for CG)
+    big = n > NESTED_DENSE_MAX and not pb.cons
+
+    def descent_solve(g, x, fun=None, big=False):
         # damped Newton on f itself, not just a root of its gradient: plain
         # Newton converges to any stationary point, so an outer selection
         # could differentiate through an inner MAXIMUM (SEL-2). Take every
@@ -1284,15 +1309,21 @@ def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
 
         def step(carry):
             z, _ = carry
-            gz = g(z)
-            d = descent_direction(jax.jacobian(g)(z), gz)
+            if big:
+                # loose far from the minimum, tight near it
+                gz, hvp = jax.linearize(g, z)
+                d = cg_direction(hvp, gz, jnp.minimum(0.1, jnp.sqrt(jnp.linalg.norm(gz))), 200)
+            else:
+                gz = g(z)
+                d = descent_direction(jax.jacobian(g)(z), gz)
             slope = jnp.vdot(gz, d)
             d = jnp.where(slope > 0, d, gz)
             slope = jnp.where(slope > 0, slope, jnp.vdot(gz, gz))
             fz = fun(z)
             cand = z - ts[:, None] * d
-            fv = jax.vmap(fun)(cand)
-            ok = fv <= fz - 1e-4 * ts * slope
+            fv = jax.lax.map(fun, cand) if big else jax.vmap(fun)(cand)   # one at a time: memory
+            # near the minimum the decrease is below the rounding of f
+            ok = fv <= fz - 1e-4 * ts * slope + 1e-14 * (1.0 + jnp.abs(fz))
             k = jnp.argmax(ok)                      # the first passing step size
             return jnp.where(jnp.any(ok), cand[k], z), carry[1] + 1
 
@@ -1309,9 +1340,15 @@ def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
                                           options={"maxiter": 500, "gtol": max(1e-12, PRECISION.gtol ** 1.2)})
         return res.x
 
-    forward = bfgs_solve if plan.method in ("lbfgs", "bfgs") else descent_solve
+    forward = bfgs_solve if plan.method in ("lbfgs", "bfgs") \
+        else (lambda g, x: descent_solve(g, x, big=big))
 
     def tangent_solve(g, y):
+        if big:
+            # custom_linear_solve gives reverse mode a transpose, which a
+            # bare while_loop does not have
+            return jax.lax.custom_linear_solve(
+                g, y, lambda mv, b: cg_direction(mv, b, 1e-10, 10 * b.size), symmetric=True)
         return min_norm(jax.jacobian(g)(y), y)
 
     if pb.cons:

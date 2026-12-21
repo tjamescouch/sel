@@ -79,3 +79,5 @@ jobs:
           tests/test_large_saddles.py tests/test_slackness.py tests/test_bilevel.py
           tests/test_compile.py tests/test_bugreport2.py tests/test_bugreport3.py
           tests/test_cheatsheet.py tests/test_rosetta.py
+          tests/test_nested_start.py tests/test_nested_saddle.py
+          tests/test_nested_matrix_free.py
