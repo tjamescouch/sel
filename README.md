@@ -4,7 +4,9 @@ A small language in which optimisation and machine-learning programs are
 written the way they are written on paper. A program states **what** is
 chosen; a separate `via` line states **how** it is solved; and every answer
 comes back as a **witness** that says how it was found and how far to trust
-it. Runs on JAX; compiles to standalone JAX. Python 3.10+.
+it. Runs on JAX; compiles to standalone JAX. Python 3.10+. Separate
+compilers take the same files to [Verilog](#compiles-to-verilog) and to
+[Metal](#compiles-to-metal).
 
 ```math
 \hat w \;=\; \arg\min_{w}\ \lVert y - Xw\rVert^2
@@ -224,6 +226,21 @@ own float answer** — and where a no-overflow
 contract can be proved, z3 proves it by induction for every in-range
 input stream. The honest coverage map of this repo's own examples is
 [generated, not claimed](https://github.com/tjamescouch/sel2rtl/blob/main/docs/slice_survey.md).
+
+## Compiles to Metal
+
+[sel2metal](https://github.com/tjamescouch/sel2metal) is a separate
+compiler and runtime for Apple Silicon, written in C++ and Objective-C++.
+It reads the same `.sel` files, emits standalone Metal Shading Language
+(`.metal`) compute shaders, and solves selections on the GPU with no
+Python and no JAX: `sel2metal run file.sel` solves and prints witnesses,
+`sel2metal emit` writes the shader. Apple GPUs have no 64-bit floats, so
+it emits either plain `float` shaders for first-order training or
+double-float (`df64`) shaders so that `lbfgs`, `newton` and constrained
+solves can converge past float32. Its examples page runs this repo's
+gallery and benchmark cases, read live from a checkout of this repo, side
+by side with the results published here. It has its own README, its own
+`THESIS.md` and its own checks; nothing in this repo tests it.
 
 ## What is guaranteed
 
