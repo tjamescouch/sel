@@ -721,24 +721,66 @@ def _descent_direction(h, gz):
     return v @ (jnp.where(keep, 1.0 / jnp.where(keep, a, 1.0), 0.0) * (v.T @ gz))
 
 
-def _descent_root(f, g, x0):
-    """Damped Newton on f (Armijo backtracking, every curvature taken as
+NESTED_DENSE_MAX = 400     # above this, a nested solve is matrix-free, as top-level newton is
+
+
+def _cg_direction(hvp, b, tol, maxiter):
+    """CG from zero on hvp(x) = b. Stops at non-positive curvature and keeps
+    the last good iterate (zero if the first direction already fails). Ours,
+    not jax.scipy's: on JAX 0.6 that one does not stop there."""
+    def go(c):
+        x, r, q, rr, k, ok = c
+        return ok & (rr > tol ** 2 * (b @ b)) & (k < maxiter)
+
+    def step(c):
+        x, r, q, rr, k, _ = c
+        hq = hvp(q)
+        curv = q @ hq
+        ok = curv > 0
+        a = jnp.where(ok, rr / jnp.where(ok, curv, 1.0), 0.0)
+        x, r = x + a * q, r - a * hq
+        r2 = r @ r
+        return x, r, r + (r2 / jnp.where(rr > 0, rr, 1.0)) * q, r2, k + 1, ok
+
+    return jax.lax.while_loop(go, step, (jnp.zeros_like(b), b, b, b @ b, 0, True))[0]
+
+
+def _spd_solve(gf, y):
+    """The tangent solve at a minimum, matrix-free. custom_linear_solve gives
+    reverse mode a transpose, which a bare while_loop does not have."""
+    return jax.lax.custom_linear_solve(
+        gf, y, lambda mv, b: _cg_direction(mv, b, 1e-10, 10 * b.size), symmetric=True)
+
+
+def _descent_root(f, g, x0, big=False):
+    return _descent_steps(f, g, x0, big)[0]
+
+
+def _descent_steps(f, g, x0, big=False):
+    """(root, steps taken). Damped Newton on f (Armijo backtracking, every curvature taken as
     positive, gradient fallback when no direction is left), so the root is a
     minimum, not any stationary point (SEL-2); the interpreter's
-    descent_solve exactly, stopping at stationarity."""
+    descent_solve exactly, stopping at stationarity. `big` takes the step by
+    conjugate gradients on Hessian-vector products: no Hessian is built."""
     ts = 2.0 ** -jnp.arange(14.0)
 
     def step(carry):
         z, _ = carry
-        gz = g(z)
-        d = _descent_direction(jax.jacobian(g)(z), gz)
+        if big:
+            # loose far from the minimum, tight near it
+            gz, hvp = jax.linearize(g, z)
+            d = _cg_direction(hvp, gz, jnp.minimum(0.1, jnp.sqrt(jnp.linalg.norm(gz))), 200)
+        else:
+            gz = g(z)
+            d = _descent_direction(jax.jacobian(g)(z), gz)
         slope = jnp.vdot(gz, d)
         d = jnp.where(slope > 0, d, gz)
         slope = jnp.where(slope > 0, slope, jnp.vdot(gz, gz))
         fz = f(z)
         cand = z - ts[:, None] * d
-        fv = jax.vmap(f)(cand)
-        ok = fv <= fz - 1e-4 * ts * slope
+        fv = jax.lax.map(f, cand) if big else jax.vmap(f)(cand)    # one at a time: memory
+        # near the minimum the decrease is below the rounding of f
+        ok = fv <= fz - 1e-4 * ts * slope + 1e-14 * (1.0 + jnp.abs(fz))
         k = jnp.argmax(ok)
         return jnp.where(jnp.any(ok), cand[k], z), carry[1] + 1
 
@@ -746,7 +788,7 @@ def _descent_root(f, g, x0):
         z, k = carry
         return (k < 40) & (jnp.linalg.norm(g(z)) > 1e-11 * (1.0 + jnp.abs(f(z))))
 
-    return jax.lax.while_loop(keep_going, step, (x0, 0))[0]
+    return jax.lax.while_loop(keep_going, step, (x0, 0))
 
 
 _INNER = []     # while solve() measures its answer: the nested solves met there
@@ -764,8 +806,10 @@ def solve_implicit(f, x0):
     damped Newton and differentiable by the implicit function theorem
     (custom_root)."""
     g = jax.grad(f)
-    z = jax.lax.custom_root(g, jnp.ravel(jnp.asarray(x0, dtype=jnp.float64)),
-                            lambda gf, x: _descent_root(f, gf, x),
+    x0 = jnp.ravel(jnp.asarray(x0, dtype=jnp.float64))
+    big = x0.size > NESTED_DENSE_MAX
+    z = jax.lax.custom_root(g, x0, lambda gf, x: _descent_root(f, gf, x, big),
+                            _spd_solve if big else
                             lambda gf, y: _min_norm(jax.jacobian(gf)(y), y))
     _note_inner(z, g, f)
     return z
