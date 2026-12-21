@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **A nested selection is no longer differentiated at a saddle.** Its forward
+  solve kept a Newton step that went downhill overall, which can still climb
+  to a maximum along one direction, and the saddle it stopped on was used as
+  the argmin with no word in the outer witness. The step now takes every
+  curvature as positive, in the interpreter and in compiled programs, so
+  answers that rested on such a saddle change. On a convex inner problem the
+  step is the same.
+- A compiled program says when an unconstrained nested solve stopped short of
+  a stationary point at the answer: `info["inner"]`, and `converged` is false.
 - **New example:** `flow`, 2D Navier-Stokes in vorticity form. Two shear
   layers roll up, pair and merge over 4,000 Runge-Kutta steps; an independent
   FFT solver agrees to 3e-4, and the viscosity is recovered from two

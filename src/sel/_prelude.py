@@ -711,17 +711,27 @@ def _newton_root(g, x0):
     return jax.lax.while_loop(keep_going, step, (x0, 0))[0]
 
 
+def _descent_direction(h, gz):
+    """|H|^-1 g: Newton where the curvature is positive, downhill where it is
+    negative, and zero along null directions. The signed inverse can go
+    downhill overall while climbing to a maximum along one direction."""
+    e, v = jnp.linalg.eigh(0.5 * (h + h.T))
+    a = jnp.abs(e)
+    keep = a > jnp.finfo(h.dtype).eps * h.shape[0] * jnp.max(a)
+    return v @ (jnp.where(keep, 1.0 / jnp.where(keep, a, 1.0), 0.0) * (v.T @ gz))
+
+
 def _descent_root(f, g, x0):
-    """Damped Newton on f (Armijo backtracking, gradient fallback when the
-    Newton direction points uphill), so the root is the minimum the eager
-    solver finds, not any stationary point (SEL-2); the interpreter's
+    """Damped Newton on f (Armijo backtracking, every curvature taken as
+    positive, gradient fallback when no direction is left), so the root is a
+    minimum, not any stationary point (SEL-2); the interpreter's
     descent_solve exactly, stopping at stationarity."""
     ts = 2.0 ** -jnp.arange(14.0)
 
     def step(carry):
         z, _ = carry
         gz = g(z)
-        d = _min_norm(jax.jacobian(g)(z), gz)
+        d = _descent_direction(jax.jacobian(g)(z), gz)
         slope = jnp.vdot(gz, d)
         d = jnp.where(slope > 0, d, gz)
         slope = jnp.where(slope > 0, slope, jnp.vdot(gz, gz))
@@ -739,14 +749,26 @@ def _descent_root(f, g, x0):
     return jax.lax.while_loop(keep_going, step, (x0, 0))[0]
 
 
+_INNER = []     # while solve() measures its answer: the nested solves met there
+
+
+def _note_inner(z, residual, fz):
+    """Record a nested solve that ran on concrete values, for solve() to
+    judge: its forward solve has an iteration limit and may stop short."""
+    if _INNER and not isinstance(z, jax.core.Tracer):
+        _INNER[-1].append((float(jnp.linalg.norm(residual(z))), float(fz(z))))
+
+
 def solve_implicit(f, x0):
     """A nested selection: argmin of smooth unconstrained f from x0, found by
     damped Newton and differentiable by the implicit function theorem
     (custom_root)."""
     g = jax.grad(f)
-    return jax.lax.custom_root(g, jnp.ravel(jnp.asarray(x0, dtype=jnp.float64)),
-                               lambda gf, x: _descent_root(f, gf, x),
-                               lambda gf, y: _min_norm(jax.jacobian(gf)(y), y))
+    z = jax.lax.custom_root(g, jnp.ravel(jnp.asarray(x0, dtype=jnp.float64)),
+                            lambda gf, x: _descent_root(f, gf, x),
+                            lambda gf, y: _min_norm(jax.jacobian(gf)(y), y))
+    _note_inner(z, g, f)
+    return z
 
 
 def solve_kkt(f, ceq, x0):
@@ -1353,6 +1375,41 @@ def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, c
     equalities alone solve by KKT, inequalities by augmented Lagrangian."""
     cx = cx or Ctx(0)
     x0, unravel = ravel_pytree(params)
+    objective, inner = _noting_inner(objective)
+    params, info = _solve(method, objective, x0, unravel, args, seed, batch, sign, cx,
+                          warmup, decay, measure, bounds, eq, ineq, curv)
+    # the objective was last measured at the answer: a nested solve that
+    # stopped short of stationarity there makes that number a different
+    # problem's, and the interpreter says so too
+    short = [gn for gn, fz in inner[0] if not grad_converged(gn, fz)]
+    if short:
+        info["converged"] = False
+        info["inner"] = ("a nested selection did not converge: gradient norm "
+                         f"{max(short):.2e} at the answer")
+    return params, info
+
+
+def _noting_inner(objective):
+    """The objective, and a box holding the nested solves of its latest
+    concrete evaluation."""
+    box = [[]]
+
+    def noting(p, c):
+        seen = []
+        _INNER.append(seen)
+        try:
+            v = objective(p, c)
+        finally:
+            _INNER.pop()
+        if not holds_trace(v):
+            box[0] = seen
+        return v
+
+    return noting, box
+
+
+def _solve(method, objective, x0, unravel, args, seed, batch, sign, cx,
+           warmup, decay, measure, bounds, eq, ineq, curv):
 
     def judged(x, info, check, where=" along the constraints"):
         """Second-order evidence at the solution, as the interpreter applies
