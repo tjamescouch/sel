@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A float32 solve is no longer refused a certificate over its own rounding.**
+  The search for a lower point next to the answer took one float32 step of
+  the objective (about 1e-7 of its size) for a way down, on some machines
+  only. A drop now has to exceed the rounding of the precision the objective
+  is computed in; in float64 nothing changes.
 - **A nested selection starts where its `via` line says.** `b via newton
   start z: 1.0` was dropped when `b` was solved inside another selection, run
   or compiled, so a problem with two basins could settle in the wrong one and

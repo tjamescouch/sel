@@ -22,14 +22,18 @@ RANDOM_DIRECTIONS = 16
 MAX_AXES = 64                      # beyond this, sample axes instead of all
 DROP_REL = 1e-5                    # a drop under this share of the local
                                    # variation is solver precision, not a refutation
+ROUNDING = 450                     # units of machine epsilon, relative to |f|: a
+                                   # smaller drop is the objective's own rounding
 
 
-def lower_point(f, residuals, x, *, hessian=None, seed=0):
+def lower_point(f, residuals, x, *, hessian=None, seed=0, eps=np.finfo(np.float64).eps):
     """A feasible point near x with a clearly lower objective, or None.
 
     f(z) -> float, the objective in minimisation form.
     residuals(z) -> (eq, ineq), feasible when |eq| ~ 0 and ineq <= 0; None
     for an unconstrained problem.
+    eps is the machine epsilon f is computed in. A float32 objective moves
+    in steps of about 1e-7 |f|, so a drop of one such step refutes nothing.
     Returns (z, f(z), f(x)) when x is refuted.
     """
     x = np.asarray(x, dtype=np.float64).ravel()
@@ -99,7 +103,7 @@ def lower_point(f, residuals, x, *, hessian=None, seed=0):
     # there: a probe that jumped a hill into the next basin refutes nothing
     for j in np.argsort(vals)[:20]:
         drop = fx - float(vals[j])
-        if not (drop > DROP_REL * spread and drop > 1e-13 * abs(fx)):
+        if not (drop > DROP_REL * spread and drop > ROUNDING * eps * abs(fx)):
             break                       # sorted: no lower candidate is left
         z, slack = pts[j], 1e-3 * drop
         path = ([fx] + [float(f(x + t * (z - x)))
