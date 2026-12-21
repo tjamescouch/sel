@@ -40,3 +40,17 @@ def test_both_sides_agree(name):
     verdict = cases.CASES[name].agree(out["sel"]["answer"], out["ref"]["answer"])
     assert verdict.startswith("agree"), verdict
     assert out["sel"]["hardware"]["jax_backend"]
+
+
+def test_the_headline_is_what_the_data_gives():
+    """The three numbers the benchmark page opens with, and the sentence the
+    top-level README carries, are generated from results.json and step.json."""
+    import bench
+    done = json.loads((BENCH / "results.json").read_text())
+    step = json.loads((BENCH / "step.json").read_text())
+    page = (BENCH / "README.md").read_text()
+    block = page.split("<!-- headline:", 1)[1].split("-->", 1)[1].split("<!-- /headline -->")[0].strip()
+    assert block == bench.headline(done, step), "run bench.py --headline and paste it between the markers"
+    assert bench.sentence(done, step) in (FILES.parent.parent / "README.md").read_text()
+    c = bench.cost(done, step)
+    assert 0 < c["startup"] < 60 and c["small"] > 0 and all(v > 0 for v in c["heavy"].values())

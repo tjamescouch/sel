@@ -3,6 +3,7 @@
     python examples/files/benchmark/bench.py              # every case, writes results.json
     python examples/files/benchmark/bench.py ring chirp   # some cases
     python examples/files/benchmark/bench.py --list       # what can be compared, and what cannot
+    python examples/files/benchmark/bench.py --headline   # the cost of the abstraction in three numbers
 
 How it is fair, and where it is not, is in README.md. In short:
 
@@ -125,8 +126,48 @@ def table(done: dict) -> str:
     return "\n".join(lines)
 
 
+def cost(done: dict, step: dict) -> dict:
+    """The three numbers the page leads with, from results.json and step.json."""
+    import statistics
+    ok = [r for r in done.values() if "error" not in r.get("sel", {"error": 1})]
+    both = [r for r in ok if "ref" in r and "error" not in r["ref"]]
+    return {"cases": len(both),
+            "startup": statistics.median(r["sel"]["cold"] - r["sel"]["warm"] for r in ok),
+            "small": statistics.median(r["sel"]["warm"] / r["ref"]["warm"] for r in both),
+            "heavy": {p: step[p]["sel_ms"] / step[p]["hand_ms"] for p in ("float64", "float32")}}
+
+
+def sentence(done: dict, step: dict) -> str:
+    """The cost of the abstraction in one sentence: the top-level README carries it."""
+    c = cost(done, step)
+    return (f"**SEL costs about {c['startup']:.1f} s to start a program, then {c['heavy']['float64']:.1f}x "
+            f"hand-written JAX on heavy work; on small problems a purpose-built solver is a median "
+            f"{c['small']:.0f}x faster.**")
+
+
+def headline(done: dict, step: dict) -> str:
+    """The cost of the abstraction as three numbers: the benchmark page opens with this."""
+    c, f64, f32 = cost(done, step), step["float64"], step["float32"]
+    return "\n".join([
+        "| what SEL costs | | how it is measured |",
+        "|---|---|---|",
+        f"| **To start a program** | **{c['startup']:.1f} s, once** | median over the {len(done)} cases of cold "
+        "minus warm: parsing, tracing and compiling |",
+        f"| **On heavy work** | **{c['heavy']['float64']:.1f}x hand-written JAX** | one training step of the "
+        f"stories transformer: {f64['sel_ms']:.0f} ms against {f64['hand_ms']:.0f} ms in float64, and "
+        f"{f32['sel_ms']:.0f} against {f32['hand_ms']:.0f} ({c['heavy']['float32']:.1f}x) in float32 |",
+        f"| **On small problems** | **{c['small']:.0f}x a purpose-built solver** | median warm ratio over the "
+        f"{c['cases']} cases; most take the reference milliseconds, and there SEL's fixed work per solve "
+        "(a general method, then its checks) is nearly all of its time |"])
+
+
 def main(argv):
     import cases
+    if argv[:1] in (["--headline"], ["--sentence"]):
+        done = json.loads((here / "results.json").read_text())
+        step = json.loads((here / "step.json").read_text())
+        print(headline(done, step) if argv[0] == "--headline" else sentence(done, step))
+        return
     if argv[:1] == ["cell"]:
         print(json.dumps(cell(argv[1], argv[2])))
         return

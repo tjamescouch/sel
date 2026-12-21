@@ -73,7 +73,7 @@ every character of a test window into training.
 
 `SEL_F32=1 python examples/files/stories/run.py` runs the identical program in
 single precision: half the memory (3.3 GB peak instead of 6.2), 1.8 times the
-step speed (151 vs 278 ms/step; 7.5 minutes of training against 13), and every
+step speed (152 vs 274 ms/step; 7.5 minutes of training against 13), and every
 witness stamps `[float32]` so the regime is never silent. The cost,
 measured -- same seeds, same data order:
 
@@ -95,10 +95,11 @@ float64, from the float32 parameters): agreement lands near 2e-8 instead of
 ## Against writing it by hand
 
 The same architecture hand-written in idiomatic JAX -- attention as batched
-einsums, [`hand_jax.py`](hand_jax.py) -- steps at 123 ms in float32 and 216
-in float64 on this machine; sel steps at 151 and 278, between 1.2 and 1.3
+einsums, [`hand_jax.py`](hand_jax.py) -- steps at 122 ms in float32 and 214
+in float64 on this machine; sel steps at 152 and 274, between 1.2 and 1.3
 times the hand-written time. Measured 2026-12-21 on an M3 Ultra,
-JAX 0.10.2, warm, as the difference between a 250-step and a 50-step run.
+JAX 0.10.2, warm, as the difference between a 250-step and a 50-step run,
+by [`step_time.py`](step_time.py).
 
 An earlier version of this page had sel at 124 and 250, level with the
 hand-written code. Measured the way it is here, the commit that recorded

@@ -178,7 +178,8 @@ window/level, volumes you can scrub cut by cut.
 **[example gallery](examples/README.md)**, each with its picture and the
 independent check it carries.
 
-How fast is it? **[The benchmark](examples/files/benchmark/README.md)**
+How fast is it? **SEL costs about 1.8 s to start a program, then 1.3x hand-written JAX on heavy work; on small problems a purpose-built solver is a median 96x faster.**
+**[The benchmark](examples/files/benchmark/README.md)**
 times each example's SEL solve against its own reference on the same
 machine, and says which comparisons are fair and why the rest are not.
 

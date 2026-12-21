@@ -5,11 +5,29 @@ loop that solves the same problem, so the example can prove SEL's answer
 right. This page times the two against each other, on the same machine,
 and says plainly where the comparison is not fair and why.
 
+## The cost of the abstraction, in three numbers
+
+<!-- headline: python examples/files/benchmark/bench.py --headline -->
+| what SEL costs | | how it is measured |
+|---|---|---|
+| **To start a program** | **1.8 s, once** | median over the 30 cases of cold minus warm: parsing, tracing and compiling |
+| **On heavy work** | **1.3x hand-written JAX** | one training step of the stories transformer: 274 ms against 214 ms in float64, and 152 against 122 (1.3x) in float32 |
+| **On small problems** | **96x a purpose-built solver** | median warm ratio over the 30 cases; most take the reference milliseconds, and there SEL's fixed work per solve (a general method, then its checks) is nearly all of its time |
+<!-- /headline -->
+
+SEL's cost is mostly fixed, per program and per solve, so one ratio cannot
+describe it: it is small beside heavy work and large beside a millisecond.
+The heavy-work figure is one program,
+[`stories`](../stories/README.md#against-writing-it-by-hand), timed by
+`examples/files/stories/step_time.py` into `step.json`; the other two come
+from the table below. A test keeps this block equal to what the data gives.
+
 ```
 python examples/files/benchmark/bench.py              # every case (about 20 minutes); writes results.json
 python examples/files/benchmark/bench.py ring chirp   # some cases
 python examples/files/benchmark/bench.py --table      # results.json as the table below
 python examples/files/benchmark/bench.py --list       # what is compared, and what is not
+python examples/files/benchmark/bench.py --headline   # the three numbers above
 ```
 
 ## How it is measured
