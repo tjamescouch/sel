@@ -15,6 +15,7 @@ BOUNDARIES = {"rigid": "two solid plates", "half": "one solid, one free", "free"
 NEAR = np.array([-0.02, -0.01, 0.0, 0.01, 0.02])        # around each critical wavenumber
 CURVE = np.linspace(1.4, 5.4, 9)
 RAYLEIGH = (2000, 3000, 5000, 10000)
+AMPLITUDES = (200.0, 100.0, 50.0, 400.0)                 # of the starting roll, tried in turn
 
 
 def put(src, old, new):
@@ -34,14 +35,20 @@ def threshold(src, kind, a):
     return 1 / float(w.objective) ** 2
 
 
-def roll(src, ra, start=None):
+def roll(src, ra, start=None, amplitudes=AMPLITUDES):
     """One steady roll at Rayleigh number ra. No flow at all solves the same
-    equations exactly, at every Ra, and Newton can land on it. So a start is
-    only accepted if the answer carries heat: the neighbouring roll first,
-    then the program's own guess."""
-    for s in ([start] if start else []) + [None]:
-        p = sel.Program(put(src, "Ra = 2000.0", f"Ra = {float(ra)!r}"))
-        w = p.run("roll", start=s) if s else p.run("roll")
+    equations exactly, at every Ra, and Newton can land on it: which start
+    does differs between JAX versions. So an answer is only accepted if it
+    carries heat. The neighbouring roll is tried first, then the program's
+    own guess at each of several sizes."""
+    tries = ([dict(start=start)] if start else []) + [dict(amplitude=a) for a in amplitudes]
+    nu = float("nan")
+    for t in tries:
+        text = put(src, "Ra = 2000.0", f"Ra = {float(ra)!r}")
+        if "amplitude" in t:
+            text = put(text, "0 - 200.0 (m = 1)", f"0 - {float(t['amplitude'])!r} (m = 1)")
+        p = sel.Program(text)
+        w = p.run("roll", start=t["start"]) if "start" in t else p.run("roll")
         nu = float(p.eval("nusselt"))
         if w.converged and nu > 1.01:
             return dict(ra=ra, nu=nu, residual=float(w.objective), w=w,

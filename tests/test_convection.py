@@ -13,14 +13,16 @@ HERE = pathlib.Path(__file__).resolve().parent.parent / "examples" / "files" / "
 @pytest.fixture(scope="module")
 def ex():
     sys.path.insert(0, str(HERE))
+    saved = sys.modules.pop("reference", None)           # other examples have a `reference` too
     try:
         spec = importlib.util.spec_from_file_location("convection_run", HERE / "run.py")
         run = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(run)
-        import reference
-        return run, reference
+        return run, sys.modules.pop("reference")
     finally:
         sys.path.remove(str(HERE))
+        if saved is not None:
+            sys.modules["reference"] = saved
 
 
 def test_the_reference_knows_the_textbook_values(ex):
@@ -63,9 +65,12 @@ def test_rolls_carry_the_published_heat(ex):
     assert out["rolls"][0]["residual"] < 1e-8                              # a root at Ra = 2,000
 
 
-def test_no_flow_is_refused(ex, monkeypatch):
-    """The fluid at rest solves the equations too; run.roll must not return it."""
+def test_no_flow_is_refused(ex):
+    """The fluid at rest solves the equations too; run.roll must not return
+    it. Started exactly there, Newton has nowhere to go."""
     run, _ = ex
-    src = run.setup()["rolls"].replace("0 - 100.0 (m = 1)", "0 - 0.0 (m = 1)")   # a start with no motion
+    src = run.setup()["rolls"]
+    shape = np.asarray(run.roll(src, 2000)["start"]["X"]).shape
+    rest = {"X": np.zeros(shape), "Y": np.zeros(shape)}
     with pytest.raises(AssertionError, match="no-flow"):
-        run.roll(src, 3000)
+        run.roll(src, 3000, start=rest, amplitudes=())

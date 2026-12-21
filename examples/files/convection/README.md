@@ -83,9 +83,12 @@ divided by conduction alone.
 - **No flow is also a solution.** A fluid at rest satisfies both equations
   exactly at every Ra, and Newton can land there: the witness then says
   converged, with a residual near 1e-30 and Nu = 1. Which start finds the
-  roll has differed between machines and JAX versions. `run.py` therefore
-  accepts an answer only if it carries heat, trying the neighbouring roll
-  first and the program's own guess second, and fails loudly otherwise.
+  roll differs between JAX versions, with no pattern: at Ra = 2,000 a
+  starting roll of size 100 finds the roll under JAX 0.10.2 and the fluid at
+  rest under 0.12.2, and at Ra = 10,000 size 50 does the opposite. `run.py`
+  therefore accepts an answer only if it carries heat. It tries the
+  neighbouring roll first, then the program's own guess at four sizes, and
+  fails loudly if none works.
 - **Converged is not solved.** At Ra = 10,000 the witness says converged with
   a residual of 2.1e-3: a minimum of the residual at this resolution, not a
   root. Raise `M`, `N`, `J` and `I` together before going higher.
