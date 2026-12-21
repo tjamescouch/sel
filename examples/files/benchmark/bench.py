@@ -96,7 +96,7 @@ def _ratio(a, b):
     if not a or not b:
         return "—"
     r = a / b
-    return f"{r:.0f}x" if r >= 10 else f"{r:.1f}x" if r >= 1 else f"{r:.2f}x (SEL {1 / r:.0f}x faster)"
+    return f"{r:.0f}x" if r >= 10 else f"{r:.1f}x" if r >= 1 else f"{r:.2f}x (SEL {1 / r:.{0 if 1 / r >= 2 else 1}f}x faster)"
 
 
 def table(done: dict) -> str:

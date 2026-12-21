@@ -64,6 +64,7 @@ Measured on Apple M3 Ultra (32 cores), Darwin 27.3.0 (arm64); Python 3.11.9, JAX
 | swarm | 8 agents, 24 steps, collision-free (368 unknowns, ~700 constraints) | 9.97 s | 1.86 s | 0.96 s | 0.74 s | 2.5x | agree: max abs diff 5.6e-12 (tol 2e-06) |
 | transport | entropic optimal transport, 2200 x 1800 points | 2.82 s | 0.99 s | 35 s | 35 s | 0.03x (SEL 35x faster) | agree: max abs diff 3.4e-09 (tol 1e-07) |
 | turing | Gray-Scott reaction-diffusion, 128x128, 400 explicit steps | 2.54 s | 1.53 s | 0.28 s | 53 ms | 29x | agree: max abs diff 3.2e-15 (tol 1e-11) |
+| flow * | 2-D Navier-Stokes, two shear layers, 256x256, 500 Runge-Kutta steps (to t = 5) | 7.11 s | 4.85 s | 5.79 s | 5.53 s | 0.88x (SEL 1.1x faster) | agree: relative difference 5.5e-05 (tol 1e-03) |
 | video | Horn-Schunck optical flow, one frame pair (73,728 unknowns) | 3.83 s | 2.96 s | 0.44 s | 0.22 s | 14x | agree: max abs diff 2.5e-04 (tol 1e-03) |
 | schmitt * | switching waveform of a comparator and a Schmitt trigger | 11 s | 9.72 s | 0.30 s | 79 ms | 122x | agree: max abs diff 1.5e-02 (tol 5e-02) |
 | denoise | total-variation denoising, 48x48 image | 1.92 s | 0.18 s | 0.24 s | 16 ms | 12x | agree: max abs diff 4.5e-07 (tol 5e-03) |
@@ -89,8 +90,8 @@ answer; the notes below say how.
 - **A fixed cost of 1 to 2 seconds per program, cold.** On problems that take
   scipy a millisecond (ring, lqr, chirp, arbitrage, momentum) this is nearly
   all of SEL's time: parsing, tracing, compiling, and the checks.
-- **Warm, SEL is slower on most problems:** the median warm ratio is 107x,
-  and the median cold ratio 12x. Most references are specialised: a
+- **Warm, SEL is slower on most problems:** the median warm ratio is 98x,
+  and the median cold ratio 11x. Most references are specialised: a
   tridiagonal eigensolver (bell, double-well), a Riccati recursion (lqr),
   shooting in one dimension (blowup), two root-finds on reaction extents
   (reforming), or an explicit time-stepper (pendulum, maxwell). SEL states
@@ -106,6 +107,9 @@ answer; the notes below say how.
   (the same 500-step recurrence, 80 ms against 0.9 ms warm) and turing
   (the same explicit steps, 29x; its warm rows build the program again,
   because SEL keeps the values it has evaluated).
+- **Where the work is dense matrix products, there is no gap:** flow, 500
+  Runge-Kutta steps of 2-D Navier-Stokes, takes SEL 4.8 s warm and a numpy
+  FFT solver 5.5 s. The two use different methods for the same flow.
 
 ## Where a fair timing is not possible
 
@@ -170,6 +174,7 @@ answer; the notes below say how.
 - **swarm**: the example's small instance, the one SLSQP can do; the 24-agent flagship has no reference.
 - **transport**: SEL's plan selection against log-domain Sinkhorn in numpy (tol 1e-12); stopping rules differ, and the problem is memory-bound, so a GPU helps SEL most here.
 - **turing**: identical arithmetic (explicit Euler, sparse Laplacian); SEL runs it as a scan. The cleanest measure of what the abstraction costs. SEL keeps evaluated values, so each WARM repetition builds the program again and pays its tracing.
+- **flow**: the same flow, time step and Runge-Kutta scheme by two methods: SEL multiplies by a 171-mode cosine and sine basis and keeps all 500 steps; numpy uses FFTs and the flux form and keeps one. The example's own test at t = 5 (1e-3, of time-step error); its full run is 4,000 steps. SEL keeps evaluated values, so each WARM repetition builds the program again and pays its tracing.
 - **video**: the same quadratic; scipy conjugate gradients (rtol 1e-9).
 - **schmitt**: SEL fits each waveform as a whole function (the trigger staged from the plain one); the reference integrates both with RK45 (rtol 1e-10). Agreement is 0.05 V.
 - **denoise**: the same objective; scipy L-BFGS-B with a hand-written numpy gradient (ftol 1e-13).
