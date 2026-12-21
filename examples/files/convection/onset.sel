@@ -1,0 +1,14 @@
+a = 3.0
+gain(w, th) = int[z: 0..1] 2 w(z) th(z)
+loss(w, th) = int[z: 0..1] (('[z] ('[z] w(z)))^2 / a^2 + 2 ('[z] w(z))^2 + a^2 w(z)^2 + ('[z] th(z))^2 + a^2 th(z)^2)
+
+wall(p)  = \z. z^2 (1 - z)^2 p(z)
+slip(p)  = \z. z (1 - z) p(z)
+mixed(p) = \z. z^2 (1 - z) p(z)
+
+rigid = @[p1: R -> R, q1: R -> R] -gain(wall(p1), slip(q1)) st loss(wall(p1), slip(q1)) = 1
+rigid via eigen disc p1: cheb(16), q1: cheb(16) quad 40
+half  = @[p2: R -> R, q2: R -> R] -gain(mixed(p2), slip(q2)) st loss(mixed(p2), slip(q2)) = 1
+half  via eigen disc p2: cheb(16), q2: cheb(16) quad 40
+free  = @[p3: R -> R, q3: R -> R] -gain(slip(p3), slip(q3)) st loss(slip(p3), slip(q3)) = 1
+free  via eigen disc p3: cheb(16), q3: cheb(16) quad 40

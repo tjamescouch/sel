@@ -649,6 +649,7 @@ NOT_COMPARED = {
     "bilevel": "the reference minimises a closed-form ridge solution; the other two parts are closed forms",
     "catenoid": CLOSED,
     "choreo": CHECKS + " (it integrates Newton's equations from SEL's orbit)",
+    "convection": "the onset reference is a collocation eigenproblem solved at the same 42 wavenumbers, and the rolls have no independent solver: they are checked by an identity and published values",
     "codec": "the reference is a different method (PCA, JPEG) on the same image, not the same training problem",
     "color": CLOSED + " (a 4x4 linear solve, valid because the bounds are inactive)",
     "compiled": "not an example: the generated JAX for programs.sel and learning.sel",
