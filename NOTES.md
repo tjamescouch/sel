@@ -1221,6 +1221,14 @@ print(to_unicode(tree))   # argmin ‖y - X ?w‖^2 + l ‖w‖^2
 
 ## Where the transformer's fixed start-up goes (2026-12-19)
 
+**Update 2026-12-20: `tax.py`'s two clocks now cover the same things, and it
+reads 1.3x.** The twin's clock started after JAX was imported and SEL's
+before, so SEL alone was charged about 0.7 s of import. Each clock now
+covers its side's imports, building and training; reading the data is still
+charged to SEL only. Three rounds: 1.29x, 1.30x, 1.33x (2.5 s against
+1.9 s), where the old clocks read 1.91x the same day. Nothing in SEL got
+faster in this change.
+
 **Update 2026-12-20: with `SEL_CACHE` set, a repeat run takes 0.93 s.** About
 half of a cold run is XLA compiling (0.94 s of 1.93 s in the table of the
 day before), and JAX can keep that on disk. Three fresh processes each, the

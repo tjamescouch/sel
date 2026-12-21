@@ -17,23 +17,33 @@ from sel.data, so neither side's test tokens leak into training).
 Timing is honest about jit caches: every cell runs in its own fresh
 process (an in-process rerun reuses jax's compile cache and flatters
 whichever side runs second).
+Each side's clock covers everything a user waits for: importing its
+libraries (JAX, and for SEL, sel), building, training. Until 2026-12-20
+the twin's clock started after JAX was imported and SEL's before, which
+charged SEL alone about half a second. Reading the data is charged to SEL
+only: the twin borrows SEL's split, so that time is not its own.
 Two step counts per side separate the FIXED cost (load + trace +
 compile + the witness's full-batch measurement) from the MARGINAL
 cost per training step. Both sides train inside one compiled loop.
 The end-to-end ratio at the example's own 500 steps is the user's
 experience of it. A cell's time is the faster of two runs.
 
-Measured 2026-12-19 (M-series laptop, cold processes, three rounds):
-about 2.1x end to end at 500 steps (2.8s against 1.3s), which misses
-the 1.5x bar. Most of that is 1.5s of fixed cost. A step costs SEL
-about 1.3x the twin's (0.29 ms against 0.23 ms; from 1.2x to 1.5x
-between rounds, so no bar is claimed for it). An earlier version of this file called the twin's step from a
-Python loop and reported 0.68x: that difference was the loop's
-dispatch, not anything SEL does faster.
+Measured 2026-12-20 (Apple M3 Ultra, JAX 0.10.2, cold processes, three
+rounds): 1.29x, 1.30x and 1.33x end to end at 500 steps (2.5s against
+1.9s), inside the 1.5x bar. A step costs SEL about 1.25x the twin's
+(0.29 ms against 0.23 ms; 1.21x to 1.28x between rounds, so no bar is
+claimed for it). With SEL_CACHE set, a later run takes 1.6s to 1.7s,
+0.83x to 0.88x of the twin's; that is reported, not the bar, since the
+twin keeps no cache. With the uneven clocks this file read 1.91x the
+same day (2.4s against 1.2s). An earlier version called the twin's step
+from a Python loop and reported 0.68x a step: that difference was the
+loop's dispatch, not anything SEL does faster.
 """
+import os
 import pathlib
 import subprocess
 import sys
+import tempfile
 import time
 
 import numpy as np
@@ -59,10 +69,13 @@ def data_splits():
 
 # ------------------------------------------------------- the jax twin
 def _twin_cell(steps: int, seed: int):
+    t_import = time.perf_counter()
     import jax
     import jax.flatten_util
     import jax.numpy as jnp
+    t_import = time.perf_counter() - t_import
 
+    # the split is SEL's, so reading it is not charged to the twin
     xs_tr, ys_tr, xs_te, ys_te = data_splits()
     t0 = time.perf_counter()
 
@@ -123,7 +136,7 @@ def _twin_cell(steps: int, seed: int):
     (flat, _, _), _ = jax.jit(lambda c: jax.lax.scan(
         step, c, jnp.arange(1, steps + 1)))((flat, zeros, zeros))
     flat.block_until_ready()
-    secs = time.perf_counter() - t0
+    secs = time.perf_counter() - t0 + t_import
     p = unravel(flat)
     lo = float(jnp.mean(jax.vmap(
         lambda x, y: window_loss(p, x, y))(jnp.asarray(xs_te),
@@ -132,8 +145,8 @@ def _twin_cell(steps: int, seed: int):
 
 
 def _sel_cell(steps: int):
-    import sel
     t0 = time.perf_counter()
+    import sel
     p = sel.load(here / "transformer.sel")
     p.run("fit", via=f"adam({LR}, {steps}) batch {BATCH}")
     secs = time.perf_counter() - t0
@@ -141,13 +154,14 @@ def _sel_cell(steps: int):
     return secs, lo
 
 
-def _cell(args, runs=1):
+def _cell(args, runs=1, env=None):
     """A fresh-process measurement, printed as 'secs loss'; the faster of
     `runs`, since another program's load only ever adds time."""
     if runs > 1:
-        return min(_cell(args) for _ in range(runs))
+        return min(_cell(args, env=env) for _ in range(runs))
     out = subprocess.run([sys.executable, str(here / "tax.py"), *args],
-                         capture_output=True, text=True, check=True)
+                         capture_output=True, text=True, check=True,
+                         env=None if env is None else {**os.environ, **env})
     secs, lo = out.stdout.strip().split()[-2:]
     return float(secs), float(lo)
 
@@ -161,6 +175,12 @@ def main():
     band = [twin5[1]] + [_cell(["cell", "twin", str(STEPS), str(s)])[1]
                          for s in (1, 2)]
 
+    # not the bar: a later run of the same program, with SEL keeping its
+    # compiled code on disk (SEL_CACHE). The twin has no such cache.
+    with tempfile.TemporaryDirectory() as cache:
+        _cell(["cell", "sel", str(STEPS)], env={"SEL_CACHE": cache})
+        again = _cell(["cell", "sel", str(STEPS)], 2, env={"SEL_CACHE": cache})
+
     sel_marg = (self_[0] - sel5[0]) / (STEPS_FAR - STEPS)
     twin_marg = (twinf[0] - twin5[0]) / (STEPS_FAR - STEPS)
     r_end = sel5[0] / twin5[0]
@@ -170,12 +190,15 @@ def main():
           f"{max(band):.4f}] over 3 seeds")
     print(f"end-to-end at {STEPS} steps: SEL {sel5[0]:.1f}s vs twin "
           f"{twin5[0]:.1f}s -> {r_end:.2f}x (THESIS T5 bar: 1.5x)")
+    print(f"a later run with SEL_CACHE set: SEL {again[0]:.1f}s "
+          f"-> {again[0] / twin5[0]:.2f}x (reported, not the bar)")
     print(f"marginal per step: SEL {1e3 * sel_marg:.2f} ms vs twin "
           f"{1e3 * twin_marg:.2f} ms -> {r_marg:.2f}x")
     print(f"fixed cost: SEL {sel5[0] - STEPS * sel_marg:.1f}s vs twin "
           f"{twin5[0] - STEPS * twin_marg:.1f}s "
           "(load + trace + compile + the witness's full-batch measure)")
     return {"sel_loss": sel5[1], "band": band, "end_ratio": r_end,
+            "again_ratio": again[0] / twin5[0],
             "marginal_ratio": r_marg}
 
 

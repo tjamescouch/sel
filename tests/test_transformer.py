@@ -64,9 +64,9 @@ def test_no_tax_for_being_declarative():
     """sel2rtl THESIS.md T5: the SEL transformer against a hand-written
     jax.numpy twin, same task, same seed policy. Pins the held-out
     loss inside the twin's own seed spread. The timings are printed,
-    not claimed: 500 steps take about 2.1x the twin's time, over the
-    1.5x bar, and a step about 1.3x, anywhere from 1.2x to 1.5x between
-    rounds. (A 1.5x bar on the step stood here while the twin paid for a
+    not claimed: with both clocks covering their imports, 500 steps take
+    about 1.3x the twin's time, inside the 1.5x bar, and a step about
+    1.25x. (A 1.5x bar on the step stood here while the twin paid for a
     Python loop; it was the loop that kept SEL under it.) What is left
     is a guard against a step that becomes several times slower."""
     spec = importlib.util.spec_from_file_location("tax", EX / "tax.py")
