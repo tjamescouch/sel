@@ -72,6 +72,34 @@ def blocked_hessian(F, z):
     return A
 
 
+# A problem is compact when its Hessian, every column at once, is a few
+# megabytes. Only those are compiled whole. Compiling a large one whole was
+# tried (21 Dec 2026) and is far worse than calling it eagerly: an orbital
+# with a million quadrature points went from 3.7 GB and 28 s to 75 GB and
+# 109 s, and a 4096-unknown box from 1.9 GB to 29 GB.
+EIGEN_COMPACT = 4_000_000       # unknowns x the largest array inside the objective or constraints
+
+
+def _compact(fns, z):
+    """Whether every function's largest array (inputs it closes over
+    included), times the number of unknowns, stays under EIGEN_COMPACT.
+    Found by tracing, which runs nothing. False when that cannot be told."""
+    def sizes(jaxpr):
+        for v in jaxpr.constvars:
+            yield int(np.prod(v.aval.shape))
+        for eqn in jaxpr.eqns:
+            for v in eqn.outvars:
+                yield int(np.prod(v.aval.shape))
+            for sub in jaxprs_in_params(eqn.params):
+                yield from sizes(sub)
+    try:
+        from jax.extend.core import jaxprs_in_params
+        peak = max(max(sizes(jax.make_jaxpr(f)(z).jaxpr), default=1) for f in fns)
+    except Exception:
+        return False
+    return z.size * peak <= EIGEN_COMPACT
+
+
 def _objective_hessian(F, z):
     if z.size <= EIGEN_ONE_PASS:
         return np.asarray(jax.hessian(F)(z), dtype=np.float64)
@@ -115,11 +143,22 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
     if n_ineq:
         raise _shape_error(label, "it has inequality constraints")
     z = jnp.zeros((n,), dtype=jnp.float64)
+    # A compact problem is compiled whole: the objective with its gradient and
+    # Hessian as one function, the constraints with theirs as another. Called
+    # eagerly, every operation inside them is a compilation of its own: a
+    # 32-unknown program made 506 of them, 20 of its 30 seconds.
+    compact = _compact((F, REQ), z)
+    if compact:
+        F, REQ = jax.jit(F), jax.jit(REQ)
 
     # ---- the objective: f(x) = 1/2 x^T A x, verified not assumed
-    f0 = float(F(z))
-    g0 = np.asarray(jax.grad(F)(z), dtype=np.float64)
-    A = _objective_hessian(F, z)
+    if compact:
+        f0, g0, A = jax.jit(lambda v: (F(v), jax.grad(F)(v), jax.hessian(F)(v)))(z)
+        f0, g0, A = float(f0), np.asarray(g0, dtype=np.float64), np.asarray(A, dtype=np.float64)
+    else:
+        f0 = float(F(z))
+        g0 = np.asarray(jax.grad(F)(z), dtype=np.float64)
+        A = _objective_hessian(F, z)
     A = 0.5 * (A + A.T)
     sA = float(np.max(np.abs(A))) if A.size else 0.0
     if sA == 0.0 or not np.isfinite(sA):
@@ -142,8 +181,12 @@ def eigen_solve(F, REQ, n_ineq, x0, label):
     if m == 0:
         raise _shape_error(label, "it has no constraints, so the minimum is v = 0; "
                                   "eigen needs the unit norm st <quadratic> = 1")
-    J0 = np.atleast_2d(np.asarray(jax.jacobian(REQ)(z), dtype=np.float64)).reshape(m, n)
-    Hc = _constraint_hessians(REQ, z, m)
+    if compact:
+        J0, Hc = jax.jit(lambda v: (jax.jacobian(REQ)(v), jax.hessian(REQ)(v)))(z)
+        Hc = list(np.asarray(Hc, dtype=np.float64).reshape(m, n, n))
+    else:
+        J0, Hc = jax.jacobian(REQ)(z), _constraint_hessians(REQ, z, m)
+    J0 = np.atleast_2d(np.asarray(J0, dtype=np.float64)).reshape(m, n)
     for k in range(2):
         xp = jax.random.normal(jax.random.fold_in(key, 7 + k), (n,), dtype=jnp.float64)
         xq = np.asarray(xp)
