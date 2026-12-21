@@ -819,6 +819,17 @@ def newton(fun, x0, max_iter: int = 100, params=(), compiled=None):
     info = {"iterations": it, "converged": converged, "grad_norm": gn}
     if Hconst is not None:
         info["hessian"] = np.asarray(Hconst)   # constant, so exact at the solution too
+    if not converged and not big and it >= max_iter:
+        # out of steps: say how unevenly the unknowns are scaled, the usual
+        # cause. The Hessian's diagonal is each unknown's own curvature; when
+        # it spans many decades the line search crawls along the stiff ones.
+        try:
+            d = np.abs(np.diag(np.asarray(H(x), dtype=np.float64)))
+            d = d[np.isfinite(d) & (d > 0)]
+            if d.size > 1:
+                info["scale_spread"] = float(d.max() / d.min())
+        except Exception:
+            pass
     return x, info
 
 

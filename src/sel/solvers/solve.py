@@ -657,6 +657,7 @@ def _equation_evidence(ev, node, env):
     return entries, ("; " + "; ".join(frags) if frags else "")
 
 
+SCALE_SPREAD_NOTE = 1e8        # Hessian diagonal, largest over smallest: past this, say so
 PROBE_MAX = 2000                # unknowns; the probe is ~200 + 8n evaluations
 
 
@@ -1143,6 +1144,10 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
     except Exception:
         residuals, res_note = [], ""
     note += res_note
+    if info.get("scale_spread", 0.0) >= SCALE_SPREAD_NOTE:
+        note += (f"; newton ran out of steps and the unknowns are unevenly scaled: their curvatures "
+                 f"span a factor of {info['scale_spread']:.0e}. Measure each unknown in units that "
+                 "make it of size one")
     return Witness(label=label, kind=node.kind, values=values, value=value, objective=objective,
                    violation=info["violation"], method=describe(method, plan),
                    iterations=info["iterations"], converged=info["converged"],
