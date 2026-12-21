@@ -8,6 +8,7 @@ import jax.scipy.optimize
 import jax.scipy.sparse.linalg
 import numpy as np
 from jax.flatten_util import ravel_pytree
+from .. import _maps
 from .. import nodes as N
 from .._prelude import SADDLE_DENSE_MAX, SEARCHED_NOTE, UNCHECKED_NOTE, gradient_and_hessian, second_order  # single-sourced: the compiler inlines the same code
 from ..evaluator import Let, group_defs, poison, push_where, src, walk
@@ -70,6 +71,8 @@ def solve(ev, sel: Selection, via=None, fresh: bool = False, start: dict | None 
     do not solve: measure and judge its point in the precision in force."""
     if sel.witness is not None and via is None and not fresh:
         return sel.witness
+    if _DEPTH[0] == 0 and not ev.tracing:
+        _maps.relieve()                   # a long sweep must not run the process out of memory maps
     _DEPTH[0] += 1
     _CONSTRAINED.append(False)
     try:
