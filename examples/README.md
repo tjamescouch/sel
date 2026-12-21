@@ -23,6 +23,10 @@ drawn from the solved program. A folder holds `<name>.sel` (the program),
 single copy of that independent check, `README.md`, and the picture. Click
 through for the program and the story.
 
+How fast is it? **[The benchmark](files/benchmark/README.md)** times each
+example's SEL solve against its own reference on the same machine, says
+which comparisons are fair and why the rest are not, and names the hardware.
+
 Drawing needs matplotlib 3.10 or later: hydrogen and maxwell use its
 `berlin` colours.
 
