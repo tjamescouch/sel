@@ -176,6 +176,10 @@ window/level, volumes you can scrub cut by cut.
 **[example gallery](examples/README.md)**, each with its picture and the
 independent check it carries.
 
+How fast is it? **[The benchmark](examples/files/benchmark/README.md)**
+times each example's SEL solve against its own reference on the same
+machine, and says which comparisons are fair and why the rest are not.
+
 ## Compiles to standalone JAX
 
 ```
@@ -204,12 +208,15 @@ A SEL recurrence is already a register update, and
 fixed-point Verilog by reading the `.sel` file's own syntax tree — no
 per-model code. Two modes: **post-training**, where a selection is solved
 in SEL and the witness's values (gains, filter taps, identified state-space
-matrices — scalars, vectors or matrices) are baked into the datapath as
-constants; and **pre-training**, where the gradient-descent step is itself
-a recurrence in the program, so the weights are registers and the chip
-keeps learning. Value-level vectors (`w[t-1]` carrying a `[4]`), dot
-products, constant matrices applied by juxtaposition, sums, deep lags of
-streams and `relu` all lower; what cannot be compiled is refused by name.
+matrices, a trained table) are baked into the datapath as constants; and
+**pre-training**, where the chip keeps learning: sel2rtl derives the update
+from the program's own `@[...] E (...)` objective (a gradient step, a
+projected step under box constraints, dual ascent under affine ones, or a
+closed form where one exists), so the weights are registers or a block RAM.
+Recurrences, vectors and matrices, attention maps, table reads and
+`relu`, `sqrt`, `exp`, division and `norm` all lower; a schedule in a
+sidecar file runs the same program on a few shared multipliers; what
+cannot be compiled is refused by name.
 Every build is held to an exact integer reference bit-for-bit in
 [Icarus](https://steveicarus.github.io/iverilog/) and
 [owaveform](https://github.com/tjamescouch/owaveform), **and to SEL's
@@ -226,6 +233,8 @@ input stream. The honest coverage map of this repo's own examples is
   (`numpy.linalg.lstsq`, closed forms, RK45, scipy, count models).
 * Compiled and interpreted runs match to machine precision, stochastic
   training included.
+* A float32 run says so on its witness and skips the curvature check; `certify: f64`
+  re-judges the float32 answer once in float64 without moving it.
 * Memory is bounded: large expectations evaluate in chunks with activations
   recomputed in the backward pass (`SEL_CHUNK` sets the chunk size;
   `SEL_F32=1` switches to single precision).
@@ -237,3 +246,4 @@ input stream. The honest coverage map of this repo's own examples is
 * [NOTES.md](NOTES.md) — design notes and release history: what runs and how
   it is checked, how the runtime works, the front end and REPL, repository
   layout, and the rules the implementation settled.
+* [CHANGELOG.md](CHANGELOG.md) — what changed in each release since 1.0.

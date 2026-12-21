@@ -94,6 +94,8 @@ python -m sel run examples/files/programs.sel osc --data examples/files/data.npz
 
 ## Release notes
 
+These notes run to v0.9. Releases since then are in [CHANGELOG.md](CHANGELOG.md).
+
 ### v0.2 additions
 
 * **Continuous distributions.** `N`, `N(mu, s)`, `U(a, b)` (integers give an
