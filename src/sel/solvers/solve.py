@@ -693,7 +693,21 @@ def _squares_verdict(ev, node, env, pb, method, info, residuals, fx, Fval, x0):
                           else " -- a best fit, not a solution of them"))
 
 
-PROBE_MAX = 2000                # unknowns; the probe is ~200 + 8n evaluations
+PROBE_MAX = 2000                # unknowns, where there are equality constraints: the
+                                # probe then needs their Jacobian, 2n evaluations and
+                                # an n-by-n factorisation. Without them it is made at
+                                # every size, for a few hundred evaluations.
+
+
+def _has_equalities(pb, Rval, x) -> bool:
+    """Does this problem have equality constraints? (If that cannot be told,
+    yes: the probe is then not made above PROBE_MAX.)"""
+    if not pb.cons:
+        return False
+    try:
+        return bool(np.size(Rval(jnp.asarray(x, dtype=jnp.float64))[0]))
+    except Exception:
+        return True
 
 
 def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
@@ -1009,7 +1023,8 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
     # the tests above pass at a non-optimum (tolerances in small units,
     # inflections, bounds without multipliers) leaves one there.
     if (method in GRADIENT_METHODS and method not in STOCHASTIC and not kinks
-            and info.get("converged") and np.isfinite(fx) and 0 < np.size(x) <= PROBE_MAX):
+            and info.get("converged") and np.isfinite(fx) and 0 < np.size(x)
+            and (np.size(x) <= PROBE_MAX or not _has_equalities(pb, Rval, x))):
         try:
             fv = lambda z: float(Fval(jnp.asarray(z, dtype=jnp.float64)))
             rv = ((lambda z: Rval(jnp.asarray(z, dtype=jnp.float64))) if pb.cons else None)

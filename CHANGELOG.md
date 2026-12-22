@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Fixed: above 2,000 unknowns a point that is not a minimum could be
+  certified.** The last check, the search for a lower feasible point next to
+  the answer, was skipped above 2,000 unknowns. `f = @[x: [n]] +[i] x[i]^3`
+  stops at zero, an inflection: at `n = 50` the witness said so and was not
+  certified; at `n = 2001` it was certified with no caveat. The search is now
+  made at every size where there are no equality constraints, for the same
+  few hundred evaluations (64 sampled axes and 16 random directions at four
+  radii), without holding the directions or the candidate points in memory.
+  With equality constraints the limit stays, because the search then needs
+  their Jacobian. Problems of 2,000 unknowns or fewer search exactly as before.
 - **The language is frozen.** `LANGUAGE.json` lists its surface (keywords,
   operators, builtins, prelude definitions, solvers, `via` options), written
   by `tools/language_surface.py` from the implementation's own tables, and
