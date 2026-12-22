@@ -2514,7 +2514,7 @@
     "negative exponents",
     "an index as the exponent"
    ],
-   "source": "-- tags: powers of whole numbers, negative exponents, an index as the exponent\n-- expect a = [0.01, 0.1, 1.0, 10.0] within 1e-15\n-- expect b = [1.0, 0.5, 0.25] within 0\n-- expect c = 1024.0 within 0\n-- expect d = 1180591620717411303424.0 within 0\n-- expect e = [1.0, 2.0, 4.0, 8.0] within 0\na[k: 0..3] = 10^(k - 2)\nb[k: 0..2] = 2^(0 - k)\nc = 2^10\nd = 2^70\ne[k: 0..3] = 2^k\n",
+   "source": "-- tags: powers of whole numbers, negative exponents, an index as the exponent\n-- expect a = [0.01, 0.1, 1.0, 10.0] within 1e-15\n-- expect b = [1.0, 0.5, 0.25] within 0\n-- expect c = 1024.0 within 0\n-- expect d = 1180591620717411303424.0 within 0\n-- expect e = [1.0, 2.0, 4.0, 8.0] within 0\n-- expect g = [2.0, 4.0, 8.0, 16.0, 32.0] within 0\n-- expect h = [0.0, 1.0, 16.0] within 0\n-- expect m = 2251799813685248.0 within 0\na[k: 0..3] = 10^(k - 2)\nb[k: 0..2] = 2^(0 - k)\nc = 2^10\nd = 2^70\ne[k: 0..3] = 2^k\nv[i: 0..40] = i\ng[k: 0..4] = v[2^(k + 1)]\nh[k: 0..2] = v[k^4]\nbig[k: 0..70] = 2^k\nm = big[51]\n",
    "checks": [
     {
      "kind": "value",
@@ -2577,6 +2577,46 @@
       2.0,
       4.0,
       8.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "g",
+     "shape": [
+      5
+     ],
+     "atol": 0.0,
+     "value": [
+      2.0,
+      4.0,
+      8.0,
+      16.0,
+      32.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "h",
+     "shape": [
+      3
+     ],
+     "atol": 0.0,
+     "value": [
+      0.0,
+      1.0,
+      16.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "m",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      2251799813685248.0
      ],
      "from": "stated"
     }

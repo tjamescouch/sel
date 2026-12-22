@@ -29,7 +29,7 @@ import numpy as np
 
 from . import nodes as N
 from ._prelude import (EAGER_SCAN_FAILS, _INT32_LIMIT, _fold_ctx, _sample_rows, _take_rows,
-                       div_, pow_,
+                       div_, pow_, _noting_index,
                        holds_trace, outside_any_trace)
 from .printer import to_ascii
 from .values import (UNKNOWN, Builtin, ChebFn, Closure, Compose, DataSet, DerivFn, Discrete,
@@ -156,8 +156,9 @@ def grid_vmap(f, ranges: list):
     """Evaluate f(i, j, ...) over the full index grid [lo, hi) x ... with nested vmaps."""
     lo, hi = ranges[0]
     if len(ranges) == 1:
-        return jax.vmap(f)(jnp.arange(lo, hi))
-    return jax.vmap(lambda i: grid_vmap(lambda *rest: f(i, *rest), ranges[1:]))(jnp.arange(lo, hi))
+        return jax.vmap(_noting_index(f, lo, hi))(jnp.arange(lo, hi))
+    return jax.vmap(_noting_index(lambda i: grid_vmap(lambda *rest: f(i, *rest), ranges[1:]),
+                                  lo, hi))(jnp.arange(lo, hi))
 
 
 def unprobe(v):
@@ -1291,7 +1292,27 @@ class Evaluator:
         keep = op in ("+", "-")
         a = self.value(left, keep_probe=keep)
         b = self.value(self.eval(node.right, env), keep_probe=keep)
+        if op in ("^", "**") and (isinstance(a, jax.core.Tracer) or isinstance(b, jax.core.Tracer)) \
+                and all(isinstance(v, (int, jax.Array, np.ndarray, np.integer)) for v in (a, b)):
+            # whole ^ whole over an index: the index's range says if it fits
+            return pow_(a, b, self.whole_tree(node.left, env), self.whole_tree(node.right, env))
         return self.arith(op, a, b)
+
+    def whole_tree(self, node, env):
+        """node as `whole_bounds` reads it: indices and whole constants joined
+        by + - * ^. Anything else is a leaf that it will not recognise."""
+        if isinstance(node, N.Num):
+            return int(node.text) if node.text.isdigit() else None
+        if isinstance(node, N.Neg):
+            return ("neg", self.whole_tree(node.expr, env))
+        if isinstance(node, N.BinOp) and node.op in ("+", "-", "*", "^"):
+            return (node.op, self.whole_tree(node.left, env), self.whole_tree(node.right, env))
+        if isinstance(node, N.Name):
+            try:
+                return self.value(self.eval(node, env))
+            except SelError:
+                return None
+        return None
 
     def eval_Neg(self, node, env):
         v = self.value(self.eval(node.expr, env))
