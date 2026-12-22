@@ -1,0 +1,560 @@
+{
+ "language": 1,
+ "lexer": {
+  "keywords": [
+   "all",
+   "and",
+   "any",
+   "int",
+   "not",
+   "or",
+   "st",
+   "via",
+   "where"
+  ],
+  "word_operators": {
+   "argmax": "@+",
+   "argmin": "@"
+  },
+  "bracket_words": {
+   "max": "^",
+   "min": "_",
+   "prod": "*",
+   "softmax": "%-",
+   "softmin": "%",
+   "sum": "+"
+  },
+  "operators": [
+   "!=",
+   "**",
+   "->",
+   "..",
+   "<=",
+   ">=",
+   ">>",
+   "@+",
+   "||",
+   "%",
+   "&",
+   "'",
+   "(",
+   ")",
+   "*",
+   "+",
+   ",",
+   "-",
+   ".",
+   "/",
+   ":",
+   ";",
+   "<",
+   "=",
+   ">",
+   "?",
+   "@",
+   "[",
+   "\\",
+   "]",
+   "^",
+   "_",
+   "~"
+  ],
+  "greek": [
+   "Delta",
+   "Gamma",
+   "Lambda",
+   "Omega",
+   "Phi",
+   "Pi",
+   "Psi",
+   "Theta",
+   "Xi",
+   "alpha",
+   "beta",
+   "chi",
+   "delta",
+   "epsilon",
+   "eta",
+   "gamma",
+   "iota",
+   "kappa",
+   "mu",
+   "nu",
+   "omega",
+   "phi",
+   "pi",
+   "psi",
+   "rho",
+   "sigma",
+   "tau",
+   "theta",
+   "upsilon",
+   "xi",
+   "zeta"
+  ],
+  "unicode_operators": {
+   "·": ".",
+   "×": "*",
+   "Σ": "+",
+   "λ": "\\",
+   "‖": "||",
+   "→": "->",
+   "∇": "'",
+   "∏": "*",
+   "∑": "+",
+   "∼": "~",
+   "≠": "!=",
+   "≤": "<=",
+   "≥": ">="
+  },
+  "unicode_words": {
+   "ℝ": [
+    "NAME",
+    "R"
+   ],
+   "ℤ": [
+    "NAME",
+    "Z"
+   ],
+   "∀": [
+    "KW",
+    "all"
+   ],
+   "∃": [
+    "KW",
+    "any"
+   ],
+   "∞": [
+    "NAME",
+    "inf"
+   ],
+   "∫": [
+    "KW",
+    "int"
+   ],
+   "𝔹": [
+    "NAME",
+    "B"
+   ],
+   "𝔼": [
+    "NAME",
+    "E"
+   ]
+  },
+  "escapes": {
+   "a": [
+    "KW",
+    "all"
+   ],
+   "e": [
+    "KW",
+    "any"
+   ],
+   "inf": [
+    "NAME",
+    "inf"
+   ],
+   "int": [
+    "KW",
+    "int"
+   ]
+  },
+  "continues_a_line": [
+   "!=",
+   "&",
+   "(",
+   "*",
+   "**",
+   "+",
+   ",",
+   "-",
+   "->",
+   ".",
+   "..",
+   "/",
+   ":",
+   ";",
+   "<",
+   "<=",
+   "=",
+   ">",
+   ">=",
+   ">>",
+   "?",
+   "@",
+   "@+",
+   "[",
+   "\\",
+   "^",
+   "~",
+   "and",
+   "not",
+   "or",
+   "st",
+   "via",
+   "where"
+  ]
+ },
+ "grammar": {
+  "binders": {
+   "%": "soft",
+   "%-": "softmax",
+   "'": "grad",
+   "*": "prod",
+   "+": "sum",
+   "@": "argmin",
+   "@+": "argmax",
+   "^": "max",
+   "_": "min"
+  },
+  "keyword_binders": [
+   "all",
+   "any",
+   "int"
+  ],
+  "binary_precedence": {
+   "!=": 40,
+   "&": 20,
+   "*": 60,
+   "**": 80,
+   "+": 50,
+   "-": 50,
+   ".": 65,
+   "..": 45,
+   "/": 60,
+   "<": 40,
+   "<=": 40,
+   "=": 40,
+   ">": 40,
+   ">=": 40,
+   ">>": 10,
+   "^": 80,
+   "and": 32,
+   "or": 30
+  },
+  "non_associative": [
+   "!=",
+   "..",
+   "<",
+   "<=",
+   "=",
+   ">",
+   ">="
+  ],
+  "right_associative": [
+   "**",
+   "^"
+  ],
+  "type_names": [
+   "B",
+   "R",
+   "Z"
+  ],
+  "selection_kinds": [
+   "argmax",
+   "argmin",
+   "max",
+   "min",
+   "soft"
+  ],
+  "nodes": {
+   "All": [],
+   "App": [
+    "fn",
+    "arg"
+   ],
+   "BinOp": [
+    "op",
+    "left",
+    "right"
+   ],
+   "BindDraw": [
+    "names",
+    "dist",
+    "tupled"
+   ],
+   "BindIn": [
+    "name",
+    "domain"
+   ],
+   "BindRel": [
+    "name",
+    "op",
+    "expr",
+    "type"
+   ],
+   "BindType": [
+    "name",
+    "type"
+   ],
+   "BindVar": [
+    "name"
+   ],
+   "Binder": [
+    "kind",
+    "binds",
+    "body",
+    "temp",
+    "constraints",
+    "bare"
+   ],
+   "Call": [
+    "fn",
+    "args"
+   ],
+   "Decl": [
+    "name",
+    "shape"
+   ],
+   "Def": [
+    "name",
+    "params",
+    "index",
+    "body",
+    "where"
+   ],
+   "Deriv": [
+    "expr"
+   ],
+   "ExprStmt": [
+    "expr"
+   ],
+   "Index": [
+    "base",
+    "args"
+   ],
+   "Lambda": [
+    "params",
+    "body"
+   ],
+   "Module": [
+    "name",
+    "params",
+    "decls",
+    "body",
+    "where"
+   ],
+   "Name": [
+    "id"
+   ],
+   "Neg": [
+    "expr"
+   ],
+   "Norm": [
+    "expr",
+    "sub"
+   ],
+   "Not": [
+    "expr"
+   ],
+   "Num": [
+    "text"
+   ],
+   "Option": [
+    "key",
+    "target",
+    "value"
+   ],
+   "Param": [
+    "name"
+   ],
+   "Str": [
+    "value"
+   ],
+   "Strategy": [
+    "target",
+    "solver",
+    "options"
+   ],
+   "TBase": [
+    "name",
+    "shape"
+   ],
+   "TFun": [
+    "arg",
+    "res"
+   ],
+   "TGeneric": [
+    "name",
+    "args"
+   ],
+   "TShape": [
+    "shape"
+   ],
+   "TTuple": [
+    "items"
+   ],
+   "Tup": [
+    "items"
+   ],
+   "TypeDecl": [
+    "name",
+    "type"
+   ],
+   "Vec": [
+    "items"
+   ]
+  }
+ },
+ "names": {
+  "builtins": [
+   "H",
+   "KL",
+   "N",
+   "U",
+   "abs",
+   "atan2",
+   "classes",
+   "clip",
+   "column",
+   "concat",
+   "corpus",
+   "cos",
+   "csv",
+   "data",
+   "draw",
+   "erf",
+   "exp",
+   "expm1",
+   "flat",
+   "floor",
+   "images",
+   "inf",
+   "inputs",
+   "len",
+   "linspace",
+   "log",
+   "log1p",
+   "logdet",
+   "logspace",
+   "logsumexp",
+   "map",
+   "max",
+   "mean",
+   "min",
+   "mod",
+   "norm",
+   "npz",
+   "onehot",
+   "ones",
+   "pi",
+   "prod",
+   "relu",
+   "reshape",
+   "rows",
+   "select",
+   "sg",
+   "sigmoid",
+   "sign",
+   "sin",
+   "softmax",
+   "softplus",
+   "sort",
+   "sqrt",
+   "standard",
+   "std",
+   "sum",
+   "tanh",
+   "targets",
+   "test",
+   "text",
+   "top",
+   "topk",
+   "train",
+   "var",
+   "vocab",
+   "windows",
+   "xent",
+   "zeros"
+  ],
+  "prelude": {
+   "acos": "acos(x) = atan2(sqrt((1 - x) (1 + x)), x)",
+   "asin": "asin(x) = atan2(x, sqrt((1 - x) (1 + x)))",
+   "clamp": "clamp(x, lo, hi) = min(max(x, lo), hi)",
+   "cosh": "cosh(x) = (exp(x) + exp(-x)) / 2",
+   "cumsum": "cumsum(a) = s\n    where s[t: 0..len(a) - 1] = s[t - 1] + a[t]\n          s[0] = a[0]",
+   "curl": "curl(u) = \\x y. ('[x] u(x, y)[1]) - '[y] u(x, y)[0]",
+   "diag": "diag(a)[i, j] = (i = j) * (a[i] + a[j]) / 2",
+   "div": "div(u) = \\x y. ('[x] u(x, y)[0]) + '[y] u(x, y)[1]",
+   "div3": "div3(u) = \\x y z. ('[x] u(x, y, z)[0]) + ('[y] u(x, y, z)[1]) + '[z] u(x, y, z)[2]",
+   "dx": "dx(f) = \\x y. '[x] f(x, y)",
+   "dy": "dy(f) = \\x y. '[y] f(x, y)",
+   "eye": "eye(k)[i: 0..k - 1, j: 0..k - 1] = (i = j) * 1.0",
+   "lap": "lap(f) = \\x y. ('[x] '[x] f(x, y)) + '[y] '[y] f(x, y)",
+   "lap3": "lap3(f) = \\x y z. ('[x] '[x] f(x, y, z)) + ('[y] '[y] f(x, y, z)) + '[z] '[z] f(x, y, z)",
+   "outer": "outer(p, q)[i, j] = p[i] q[j]",
+   "roll": "roll(a, k)[i: 0..len(a) - 1] = a[mod(i - k, len(a))]",
+   "sinh": "sinh(x) = (exp(x) - exp(-x)) / 2",
+   "tan": "tan(x) = sin(x) / cos(x)",
+   "trace": "trace(A) = +[i] A[i, i]",
+   "transpose": "transpose(X)[i, j] = X[j, i]"
+  }
+ },
+ "solving": {
+  "solvers": [
+   "adam",
+   "eg",
+   "eigen",
+   "gda",
+   "grid",
+   "lbfgs",
+   "lsq",
+   "nelder",
+   "newton",
+   "root",
+   "rule",
+   "sgd"
+  ],
+  "via_options": [
+   "batch",
+   "decay",
+   "disc",
+   "iterations",
+   "measure",
+   "quad",
+   "samples",
+   "seeds",
+   "start",
+   "steps",
+   "warmup"
+  ]
+ },
+ "config": {
+  "settings": [
+   "chunk",
+   "seed"
+  ],
+  "choices": {
+   "certify": [
+    "f64"
+   ],
+   "dtype": [
+    "f32",
+    "f64"
+   ]
+  }
+ },
+ "data": {
+  "loaders": [
+   "csv",
+   "images",
+   "npz",
+   "text"
+  ],
+  "functions": [
+   "classes",
+   "column",
+   "corpus",
+   "flat",
+   "inputs",
+   "onehot",
+   "rows",
+   "standard",
+   "targets",
+   "test",
+   "train",
+   "vocab",
+   "windows"
+  ]
+ }
+}

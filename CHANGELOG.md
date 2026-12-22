@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **The language is frozen.** `LANGUAGE.json` lists its surface (keywords,
+  operators, builtins, prelude definitions, solvers, `via` options), written
+  by `tools/language_surface.py` from the implementation's own tables, and
+  `tests/test_language_frozen.py` fails when they differ. Nothing about the
+  language changes; changing it now takes a pull request of its own.
+
 ## v1.4.0 — 2026-12-22
 
 - **Newton takes exact steps up to 2,048 unknowns; the limit was 400.**
