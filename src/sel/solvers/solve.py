@@ -833,6 +833,11 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
             eq, ineq = Rval(jnp.asarray(x))
             info["violation"] = float(max(jnp.max(jnp.abs(eq), initial=0.0),
                                           jnp.max(ineq, initial=0.0), 0.0))
+        elif method == "root":
+            from .root import root_solve
+            n_in = int(np.asarray(Rval(jnp.asarray(xs, dtype=jnp.float64))[1]).size)
+            x, info = root_solve(F, lambda z: jnp.atleast_1d(RES(z)[0]), n_in, xs, label,
+                                 *[int(a) for a in plan.args])
         else:
             albounds = (box_bounds(ev, pb, partial=True)
                         if (pb.cons and method == "lbfgs" and not nested) else None)
@@ -983,7 +988,15 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
     if verdict == "saddle":
         info["converged"] = False       # the gradient test passed, the point is still no optimum
 
-    if method == "eigen":
+    if method == "root":
+        k, me, nu = info["rank"]
+        size = f"{me} equations, {nu} unknowns"
+        note = (f"a root: {size}" + (f", Jacobian rank {k}, so the root is not isolated" if k < nu else "")
+                if info["converged"] else
+                f"not a root: the closest point, largest residual {info['violation']:.1e}; {size}"
+                if info["stationary"] else f"not a root: stopped early; {size}")
+        eigen_caveats = []
+    elif method == "eigen":
         note, eigen_caveats = eigen_note(info)
     else:
         note = ("best point of a grid search, then refined locally" if method == "grid"
@@ -1362,7 +1375,30 @@ def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
     def tangent_solve(g, y):
         return min_norm(jax.jacobian(g)(y), y)
 
-    if pb.cons:
+    if plan.method == "root":
+        # the equations define the answer, so differentiate them, not an optimum's KKT system
+        eq0, in0 = pb.RES(pb.x0)
+        if in0.size or eq0.size != n:
+            raise SelError(f"'{label}': differentiating through via root needs as many equations as "
+                           f"unknowns; it has {eq0.size} equations and {n} unknowns")
+        ceq = lambda x: pb.RES(x)[0]
+
+        def damped(g, x):
+            ts = 2.0 ** -jnp.arange(14.0)
+
+            def step(carry):
+                z, k, _ = carry
+                r = g(z)
+                cand = z - ts[:, None] * min_norm(jax.jacobian(g)(z), r)
+                ok = jnp.linalg.norm(jax.vmap(g)(cand), axis=1) <= (1 - 1e-4 * ts) * jnp.linalg.norm(r)
+                return jnp.where(jnp.any(ok), cand[jnp.argmax(ok)], z), k + 1, jnp.any(ok)
+
+            return jax.lax.while_loop(
+                lambda c: (c[1] < 100) & c[2] & (jnp.max(jnp.abs(g(c[0]))) > 1e-13), step,
+                (x, 0, jnp.asarray(True)))[0]
+
+        x = jax.lax.custom_root(ceq, pb.x0, damped, tangent_solve)
+    elif pb.cons:
         # equality constraints: solve the smooth KKT system
         #   [ grad f + A(x)^T lam ] = 0,   c(x) = 0
         # with Newton, and differentiate it with the implicit function theorem

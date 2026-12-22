@@ -1,8 +1,17 @@
 name: tests
 
+# A pull request's branch is tested once, as the pull request. Testing it
+# on push as well ran every job twice. main is tested on push.
 on:
   push:
+    branches: [main]
   pull_request:
+
+# A newer push to the same branch or pull request replaces the run before
+# it: only the latest commit's result is wanted, and each run is 17 jobs.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
