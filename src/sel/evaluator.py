@@ -152,6 +152,16 @@ def walk(node):
                     yield from walk(x)
 
 
+def _is_real(v) -> bool:
+    """A number or tensor that is not of a whole-number (or boolean) kind."""
+    if isinstance(v, (bool, int, np.integer, np.bool_)):
+        return False
+    if isinstance(v, float):
+        return True
+    dtype = getattr(v, "dtype", None)
+    return dtype is not None and jnp.issubdtype(dtype, jnp.inexact)
+
+
 def grid_vmap(f, ranges: list):
     """Evaluate f(i, j, ...) over the full index grid [lo, hi) x ... with nested vmaps."""
     lo, hi = ranges[0]
@@ -1369,6 +1379,23 @@ class Evaluator:
             raise SelError(f"par(n, f): {src(node.args[1])} must be a function or module")
         return ParFn(parts)
 
+    def whole_by_floor(self, node, env) -> bool:
+        """Is this real-valued subscript whole by construction: floor(...),
+        or sums, differences and products of that and whole numbers?"""
+        if isinstance(node, N.Call) and node.fn == N.Name("floor"):
+            return True
+        if isinstance(node, N.Neg):
+            return self.whole_by_floor(node.expr, env)
+        if isinstance(node, N.BinOp) and node.op in ("+", "-", "*"):
+            return self.whole_by_floor(node.left, env) and self.whole_by_floor(node.right, env)
+        if isinstance(node, N.App):                     # 2 floor(x): a product
+            return self.whole_by_floor(node.fn, env) and self.whole_by_floor(node.arg, env)
+        try:
+            v = self.value(self.eval(node, env))
+        except SelError:
+            return False
+        return not poison(v) and not isinstance(v, (Fn, tuple, Range)) and not _is_real(v)
+
     def eval_Index(self, node, env):
         raw = self.eval(node.base, env)
         if isinstance(raw, RecView):
@@ -1426,6 +1453,16 @@ class Evaluator:
                                    f"rows {lo_i} to {hi_i} of axis {k}")
                 out.append(slice(lo_i, hi_i + 1))
                 continue
+            # a subscript is a whole number. A real one used to be cut to its
+            # whole part without a word (v[u[k]] with u = 0.5 read v[0], and
+            # v[x] for an unknown x had a gradient of zero); floor(...) is how
+            # a program says it means that.
+            if _is_real(v):
+                arg = node.args[k]
+                if not self.whole_by_floor(arg, env):
+                    raise SelError(f"{src(node)}: a subscript must be a whole number, and "
+                                   f"{src(arg)} is real; write floor({src(arg)}) to round it down")
+                v = int(v) if is_number(v) else jnp.asarray(v).astype(jnp.int32)
             # a concrete index past the end would silently clamp (JAX gather
             # semantics); raise instead. Traced indices stay unchecked.
             if is_number(v) or (not isinstance(v, jax.core.Tracer) and jnp.ndim(v) == 0):

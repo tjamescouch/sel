@@ -1,0 +1,12 @@
+-- tags: subscripts, floor, an index in a subscript
+-- expect a = [0.0, 0.0, 10.0, 10.0, 20.0] within 0
+-- expect b = [10.0, 10.0, 20.0, 20.0, 30.0] within 0
+-- expect c = [0.0, 0.0, 20.0, 20.0, 40.0] within 0
+-- expect d = [0.0, 10.0, 20.0, 0.0, 10.0] within 0
+-- expect e = 20.0 within 0
+v[i: 0..40] = 10 i
+a[k: 0..4] = v[floor(k / 2)]
+b[k: 0..4] = v[floor(k / 2) + 1]
+c[k: 0..4] = v[2 floor(k / 2)]
+d[k: 0..4] = v[mod(k, 3)]
+e = v[floor(2.5)]

@@ -668,6 +668,26 @@ def widen(v):
     return jnp.asarray(a)
 
 
+def is_whole_(v) -> bool:
+    """Is v of a whole-number (or boolean) kind?"""
+    if isinstance(v, (bool, int, np.integer, np.bool_)):
+        return True
+    dtype = getattr(v, "dtype", None)
+    return dtype is not None and not jnp.issubdtype(dtype, jnp.inexact)
+
+
+def sub_(v, by_floor, what="", where=""):
+    """A subscript: a whole number as it is; a real one only where the program
+    rounded it with floor(...) (by_floor), and then as a whole number. Any
+    other real subscript is refused, as the interpreter refuses it."""
+    if isinstance(v, slice) or is_whole_(v):
+        return v
+    if not by_floor:
+        raise IndexError(f"{where}: a subscript must be a whole number, and {what} is real; "
+                         f"write floor({what}) to round it down")
+    return int(v) if isinstance(v, float) else jnp.asarray(v).astype(jnp.int32)
+
+
 def ck(x, idx, where=""):
     """Checked indexing: a concrete index into a known (static) shape raises
     at trace time where the interpreter raises, instead of letting the JAX

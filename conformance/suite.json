@@ -564,6 +564,32 @@
    ]
   },
   {
+   "id": "refusal/real-subscript",
+   "tags": [
+    "refusal",
+    "a subscript that is not a whole number"
+   ],
+   "source": "-- tags: refusal, a subscript that is not a whole number\n-- expect a refused\n-- expect b refused\n-- expect c refused\n-- expect d refused\nv[i: 0..40] = 10 i\nu[k: 0..4] = k / 2\na[k: 0..4] = v[u[k]]\nb = v[2.5]\nc = v[4 / 2]\nd[k: 0..4] = v[floor(k / 2) + 0.5]\n",
+   "checks": [
+    {
+     "kind": "refused",
+     "name": "a"
+    },
+    {
+     "kind": "refused",
+     "name": "b"
+    },
+    {
+     "kind": "refused",
+     "name": "c"
+    },
+    {
+     "kind": "refused",
+     "name": "d"
+    }
+   ]
+  },
+  {
    "id": "refusal/recurrence-without-a-base",
    "tags": [
     "refusal",
@@ -4035,6 +4061,91 @@
       1.5,
       -4.25,
       7.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/whole-subscripts",
+   "tags": [
+    "subscripts",
+    "floor",
+    "an index in a subscript"
+   ],
+   "source": "-- tags: subscripts, floor, an index in a subscript\n-- expect a = [0.0, 0.0, 10.0, 10.0, 20.0] within 0\n-- expect b = [10.0, 10.0, 20.0, 20.0, 30.0] within 0\n-- expect c = [0.0, 0.0, 20.0, 20.0, 40.0] within 0\n-- expect d = [0.0, 10.0, 20.0, 0.0, 10.0] within 0\n-- expect e = 20.0 within 0\nv[i: 0..40] = 10 i\na[k: 0..4] = v[floor(k / 2)]\nb[k: 0..4] = v[floor(k / 2) + 1]\nc[k: 0..4] = v[2 floor(k / 2)]\nd[k: 0..4] = v[mod(k, 3)]\ne = v[floor(2.5)]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [
+      5
+     ],
+     "atol": 0.0,
+     "value": [
+      0.0,
+      0.0,
+      10.0,
+      10.0,
+      20.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [
+      5
+     ],
+     "atol": 0.0,
+     "value": [
+      10.0,
+      10.0,
+      20.0,
+      20.0,
+      30.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [
+      5
+     ],
+     "atol": 0.0,
+     "value": [
+      0.0,
+      0.0,
+      20.0,
+      20.0,
+      40.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "d",
+     "shape": [
+      5
+     ],
+     "atol": 0.0,
+     "value": [
+      0.0,
+      10.0,
+      20.0,
+      0.0,
+      10.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "e",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      20.0
      ],
      "from": "stated"
     }

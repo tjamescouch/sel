@@ -63,7 +63,7 @@ SPECIAL_CALLS = {"par", "zeros", "ones", "logspace", "linspace", "windows", "voc
                  "inputs", "targets", "rows", "classes", "column", "draw", "text", "csv", "npz", "images",
                  "corpus"}
 PRELUDE_NAMES = {"jax", "jnp", "np", "math", "itertools", "contextlib", "ravel_pytree", "Ctx", "ap",
-                 "contract", "pow_", "div_", "norm2", "xent", "layer_norm", "entropy", "topk", "concat",
+                 "contract", "pow_", "div_", "sub_", "is_whole_", "norm2", "xent", "layer_norm", "entropy", "topk", "concat",
                  "grid", "reduce_over", "vmin", "vmax", "floor_", "reshape_", "length", "logdet",
                  "lift", "par", "solve_implicit", "solve_kkt", "solve_eq", "rule_solve",
                  "rule_unrolled", "grad_converged",
@@ -618,7 +618,10 @@ class Compiler:
                 parts.append(f"{lo}:{hi} + 1")
                 items.append(f"slice({lo}, {hi} + 1)")
             else:
-                parts.append(self.expr(a, sc))
+                py = self.expr(a, sc)
+                if not (isinstance(a, N.Num) and a.text.isdigit()):
+                    py = f"sub_({py}, {self.whole_by_floor(a, sc)}, {src(a)!r}, {src(e)!r})"
+                parts.append(py)
                 items.append(parts[-1])
         if self.kind(e.base, sc) in ("corpus", "data", "windows"):
             return f"{self.paren(e.base, base)}[{', '.join(parts)}]"
@@ -720,6 +723,20 @@ class Compiler:
             uniq = plain + offs
             out.append((lo, uniq[0] if len(uniq) == 1 else f"min({', '.join(uniq)})"))
         return out
+
+    def whole_by_floor(self, e, sc) -> str:
+        """Python source that says, when the program runs, whether the
+        subscript e is whole by construction: floor(...), or sums, differences
+        and products of that and whole numbers (the interpreter's rule)."""
+        if isinstance(e, N.Call) and e.fn == N.Name("floor"):
+            return "True"
+        if isinstance(e, N.Neg):
+            return self.whole_by_floor(e.expr, sc)
+        if isinstance(e, N.BinOp) and e.op in ("+", "-", "*"):
+            return f"({self.whole_by_floor(e.left, sc)} and {self.whole_by_floor(e.right, sc)})"
+        if isinstance(e, N.App):                        # 2 floor(x): a product
+            return f"({self.whole_by_floor(e.fn, sc)} and {self.whole_by_floor(e.arg, sc)})"
+        return f"is_whole_({self.expr(e, sc)})"
 
     def whole_tree(self, e, sc) -> str:
         """e as the prelude's `whole_bounds` reads it, as python source: indices
