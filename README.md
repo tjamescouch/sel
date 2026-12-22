@@ -256,6 +256,12 @@ by side with the results published here. It has its own README, its own
 * Memory is bounded: large expectations evaluate in chunks with activations
   recomputed in the backward pass (`SEL_CHUNK` sets the chunk size;
   `SEL_F32=1` switches to single precision).
+* The language is frozen. Its keywords, operators, builtins, prelude, solvers
+  and `via` options are listed in [LANGUAGE.json](LANGUAGE.json), read out of
+  the implementation, and a test fails when the two differ. sel is implemented
+  three times (here, [sel2rtl](https://github.com/tjamescouch/sel2rtl) and
+  [sel2metal](https://github.com/tjamescouch/sel2metal)), so an addition is
+  three additions; `tools/language_surface.py` says how one is made.
 
 ## Going deeper
 
