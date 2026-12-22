@@ -6,6 +6,7 @@
 import contextlib
 import itertools
 import math
+import operator
 import os
 
 import jax
@@ -138,11 +139,77 @@ def ap(a, b):
     return jnp.tensordot(a, b, axes=1)
 
 
-def pow_(a, b):
-    """a ^ b. Two whole numbers give a whole number only where the answer is
-    one that fits: 2^10 is 1024, but 10^(k - 6) over an index k is 1e-6 and up,
-    and 2^70 is 1.18e21. (An integer array raised to a negative or a large
-    power is otherwise silently whatever the overflow leaves.)"""
+# ---- whole-number powers ------------------------------------------------------
+# An index has a range that is known before anything runs, so whether 2^k is a
+# whole number that fits can be settled from the range, not from values that
+# are still being traced. `grid` notes each index it opens here; `whole_bounds`
+# reads the smallest and largest value a whole-number expression can take.
+_OPEN_INDICES = []          # (the index as the body sees it, lowest, highest)
+_FITS = 2 ** 53             # whole numbers below this are exact as reals too
+
+
+def _noting_index(f, lo, hi):
+    """f, with its first argument noted as an index over lo .. hi - 1."""
+    try:
+        lo, hi = operator.index(lo), operator.index(hi)
+    except TypeError:
+        return f
+
+    def body(i, *rest):
+        _OPEN_INDICES.append((i, lo, hi - 1))
+        try:
+            return f(i, *rest)
+        finally:
+            _OPEN_INDICES.pop()
+    return body
+
+
+def whole_bounds(tree):
+    """(lowest, highest) of a whole-number expression, or None if it is not
+    known to be one. A tree is a value (a whole number, or an open index) or
+    (op, tree, tree) for + - * ^, or ("neg", tree)."""
+    if isinstance(tree, tuple):
+        if tree[0] == "neg":
+            x = whole_bounds(tree[1])
+            return None if x is None else (-x[1], -x[0])
+        x, y = whole_bounds(tree[1]), whole_bounds(tree[2])
+        if x is None or y is None:
+            return None
+        op = tree[0]
+        if op == "+":
+            return x[0] + y[0], x[1] + y[1]
+        if op == "-":
+            return x[0] - y[1], x[1] - y[0]
+        if op == "*":
+            c = [u * v for u in x for v in y]
+            return min(c), max(c)
+        if op == "^":
+            if y[0] < 0 or y[1] > 4096:
+                return None
+            m = max(abs(x[0]), abs(x[1])) ** y[1]
+            return (x[0] ** y[0] if x[0] >= 0 else -m), max(m, 1)
+        return None
+    if isinstance(tree, bool):
+        return None
+    if isinstance(tree, (int, np.integer)):
+        return int(tree), int(tree)
+    for i, lo, hi in reversed(_OPEN_INDICES):
+        if i is tree:
+            return lo, hi
+    if isinstance(tree, (jax.Array, np.ndarray)) and not isinstance(tree, jax.core.Tracer) \
+            and tree.ndim == 0 and jnp.issubdtype(tree.dtype, jnp.integer):
+        return int(tree), int(tree)             # a whole constant held as an array
+    return None
+
+
+def pow_(a, b, ta=None, tb=None):
+    """a ^ b. Two whole numbers give a whole number where the exponent cannot
+    be negative and the answer is sure to fit (below 2^53); otherwise a real:
+    2^10 is 1024, 2^k over k: 0..4 is 1 2 4 8 16, but 10^(k - 6) is 1e-6 and
+    up and 2^k over k: 0..70 is real throughout. (An integer array raised to a
+    negative or a large power is otherwise silently whatever the overflow
+    leaves.) ta and tb describe a and b for `whole_bounds`, where the values
+    themselves are not known yet."""
     if isinstance(a, (bool, int, float)) and isinstance(b, (bool, int, float)):
         try:
             r = a ** b
@@ -156,15 +223,32 @@ def pow_(a, b):
         return jnp.power(a, b)
     real = jnp.result_type(float)
     if isinstance(a, jax.core.Tracer) or isinstance(b, jax.core.Tracer):
-        # values not known yet: whole only if the exponent is known and not negative
-        if not isinstance(b, jax.core.Tracer) and bool(np.all(np.asarray(b) >= 0)):
+        # values not known yet: decide from what the two sides can be
+        ra = _seen_bounds(a) or whole_bounds(ta)
+        rb = _seen_bounds(b) or whole_bounds(tb)
+        if rb is not None and rb[0] < 0:
+            whole = False
+        elif ra is not None and rb is not None:
+            whole = max(abs(ra[0]), abs(ra[1])) ** rb[1] < _FITS
+        else:
+            # one side unknown: whole only if the exponent is known and not negative
+            whole = rb is not None and not isinstance(b, jax.core.Tracer)
+        if whole:
             return jnp.power(a, b)
         return jnp.power(a.astype(real), b.astype(real))
     with np.errstate(all="ignore"):
         f = np.power(np.asarray(a, dtype=float), np.asarray(b, dtype=float))
-    if bool(np.all(np.asarray(b) >= 0)) and bool(np.all(np.abs(f) < 2.0 ** 53)):
+    if bool(np.all(np.asarray(b) >= 0)) and bool(np.all(np.abs(f) < _FITS)):
         return jnp.power(a, b)
     return jnp.asarray(f, dtype=real)
+
+
+def _seen_bounds(x):
+    """(lowest, highest) of whole numbers that are already known."""
+    if isinstance(x, jax.core.Tracer) or x.size == 0:
+        return None
+    v = np.asarray(x)
+    return int(v.min()), int(v.max())
 
 
 def div_(a, b):
@@ -213,8 +297,8 @@ def grid(f, ranges):
     """f over the index grid [lo, hi) x ... (nested vmaps)."""
     (lo, hi), rest = ranges[0], ranges[1:]
     if not rest:
-        return jax.vmap(f)(jnp.arange(lo, hi))
-    return jax.vmap(lambda i: grid(lambda *js: f(i, *js), rest))(jnp.arange(lo, hi))
+        return jax.vmap(_noting_index(f, lo, hi))(jnp.arange(lo, hi))
+    return jax.vmap(_noting_index(lambda i: grid(lambda *js: f(i, *js), rest), lo, hi))(jnp.arange(lo, hi))
 
 
 def reduce_over(op, f, ranges):
