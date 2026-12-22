@@ -201,7 +201,9 @@ def collocate(ev, c, env, free: tuple, fun):
     """A constraint with free continuous variables (st div(u)(x, y) = 0) holds
     over the domain of the selection's function unknown: the residual is
     evaluated on a Gauss grid, one point per Chebyshev coefficient per axis.
-    Free names pair with the unknown's axes in sorted order."""
+    A name takes the axis of the argument it is written in -- y in u(0, y) = 0
+    runs over the second one -- and names never written that way pair with the
+    remaining axes in sorted order."""
     if fun is None:
         raise SelError(f"constraint {src(c)} has free names ({', '.join(free)}) that index "
                        "nothing, and the selection has no function unknown to give them a domain")
@@ -216,6 +218,18 @@ def collocate(ev, c, env, free: tuple, fun):
         raise SelError(f"constraint {src(c)} has {len(names)} free names but the function "
                        f"unknown has {len(domains)} variables")
     body = N.BinOp("-", c.left, c.right)
+    axis = {}
+    for e in walk(body):
+        if isinstance(e, N.Call) and len(e.args) == len(domains):
+            for k, arg in enumerate(e.args):
+                if isinstance(arg, N.Name) and arg.id in names and k not in axis.values():
+                    axis.setdefault(arg.id, k)
+    left = [k for k in range(len(domains)) if k not in axis.values()]
+    for n in names:
+        if n not in axis:
+            axis[n] = left.pop(0)
+    domains = [domains[axis[n]] for n in names]
+    ns = [ns[axis[n]] if axis[n] < len(ns) else 12 for n in names]
     if ev.discovery:
         mid = {n: 0.5 * (domains[k][0] + domains[k][1]) for k, n in enumerate(names)}
         return ev.value(ev.eval(body, env.child(mid)))
