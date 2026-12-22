@@ -1,0 +1,20 @@
+-- tags: vectors, indexing, dot, norm
+-- expect dot = -3.0 within 1e-12
+-- expect n2 = 3.7416573867739413 within 1e-12
+-- expect n2sq = 14.0 within 1e-12
+-- expect Av = [-3.0, -5.0] within 1e-12
+-- expect last = 3.0 within 0
+-- expect row = [0.0, 1.0, -1.0] within 0
+-- expect elem = 2.0 within 0
+-- expect lin = [1.5, -4.25, 7.0] within 1e-12
+v = [1.0, -2.0, 3.0]
+w = [0.5, 0.25, -1.0]
+A = [[1.0, 2.0, 0.0], [0.0, 1.0, -1.0]]
+dot = v . w
+n2 = ||v||
+n2sq = ||v||^2
+Av = A v
+last = v[2]
+row = A[1]
+elem = A[0, 1]
+lin = 2 v - w

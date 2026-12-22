@@ -7,6 +7,11 @@
   by `tools/language_surface.py` from the implementation's own tables, and
   `tests/test_language_frozen.py` fails when they differ. Nothing about the
   language changes; changing it now takes a pull request of its own.
+- **A conformance suite**, `conformance/`: 104 small programs, each with what
+  must be true of it, as data another implementation can run
+  (`conformance/suite.json`). `tools/make_conformance.py` writes it and
+  refuses a case sel does not pass; `tests/test_conformance.py` runs every
+  case. Nothing random is in it.
 
 ## v1.4.0 — 2026-12-22
 

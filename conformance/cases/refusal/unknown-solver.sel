@@ -1,0 +1,4 @@
+-- tags: refusal, a solver that does not exist
+-- expect f refused
+f = @[x: R] x^2
+f via bogus

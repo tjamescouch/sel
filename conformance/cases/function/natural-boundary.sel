@@ -1,0 +1,7 @@
+-- tags: a boundary condition on one end only
+-- expect g converged
+-- expect end = 0.5 within 1e-8
+-- expect mid = 0.375 within 1e-8
+g = @[u: R -> R] int[x: 0..1] (u'(x)^2 / 2 - u(x)) st u(0) = 0
+end = g(1.0)
+mid = g(0.5)

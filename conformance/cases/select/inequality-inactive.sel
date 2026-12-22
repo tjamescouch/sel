@@ -1,0 +1,4 @@
+-- tags: inequality constraint, inactive
+-- expect f converged
+-- expect f = 2.0 within 1e-7
+f = @[x: R] (x - 2)^2 st x <= 5

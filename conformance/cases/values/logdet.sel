@@ -1,0 +1,4 @@
+-- tags: logdet
+-- expect b = 0.5596157879354227 within 1e-13
+M = [[2.0, 0.5], [0.5, 1.0]]
+b = logdet(M)

@@ -1,0 +1,3 @@
+-- tags: syntax error
+-- expect syntax error
+y = 3 + * 4

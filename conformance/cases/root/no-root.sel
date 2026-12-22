@@ -1,0 +1,4 @@
+-- tags: via root, no solution
+-- expect r not converged
+r = @[x: R] 0 st x^2 = 0 - 1
+r via root start x: 0.5

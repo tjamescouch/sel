@@ -1,0 +1,9 @@
+-- tags: start, two basins
+-- expect right converged
+-- expect right = 0.9872574766623535 within 1e-9
+-- expect left converged
+-- expect left = -1.0122731310326811 within 1e-9
+right = @[x: R] (x^2 - 1)^2 + 0.1 x
+right via newton start x: 1.0
+left = @[x: R] (x^2 - 1)^2 + 0.1 x
+left via newton start x: -1.0

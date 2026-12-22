@@ -1,0 +1,5 @@
+-- tags: via eigen on a function unknown
+-- expect q converged
+-- expect q objective = 0.5 within 1e-7
+q = @[psi: -8..8 -> R] int[x: -8..8] (psi'(x)^2 / 2 + x^2 psi(x)^2 / 2) st (int[x: -8..8] psi(x)^2) = 1
+q via eigen disc psi: cheb(40)

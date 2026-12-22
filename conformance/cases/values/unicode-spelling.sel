@@ -1,0 +1,15 @@
+-- tags: unicode input, word aliases
+-- expect a = 6.0 within 1e-12
+-- expect b = 3.7416573867739413 within 1e-12
+-- expect c = 0.5 within 1e-12
+-- expect d = 2.0 within 0
+-- expect e = 1.0 within 0
+-- expect f = 14.0 within 1e-12
+v = [1.0, 2.0, 3.0]
+a = Σ[i] v[i]
+b = ‖v‖
+c = ∫[x: 0..1] x
+d = (2 ≤ 3) * 1.0 + (2 ≥ 3) * 1.0 + (2 ≠ 3) * 1.0
+α = 0.25
+e = α × 4
+f = v · v

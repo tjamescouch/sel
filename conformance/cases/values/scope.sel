@@ -1,0 +1,14 @@
+-- tags: a program's definition shadows the prelude, where shadows the program
+-- expect a = 7.0 within 0
+-- expect b = 21.0 within 0
+-- expect d = 10.0 within 0
+tan(x) = 7 x
+a = tan(1.0)
+k = 2.0
+f(x) = k x + c
+  where c = k + 1
+        k = 10.0
+b = f(1.0)
+g(x) = h(x) + 1
+  where h(y) = y^2
+d = g(3.0)

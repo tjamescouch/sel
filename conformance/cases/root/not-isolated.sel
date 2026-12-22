@@ -1,0 +1,6 @@
+-- tags: via root, fewer equations than unknowns
+-- expect r converged
+-- expect radius = 2.0 within 1e-9
+r = @[x: [2]] 0 st x[0]^2 + x[1]^2 = 4
+r via root start x: [1.0, 0.5]
+radius = ||r||

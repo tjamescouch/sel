@@ -1,0 +1,10 @@
+-- tags: sum, prod, mean, std, var, softmax, logsumexp, H, len
+-- expect a = [2.5, -1.0, 0.625, 1.0825317547305484, 1.171875, 4.0] within 1e-13
+-- expect b = [0.22420781804820114, 0.6094600375988771, 0.13598891579350553, 0.03034322855941623] within 1e-14
+-- expect c = 2.495181898085856 within 1e-13
+-- expect d = 1.0144027755025642 within 1e-13
+z = [1.0, 2.0, 0.5, -1.0]
+a = [sum(z), prod(z), mean(z), std(z), var(z), len(z)]
+b = softmax(z)
+c = logsumexp(z)
+d = H(softmax(z))

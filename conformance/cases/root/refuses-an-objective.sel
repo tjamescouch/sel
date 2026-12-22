@@ -1,0 +1,4 @@
+-- tags: via root, refusal
+-- expect r refused
+r = @[x: R] x^2 st x = 1
+r via root

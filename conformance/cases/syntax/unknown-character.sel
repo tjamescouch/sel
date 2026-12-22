@@ -1,0 +1,3 @@
+-- tags: syntax error
+-- expect syntax error
+a = 3 # 4

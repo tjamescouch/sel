@@ -1,0 +1,6 @@
+-- tags: a selection inside a selection
+-- expect fit converged
+-- expect fit = 2.0 within 1e-6
+s(a) = @[x: R] (x - a)^2 + x^2
+fit = @[a: R] (s(a) - 1)^2
+fit via newton start a: 0.5

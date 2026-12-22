@@ -1,0 +1,4 @@
+-- tags: refusal, calling something that is not a function
+-- expect i refused
+x = 3.0
+i = (x)(x)

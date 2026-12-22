@@ -1,0 +1,4 @@
+-- tags: soft selection with no temperature written
+-- expect a = 0.8486769586766392 within 1e-13
+v = [1.0, 2.0, 0.5]
+a = E[i ~ %[i] v[i]] v[i]

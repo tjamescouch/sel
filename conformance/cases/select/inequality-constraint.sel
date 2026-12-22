@@ -1,0 +1,5 @@
+-- tags: inequality constraint, active
+-- expect f converged
+-- expect f = 1.0 within 1e-6
+-- expect f objective = 1 within 1e-6
+f = @[x: R] (x - 2)^2 st x <= 1

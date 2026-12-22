@@ -1,0 +1,15 @@
+-- tags: matrix product, transpose, trace, eye, diag, outer
+-- expect AB = [[-2.0, 5.0], [-4.0, 11.0]] within 1e-12
+-- expect At = [[1.0, 3.0], [2.0, 4.0]] within 0
+-- expect tr = 5.0 within 1e-12
+-- expect I = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] within 0
+-- expect D = [[1.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 3.0]] within 1e-12
+-- expect O = [[3.0, 4.0, 5.0], [6.0, 8.0, 10.0]] within 1e-12
+A = [[1.0, 2.0], [3.0, 4.0]]
+B = [[0.0, 1.0], [-1.0, 2.0]]
+AB = A B
+At = transpose(A)
+tr = trace(A)
+I = eye(3)
+D = diag([1.0, 2.0, 3.0])
+O = outer([1.0, 2.0], [3.0, 4.0, 5.0])

@@ -1,0 +1,7 @@
+-- tags: bounds written in the binder
+-- expect f converged
+-- expect f = 1.0 within 1e-7
+-- expect g converged
+-- expect g = -1.0 within 1e-7
+f = @[x >= 1] (x - 0.25)^2
+g = @[x <= -1] (x - 0.25)^2

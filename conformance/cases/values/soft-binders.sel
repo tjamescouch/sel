@@ -1,0 +1,8 @@
+-- tags: soft selection as a distribution, temperature, expectation over it
+-- expect lo = 0.7618456883155004 within 1e-12
+-- expect hi = 1.6937075074998802 within 1e-12
+-- expect cold = 0.5 within 1e-12
+v = [1.0, 2.0, 0.5]
+lo = E[i ~ %[i; 0.7] v[i]] v[i]
+hi = E[i ~ softmax[i; 0.7] v[i]] v[i]
+cold = E[i ~ %[i; 0.01] v[i]] v[i]

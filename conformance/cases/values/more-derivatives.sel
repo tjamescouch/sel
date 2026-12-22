@@ -1,0 +1,15 @@
+-- tags: derivative at a kink, mixed partial, fourth derivative, gradient of a norm
+-- expect a = [0.0, 1.0, 0.0] within 0
+-- expect b = 108.0 within 1e-10
+-- expect c = 0.29552020666133955 within 1e-9
+-- expect d = [0.6, 0.8] within 1e-13
+f(x) = relu(x)
+a = [f'(-1.0), f'(1.0), f'(0.0)]
+g(x, y) = x^2 y^3
+b = '[x] ('[y] g(x, y))
+  where x = 2.0
+        y = 3.0
+h(x) = sin(x)
+c = h''''(0.3)
+d = '[x] ||x||
+  where x = [3.0, 4.0]

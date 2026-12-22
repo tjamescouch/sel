@@ -1,0 +1,4 @@
+-- tags: two scalar unknowns in one selection
+-- expect two converged
+-- expect two objective = -4.333333333333333 within 1e-10
+two = @[a: R, b: R] (a - 1)^2 + (b + 2)^2 + a b

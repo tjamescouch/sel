@@ -1,0 +1,3929 @@
+{
+ "language": 1,
+ "tolerance": "absolute: |got - value| <= atol, element by element",
+ "cases": [
+  {
+   "id": "function/boundary-value-problem-by-root",
+   "tags": [
+    "via root on a function unknown",
+    "disc"
+   ],
+   "source": "-- tags: via root on a function unknown, disc\n-- expect r converged\n-- expect mid = 7.068416451484952 within 1e-9\nL = 3.0\nr = @[u: 0..L -> R] 0 st u''(t) + u(t) = 0, u(0) = 0, u(L) = 1\nr via root disc u: cheb(16)\nmid = r(1.5)\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "r",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "mid",
+     "shape": [],
+     "atol": 1e-09,
+     "value": [
+      7.068416451484952
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "function/derivative-condition",
+   "tags": [
+    "a boundary condition on the derivative"
+   ],
+   "source": "-- tags: a boundary condition on the derivative\n-- expect r converged\n-- expect end = 1.0 within 1e-10\nr = @[u: 0..1 -> R] 0 st u''(t) = 2, u(0) = 1, u'(0) = 0 - 1\nr via root disc u: cheb(8)\nend = r(1.0)\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "r",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "end",
+     "shape": [],
+     "atol": 1e-10,
+     "value": [
+      1.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "function/domain-in-the-type",
+   "tags": [
+    "domain written in the type"
+   ],
+   "source": "-- tags: domain written in the type\n-- expect g converged\n-- expect mid = 0.5 within 1e-9\ng = @[u: 0..2 -> R] int[x: 0..2] (u'(x)^2 / 2 - u(x)) st u(0) = 0, u(2) = 0\nmid = g(1.0)\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "g",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "mid",
+     "shape": [],
+     "atol": 1e-09,
+     "value": [
+      0.5
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "function/harmonic-oscillator",
+   "tags": [
+    "via eigen on a function unknown"
+   ],
+   "source": "-- tags: via eigen on a function unknown\n-- expect q converged\n-- expect q objective = 0.5 within 1e-7\nq = @[psi: -8..8 -> R] int[x: -8..8] (psi'(x)^2 / 2 + x^2 psi(x)^2 / 2) st (int[x: -8..8] psi(x)^2) = 1\nq via eigen disc psi: cheb(40)\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "q",
+     "value": true
+    },
+    {
+     "kind": "objective",
+     "name": "q",
+     "shape": [],
+     "atol": 1e-07,
+     "value": [
+      0.5
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "function/isoperimetric",
+   "tags": [
+    "integral constraint"
+   ],
+   "source": "-- tags: integral constraint\n-- expect g converged\n-- expect mid = 1.5 within 1e-7\n-- expect g objective = 12 within 1e-6\ng = @[u: 0..1 -> R] int[x: 0..1] u'(x)^2 st (int[x: 0..1] u(x)) = 1, u(0) = 0, u(1) = 0\nmid = g(0.5)\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "g",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "mid",
+     "shape": [],
+     "atol": 1e-07,
+     "value": [
+      1.5
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "objective",
+     "name": "g",
+     "shape": [],
+     "atol": 1e-06,
+     "value": [
+      12.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "function/natural-boundary",
+   "tags": [
+    "a boundary condition on one end only"
+   ],
+   "source": "-- tags: a boundary condition on one end only\n-- expect g converged\n-- expect end = 0.5 within 1e-8\n-- expect mid = 0.375 within 1e-8\ng = @[u: R -> R] int[x: 0..1] (u'(x)^2 / 2 - u(x)) st u(0) = 0\nend = g(1.0)\nmid = g(0.5)\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "g",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "end",
+     "shape": [],
+     "atol": 1e-08,
+     "value": [
+      0.5
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "mid",
+     "shape": [],
+     "atol": 1e-08,
+     "value": [
+      0.375
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "function/poisson-1d",
+   "tags": [
+    "function unknown",
+    "integral objective",
+    "boundary conditions"
+   ],
+   "source": "-- tags: function unknown, integral objective, boundary conditions\n-- expect g converged\n-- expect mid = 0.125 within 1e-9\n-- expect quarter = 0.09375 within 1e-9\n-- expect g objective = -0.041666666666666664 within 1e-10\ng = @[u: R -> R] int[x: 0..1] (u'(x)^2 / 2 - u(x)) st u(0) = 0, u(1) = 0\nmid = g(0.5)\nquarter = g(0.25)\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "g",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "mid",
+     "shape": [],
+     "atol": 1e-09,
+     "value": [
+      0.125
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "quarter",
+     "shape": [],
+     "atol": 1e-09,
+     "value": [
+      0.09375
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "objective",
+     "name": "g",
+     "shape": [],
+     "atol": 1e-10,
+     "value": [
+      -0.041666666666666664
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "function/poisson-on-a-rectangle",
+   "tags": [
+    "two variables",
+    "unequal ranges",
+    "boundary on each face"
+   ],
+   "source": "-- tags: two variables, unequal ranges, boundary on each face\n-- expect centre = 0.11387120360519995 within 1e-5\n-- expect edge = [0.0, 0.0, 0.0, 0.0] within 1e-4\nr = @[u: (0..1, 0..2) -> R] 0 st lap(u)(x, y) = 0 - 1, u(x, 0) = 0, u(x, 2) = 0, u(0, y) = 0, u(1, y) = 0\nr via root disc u: cheb(16, 16)\ncentre = r(0.5, 1.0)\nedge = [r(0, 1.7), r(1, 0.3), r(0.4, 0), r(0.6, 2)]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "centre",
+     "shape": [],
+     "atol": 1e-05,
+     "value": [
+      0.11387120360519995
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "edge",
+     "shape": [
+      4
+     ],
+     "atol": 0.0001,
+     "value": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "function/type-beats-the-integral",
+   "tags": [
+    "the type's range wins over the integral's"
+   ],
+   "source": "-- tags: the type's range wins over the integral's\n-- expect g converged\n-- expect far = 2.0 within 1e-9\ng = @[u: 0..2 -> R] int[t: 0..1] (u(t) - t)^2 st u(2) = 2\ng via newton disc u: cheb(4)\nfar = g(2)\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "g",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "far",
+     "shape": [],
+     "atol": 1e-09,
+     "value": [
+      2.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "function/vector-valued",
+   "tags": [
+    "a function unknown with two components"
+   ],
+   "source": "-- tags: a function unknown with two components\n-- expect g converged\n-- expect at = [0.5, 0.25] within 1e-9\ng = @[u: R -> R[2]] int[x: 0..1] ((u(x)[0] - x)^2 + (u(x)[1] - x^2)^2)\ng via newton disc u: cheb(6)\nat = g(0.5)\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "g",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "at",
+     "shape": [
+      2
+     ],
+     "atol": 1e-09,
+     "value": [
+      0.5,
+      0.25
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "parse/comments-and-blank-lines",
+   "tags": [
+    "comments",
+    "blank lines"
+   ],
+   "source": "-- tags: comments, blank lines\n-- expect c = 3.0 within 0\n-- a comment on its own line\na = 1   -- and one after a statement\n\nb = a + 1\n  -- an indented comment between statements\nc = b - -1\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      3.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "parse/juxtaposition",
+   "tags": [
+    "juxtaposition",
+    "unary minus",
+    "glue",
+    "precedence"
+   ],
+   "source": "-- tags: juxtaposition, unary minus, glue, precedence\n-- expect a = [4.0, 18.0, -9.0, 1.0, 6.0, 0.5, 16.0, 12.0] within 1e-12\n-- expect b = [-4.0, 512.0, 2.0, -6.0, 0.03, 32.0] within 1e-12\n-- expect c = -6.0 within 0\n-- expect d = -1.0 within 0\n-- expect e = 2.0 within 0\nx = 3.0\nf(t) = t + 1\na = [f (x), 2 x^2, -x^2, 6 / 2 x, x - -x, 2^-1, f(x) f(x), x f(x)]\nb = [1 - 2 - 3, 2 ^ 3 ^ 2, 12 / 2 / 3, -2 x, 1e-2 x, 2 (x + 1)^2]\nc = 2 -x\nd = 2 - x\ne = [1.0, 2.0][1]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [
+      8
+     ],
+     "atol": 1e-12,
+     "value": [
+      4.0,
+      18.0,
+      -9.0,
+      1.0,
+      6.0,
+      0.5,
+      16.0,
+      12.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [
+      6
+     ],
+     "atol": 1e-12,
+     "value": [
+      -4.0,
+      512.0,
+      2.0,
+      -6.0,
+      0.03,
+      32.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      -6.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "d",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      -1.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "e",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      2.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "parse/line-continuation",
+   "tags": [
+    "statements that run over several lines"
+   ],
+   "source": "-- tags: statements that run over several lines\n-- expect a = 6.0 within 0\n-- expect b = [1.0, 2.0, 3.0] within 0\n-- expect c = 6.0 within 1e-12\n-- expect d = 3.0 within 0\na = 1 +\n  2 +\n  3\nb = [1.0,\n     2.0,\n     3.0]\nc = +[i: 0..2]\n      b[i]\nd = (1 +\n2)\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      6.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [
+      3
+     ],
+     "atol": 0.0,
+     "value": [
+      1.0,
+      2.0,
+      3.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      6.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "d",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      3.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "refusal/calling-a-number",
+   "tags": [
+    "refusal",
+    "calling something that is not a function"
+   ],
+   "source": "-- tags: refusal, calling something that is not a function\n-- expect i refused\nx = 3.0\ni = (x)(x)\n",
+   "checks": [
+    {
+     "kind": "refused",
+     "name": "i"
+    }
+   ]
+  },
+  {
+   "id": "refusal/cyclic-definition",
+   "tags": [
+    "refusal",
+    "definitions in a cycle"
+   ],
+   "source": "-- tags: refusal, definitions in a cycle\n-- expect a refused\na = b + 1\nb = a + 1\n",
+   "checks": [
+    {
+     "kind": "refused",
+     "name": "a"
+    }
+   ]
+  },
+  {
+   "id": "refusal/eigen-of-a-quartic",
+   "tags": [
+    "refusal",
+    "eigen needs a quadratic objective"
+   ],
+   "source": "-- tags: refusal, eigen needs a quadratic objective\n-- expect e refused\ne = @[v: [2]] (v . v)^2 st ||v||^2 = 1\ne via eigen\n",
+   "checks": [
+    {
+     "kind": "refused",
+     "name": "e"
+    }
+   ]
+  },
+  {
+   "id": "refusal/empty-domain",
+   "tags": [
+    "refusal",
+    "a domain that runs backwards"
+   ],
+   "source": "-- tags: refusal, a domain that runs backwards\n-- expect r refused\nr = @[u: 1..0 -> R] 0 st u(x) = 1\nr via root disc u: cheb(4)\n",
+   "checks": [
+    {
+     "kind": "refused",
+     "name": "r"
+    }
+   ]
+  },
+  {
+   "id": "refusal/grid-over-two-unknowns",
+   "tags": [
+    "refusal",
+    "grid needs one scalar unknown"
+   ],
+   "source": "-- tags: refusal, grid needs one scalar unknown\n-- expect f refused\nf = @[x: R, y: R] x^2 + y^2\nf via grid(linspace(0, 1, 5))\n",
+   "checks": [
+    {
+     "kind": "refused",
+     "name": "f"
+    }
+   ]
+  },
+  {
+   "id": "refusal/half-typed-domain",
+   "tags": [
+    "refusal",
+    "a range for one variable and not the other"
+   ],
+   "source": "-- tags: refusal, a range for one variable and not the other\n-- expect r refused\nr = @[u: (0..1, R) -> R] 0 st u(x, y) = 1\nr via root disc u: cheb(4, 4)\n",
+   "checks": [
+    {
+     "kind": "refused",
+     "name": "r"
+    }
+   ]
+  },
+  {
+   "id": "refusal/index-with-no-range",
+   "tags": [
+    "refusal",
+    "an index whose range cannot be told"
+   ],
+   "source": "-- tags: refusal, an index whose range cannot be told\n-- expect p refused\nv = [1.0, 2.0]\np[i] = E[j ~ %[j; 0.5] v[j]] (i = j) * 1.0\n",
+   "checks": [
+    {
+     "kind": "refused",
+     "name": "p"
+    }
+   ]
+  },
+  {
+   "id": "refusal/integer-unknown",
+   "tags": [
+    "refusal",
+    "integer unknown"
+   ],
+   "source": "-- tags: refusal, integer unknown\n-- expect f refused\nf = @[x: Z] x^2\n",
+   "checks": [
+    {
+     "kind": "refused",
+     "name": "f"
+    }
+   ]
+  },
+  {
+   "id": "refusal/recurrence-without-a-base",
+   "tags": [
+    "refusal",
+    "recurrence with no base case"
+   ],
+   "source": "-- tags: refusal, recurrence with no base case\n-- expect y refused\nx[t: 0..3] = x[t-1] + 1\ny = x[3]\n",
+   "checks": [
+    {
+     "kind": "refused",
+     "name": "y"
+    }
+   ]
+  },
+  {
+   "id": "refusal/unknown-name",
+   "tags": [
+    "refusal",
+    "a name nothing defines"
+   ],
+   "source": "-- tags: refusal, a name nothing defines\n-- expect a refused\na = b + 1\n",
+   "checks": [
+    {
+     "kind": "refused",
+     "name": "a"
+    }
+   ]
+  },
+  {
+   "id": "refusal/unknown-option",
+   "tags": [
+    "refusal",
+    "a via option that does not exist"
+   ],
+   "source": "-- tags: refusal, a via option that does not exist\n-- expect f refused\nf = @[x: R] x^2\nf via newton frobnicate 3\n",
+   "checks": [
+    {
+     "kind": "refused",
+     "name": "f"
+    }
+   ]
+  },
+  {
+   "id": "refusal/unknown-solver",
+   "tags": [
+    "refusal",
+    "a solver that does not exist"
+   ],
+   "source": "-- tags: refusal, a solver that does not exist\n-- expect f refused\nf = @[x: R] x^2\nf via bogus\n",
+   "checks": [
+    {
+     "kind": "refused",
+     "name": "f"
+    }
+   ]
+  },
+  {
+   "id": "root/closest-point",
+   "tags": [
+    "via root",
+    "more equations than unknowns"
+   ],
+   "source": "-- tags: via root, more equations than unknowns\n-- expect r not converged\n-- expect r = 1.5 within 1e-9\nr = @[x: R] 0 st x = 1, x = 2\nr via root\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "r",
+     "value": false
+    },
+    {
+     "kind": "value",
+     "name": "r",
+     "shape": [],
+     "atol": 1e-09,
+     "value": [
+      1.5
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "root/cubic-with-a-constant",
+   "tags": [
+    "via root",
+    "reads a constant"
+   ],
+   "source": "-- tags: via root, reads a constant\n-- expect r converged\n-- expect r = 1.324717957244746 within 1e-10\nc = 1.0\nr = @[x: R] 0 st x^3 - x = c\nr via root start x: 1.0\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "r",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "r",
+     "shape": [],
+     "atol": 1e-10,
+     "value": [
+      1.324717957244746
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "root/no-root",
+   "tags": [
+    "via root",
+    "no solution"
+   ],
+   "source": "-- tags: via root, no solution\n-- expect r not converged\nr = @[x: R] 0 st x^2 = 0 - 1\nr via root start x: 0.5\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "r",
+     "value": false
+    }
+   ]
+  },
+  {
+   "id": "root/not-isolated",
+   "tags": [
+    "via root",
+    "fewer equations than unknowns"
+   ],
+   "source": "-- tags: via root, fewer equations than unknowns\n-- expect r converged\n-- expect radius = 2.0 within 1e-9\nr = @[x: [2]] 0 st x[0]^2 + x[1]^2 = 4\nr via root start x: [1.0, 0.5]\nradius = ||r||\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "r",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "radius",
+     "shape": [],
+     "atol": 1e-09,
+     "value": [
+      2.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "root/outer-selection-through-a-root",
+   "tags": [
+    "a selection differentiates through a root"
+   ],
+   "source": "-- tags: a selection differentiates through a root\n-- expect fit converged\n-- expect fit = 10.0 within 1e-5\ns(a) = @[x: R] 0 st x^3 + x = a\nfit = @[a: R] (s(a) - 2)^2\nfit via newton start a: 1.0\ns via root\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "fit",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "fit",
+     "shape": [],
+     "atol": 1e-05,
+     "value": [
+      10.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "root/refuses-an-inequality",
+   "tags": [
+    "via root",
+    "refusal"
+   ],
+   "source": "-- tags: via root, refusal\n-- expect r refused\nr = @[x: R] 0 st x = 1, x >= 0\nr via root\n",
+   "checks": [
+    {
+     "kind": "refused",
+     "name": "r"
+    }
+   ]
+  },
+  {
+   "id": "root/refuses-an-objective",
+   "tags": [
+    "via root",
+    "refusal"
+   ],
+   "source": "-- tags: via root, refusal\n-- expect r refused\nr = @[x: R] x^2 st x = 1\nr via root\n",
+   "checks": [
+    {
+     "kind": "refused",
+     "name": "r"
+    }
+   ]
+  },
+  {
+   "id": "root/scalar",
+   "tags": [
+    "via root"
+   ],
+   "source": "-- tags: via root\n-- expect r converged\n-- expect r = 0.7390851332151607 within 1e-11\nr = @[x: R] 0 st cos(x) = x\nr via root\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "r",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "r",
+     "shape": [],
+     "atol": 1e-11,
+     "value": [
+      0.7390851332151607
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "root/system",
+   "tags": [
+    "via root",
+    "two equations"
+   ],
+   "source": "-- tags: via root, two equations\n-- expect r converged\n-- expect r = [1.4142135623730951, 1.4142135623730951] within 1e-10\nr = @[x: [2]] 0 st x[0]^2 + x[1]^2 = 4, x[0] - x[1] = 0\nr via root start x: [1.0, 0.5]\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "r",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "r",
+     "shape": [
+      2
+     ],
+     "atol": 1e-10,
+     "value": [
+      1.4142135623730951,
+      1.4142135623730951
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/argmax-concave-vector",
+   "tags": [
+    "argmax over a vector"
+   ],
+   "source": "-- tags: argmax over a vector\n-- expect f converged\n-- expect f = [1.0, 2.0] within 1e-8\n-- expect f objective = 2.5 within 1e-10\nc = [1.0, 2.0]\nf = @+[x: [2]] c . x - (x . x) / 2\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [
+      2
+     ],
+     "atol": 1e-08,
+     "value": [
+      1.0,
+      2.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "objective",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-10,
+     "value": [
+      2.5
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/argmax",
+   "tags": [
+    "argmax"
+   ],
+   "source": "-- tags: argmax\n-- expect f converged\n-- expect f = 1.0 within 1e-9\n-- expect f objective = 2 within 1e-12\nf = @+[x: R] 2 - (x - 1)^2\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-09,
+     "value": [
+      1.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "objective",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      2.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/bounds-in-the-binder",
+   "tags": [
+    "bounds written in the binder"
+   ],
+   "source": "-- tags: bounds written in the binder\n-- expect f converged\n-- expect f = 1.0 within 1e-7\n-- expect g converged\n-- expect g = -1.0 within 1e-7\nf = @[x >= 1] (x - 0.25)^2\ng = @[x <= -1] (x - 0.25)^2\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-07,
+     "value": [
+      1.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "converged",
+     "name": "g",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "g",
+     "shape": [],
+     "atol": 1e-07,
+     "value": [
+      -1.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/eigen",
+   "tags": [
+    "via eigen",
+    "smallest eigenvalue"
+   ],
+   "source": "-- tags: via eigen, smallest eigenvalue\n-- expect e converged\n-- expect lam = 1.2679491924311228 within 1e-10\n-- expect unit = 1.0 within 1e-10\n-- expect e objective = 1.2679491924311228 within 1e-10\nA = [[2.0, 1.0, 0.0], [1.0, 3.0, 1.0], [0.0, 1.0, 4.0]]\ne = @[v: [3]] v . (A v) st ||v||^2 = 1\ne via eigen\nlam = e . (A e)\nunit = e . e\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "e",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "lam",
+     "shape": [],
+     "atol": 1e-10,
+     "value": [
+      1.2679491924311228
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "unit",
+     "shape": [],
+     "atol": 1e-10,
+     "value": [
+      1.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "objective",
+     "name": "e",
+     "shape": [],
+     "atol": 1e-10,
+     "value": [
+      1.2679491924311228
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/equality-constraint",
+   "tags": [
+    "equality constraint"
+   ],
+   "source": "-- tags: equality constraint\n-- expect f converged\n-- expect f = [0.5, 0.5] within 1e-7\n-- expect f objective = 0.5 within 1e-7\nf = @[x: [2]] x[0]^2 + x[1]^2 st x[0] + x[1] = 1\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [
+      2
+     ],
+     "atol": 1e-07,
+     "value": [
+      0.5,
+      0.5
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "objective",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-07,
+     "value": [
+      0.5
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/grid",
+   "tags": [
+    "grid"
+   ],
+   "source": "-- tags: grid\n-- expect f = 0.3 within 1e-12\nf = @[x: R] (x - 0.3)^2\nf via grid(linspace(0, 1, 11))\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      0.3
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/inequality-constraint",
+   "tags": [
+    "inequality constraint",
+    "active"
+   ],
+   "source": "-- tags: inequality constraint, active\n-- expect f converged\n-- expect f = 1.0 within 1e-6\n-- expect f objective = 1 within 1e-6\nf = @[x: R] (x - 2)^2 st x <= 1\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-06,
+     "value": [
+      1.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "objective",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-06,
+     "value": [
+      1.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/inequality-inactive",
+   "tags": [
+    "inequality constraint",
+    "inactive"
+   ],
+   "source": "-- tags: inequality constraint, inactive\n-- expect f converged\n-- expect f = 2.0 within 1e-7\nf = @[x: R] (x - 2)^2 st x <= 5\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-07,
+     "value": [
+      2.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/least-squares-lbfgs",
+   "tags": [
+    "least squares",
+    "via lbfgs"
+   ],
+   "source": "-- tags: least squares, via lbfgs\n-- expect w converged\n-- expect w = [0.9699999999999995, 2.02] within 1e-8\n-- expect w objective = 0.017999999999999912 within 1e-9\nX = [[1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [1.0, 3.0]]\ny = [1.0, 2.9, 5.1, 7.0]\nw = @[w: [2]] ||X w - y||^2\nw via lbfgs\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "w",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "w",
+     "shape": [
+      2
+     ],
+     "atol": 1e-08,
+     "value": [
+      0.9699999999999995,
+      2.02
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "objective",
+     "name": "w",
+     "shape": [],
+     "atol": 1e-09,
+     "value": [
+      0.017999999999999912
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/least-squares-lsq",
+   "tags": [
+    "least squares",
+    "via lsq"
+   ],
+   "source": "-- tags: least squares, via lsq\n-- expect w converged\n-- expect w = [0.9699999999999995, 2.02] within 1e-8\n-- expect w objective = 0.017999999999999912 within 1e-9\nX = [[1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [1.0, 3.0]]\ny = [1.0, 2.9, 5.1, 7.0]\nw = @[w: [2]] ||X w - y||^2\nw via lsq\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "w",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "w",
+     "shape": [
+      2
+     ],
+     "atol": 1e-08,
+     "value": [
+      0.9699999999999995,
+      2.02
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "objective",
+     "name": "w",
+     "shape": [],
+     "atol": 1e-09,
+     "value": [
+      0.017999999999999912
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/least-squares-newton",
+   "tags": [
+    "least squares",
+    "via newton"
+   ],
+   "source": "-- tags: least squares, via newton\n-- expect w converged\n-- expect w = [0.9699999999999995, 2.02] within 1e-8\n-- expect w objective = 0.017999999999999912 within 1e-9\nX = [[1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [1.0, 3.0]]\ny = [1.0, 2.9, 5.1, 7.0]\nw = @[w: [2]] ||X w - y||^2\nw via newton\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "w",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "w",
+     "shape": [
+      2
+     ],
+     "atol": 1e-08,
+     "value": [
+      0.9699999999999995,
+      2.02
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "objective",
+     "name": "w",
+     "shape": [],
+     "atol": 1e-09,
+     "value": [
+      0.017999999999999912
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/min-and-max-values",
+   "tags": [
+    "min binder and max binder over a real unknown"
+   ],
+   "source": "-- tags: min binder and max binder over a real unknown\n-- expect m = 3.0 within 1e-10\n-- expect M = 2.0 within 1e-10\nm = _[x: R] (x - 1)^2 + 3\nM = ^[x: R] 2 - (x + 1)^2\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "m",
+     "shape": [],
+     "atol": 1e-10,
+     "value": [
+      3.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "M",
+     "shape": [],
+     "atol": 1e-10,
+     "value": [
+      2.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/module-parameters",
+   "tags": [
+    "parameters declared with ?",
+    "expectation over data"
+   ],
+   "source": "-- tags: parameters declared with ?, expectation over data\n-- expect fit converged\n-- expect held = 0.004499999999999978 within 1e-10\n-- expect pred = 9.049999999999999 within 1e-7\nX = [[1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [1.0, 3.0]]\nY = [1.0, 2.9, 5.1, 7.0]\nD = data(X, Y)\nlin(n) ? w[n] = \\x. w . x\nnet = lin(2)\nfit = @ E[(x, y) ~ D] (net x - y)^2\nfit via newton\nheld = E[(x, y) ~ D] (net x - y)^2\nq = [1.0, 4.0]\npred = net q\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "fit",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "held",
+     "shape": [],
+     "atol": 1e-10,
+     "value": [
+      0.004499999999999978
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "pred",
+     "shape": [],
+     "atol": 1e-07,
+     "value": [
+      9.049999999999999
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/nelder",
+   "tags": [
+    "nelder"
+   ],
+   "source": "-- tags: nelder\n-- expect f converged\n-- expect f = [1.0, -0.5] within 1e-5\nf = @[x: [2]] (x[0] - 1)^2 + (x[1] + 0.5)^2\nf via nelder\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [
+      2
+     ],
+     "atol": 1e-05,
+     "value": [
+      1.0,
+      -0.5
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/nested",
+   "tags": [
+    "a selection inside a selection"
+   ],
+   "source": "-- tags: a selection inside a selection\n-- expect fit converged\n-- expect fit = 2.0 within 1e-6\ns(a) = @[x: R] (x - a)^2 + x^2\nfit = @[a: R] (s(a) - 1)^2\nfit via newton start a: 0.5\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "fit",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "fit",
+     "shape": [],
+     "atol": 1e-06,
+     "value": [
+      2.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/quadratic-program",
+   "tags": [
+    "equality-constrained quadratic",
+    "closed form"
+   ],
+   "source": "-- tags: equality-constrained quadratic, closed form\n-- expect f converged\n-- expect f = [0.8571428571428572, 0.07142857142857142] within 1e-7\nQ = [[2.0, 0.5], [0.5, 1.0]]\nc = [1.0, -1.0]\nf = @[x: [2]] (x . (Q x)) / 2 - c . x st x[0] + 2 x[1] = 1\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [
+      2
+     ],
+     "atol": 1e-07,
+     "value": [
+      0.8571428571428572,
+      0.07142857142857142
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/quadratic",
+   "tags": [
+    "argmin",
+    "scalar unknown",
+    "default solver"
+   ],
+   "source": "-- tags: argmin, scalar unknown, default solver\n-- expect f converged\n-- expect f = 3.0 within 1e-9\n-- expect f objective = 1 within 1e-12\nf = @[x: R] (x - 3)^2 + 1\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-09,
+     "value": [
+      3.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "objective",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      1.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/ridge",
+   "tags": [
+    "least squares with a penalty",
+    "reads constants"
+   ],
+   "source": "-- tags: least squares with a penalty, reads constants\n-- expect w converged\n-- expect w = [0.9367521367521358, 1.9641025641025647] within 1e-8\nX = [[1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [1.0, 3.0]]\ny = [1.0, 2.9, 5.1, 7.0]\nlam = 0.5\nw = @[w: [2]] ||X w - y||^2 + lam ||w||^2\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "w",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "w",
+     "shape": [
+      2
+     ],
+     "atol": 1e-08,
+     "value": [
+      0.9367521367521358,
+      1.9641025641025647
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/rosenbrock-chained",
+   "tags": [
+    "chained solvers"
+   ],
+   "source": "-- tags: chained solvers\n-- expect f converged\n-- expect f = [1.0, 1.0] within 1e-8\nf = @[x: [2]] (1 - x[0])^2 + 100 (x[1] - x[0]^2)^2\nf via lbfgs(30) >> newton start x: [-1.2, 1.0]\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [
+      2
+     ],
+     "atol": 1e-08,
+     "value": [
+      1.0,
+      1.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/rosenbrock-lbfgs",
+   "tags": [
+    "lbfgs",
+    "start"
+   ],
+   "source": "-- tags: lbfgs, start\n-- expect f converged\n-- expect f = [1.0, 1.0] within 1e-7\nf = @[x: [2]] (1 - x[0])^2 + 100 (x[1] - x[0]^2)^2\nf via lbfgs start x: [-1.2, 1.0]\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [
+      2
+     ],
+     "atol": 1e-07,
+     "value": [
+      1.0,
+      1.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/saddle",
+   "tags": [
+    "min-max game",
+    "extragradient"
+   ],
+   "source": "-- tags: min-max game, extragradient\n-- expect g converged\n-- expect g = [-0.32352941176470584, 0.7058823529411764] within 1e-6\n-- expect g objective = -0.3455882352941177 within 1e-6\nB = [[1.0, 0.5], [0.0, 1.0]]\nc = [1.0, -1.0]\nd = [0.5, 0.25]\ng = @[x: [2]] ^[y: [2]] (x . x) / 2 + x . (B y) - (y . y) / 2 + c . x - d . y\ng via eg\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "g",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "g",
+     "shape": [
+      2
+     ],
+     "atol": 1e-06,
+     "value": [
+      -0.32352941176470584,
+      0.7058823529411764
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "objective",
+     "name": "g",
+     "shape": [],
+     "atol": 1e-06,
+     "value": [
+      -0.3455882352941177
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/selection-read-by-a-definition",
+   "tags": [
+    "a later definition reads a solved selection"
+   ],
+   "source": "-- tags: a later definition reads a solved selection\n-- expect f converged\n-- expect s = -1.0 within 1e-8\n-- expect n = 5.0 within 1e-7\n-- expect g converged\n-- expect g = -1.0 within 1e-7\nf = @[x: [2]] (x[0] - 1)^2 + (x[1] + 2)^2\ns = f[0] + f[1]\nn = ||f||^2\ng = @[y: R] (y - s)^2\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "s",
+     "shape": [],
+     "atol": 1e-08,
+     "value": [
+      -1.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "n",
+     "shape": [],
+     "atol": 1e-07,
+     "value": [
+      5.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "converged",
+     "name": "g",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "g",
+     "shape": [],
+     "atol": 1e-07,
+     "value": [
+      -1.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/simplex-projection",
+   "tags": [
+    "equality and elementwise inequality together"
+   ],
+   "source": "-- tags: equality and elementwise inequality together\n-- expect f converged\n-- expect f = [0.3, 0.7, 0.0] within 1e-6\nc = [0.5, 0.9, -0.2]\nf = @[w: [3]] ||w - c||^2 st (+[i] w[i]) = 1, w >= 0\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [
+      3
+     ],
+     "atol": 1e-06,
+     "value": [
+      0.3,
+      0.7,
+      0.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/start-picks-the-basin",
+   "tags": [
+    "start",
+    "two basins"
+   ],
+   "source": "-- tags: start, two basins\n-- expect right converged\n-- expect right = 0.9872574766623535 within 1e-9\n-- expect left converged\n-- expect left = -1.0122731310326811 within 1e-9\nright = @[x: R] (x^2 - 1)^2 + 0.1 x\nright via newton start x: 1.0\nleft = @[x: R] (x^2 - 1)^2 + 0.1 x\nleft via newton start x: -1.0\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "right",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "right",
+     "shape": [],
+     "atol": 1e-09,
+     "value": [
+      0.9872574766623535
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "converged",
+     "name": "left",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "left",
+     "shape": [],
+     "atol": 1e-09,
+     "value": [
+      -1.0122731310326811
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/through-a-recurrence",
+   "tags": [
+    "selection whose objective runs a recurrence"
+   ],
+   "source": "-- tags: selection whose objective runs a recurrence\n-- expect c converged\n-- expect c = [-0.028599860664508567, -0.03177762296056508, -0.03530846995618341, -0.03923163328464823, -0.043590703649609146, -0.04843411516623238, -0.05381568351803598, -0.059795203908928875, -0.06643911545436541, -0.07382123939373934] within 1e-8\n-- expect c objective = 0.0025739874598057714 within 1e-10\ncost(u) = x[10]^2 + 0.1 (u . u)\n  where x[t: 0..10] = 0.9 x[t-1] + u[t-1]\n        x[0] = 1\nc = @[u: [10]] cost(u)\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "c",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [
+      10
+     ],
+     "atol": 1e-08,
+     "value": [
+      -0.028599860664508567,
+      -0.03177762296056508,
+      -0.03530846995618341,
+      -0.03923163328464823,
+      -0.043590703649609146,
+      -0.04843411516623238,
+      -0.05381568351803598,
+      -0.059795203908928875,
+      -0.06643911545436541,
+      -0.07382123939373934
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "objective",
+     "name": "c",
+     "shape": [],
+     "atol": 1e-10,
+     "value": [
+      0.0025739874598057714
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "select/two-unknowns",
+   "tags": [
+    "two scalar unknowns in one selection"
+   ],
+   "source": "-- tags: two scalar unknowns in one selection\n-- expect two converged\n-- expect two objective = -4.333333333333333 within 1e-10\ntwo = @[a: R, b: R] (a - 1)^2 + (b + 2)^2 + a b\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "two",
+     "value": true
+    },
+    {
+     "kind": "objective",
+     "name": "two",
+     "shape": [],
+     "atol": 1e-10,
+     "value": [
+      -4.333333333333333
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "syntax/binder-without-a-body",
+   "tags": [
+    "syntax error"
+   ],
+   "source": "-- tags: syntax error\n-- expect syntax error\nf = @[x: R]\n",
+   "checks": [
+    {
+     "kind": "syntax_error"
+    }
+   ]
+  },
+  {
+   "id": "syntax/doubled-equals",
+   "tags": [
+    "syntax error"
+   ],
+   "source": "-- tags: syntax error\n-- expect syntax error\nx = = 3\n",
+   "checks": [
+    {
+     "kind": "syntax_error"
+    }
+   ]
+  },
+  {
+   "id": "syntax/keyword-as-a-name",
+   "tags": [
+    "syntax error"
+   ],
+   "source": "-- tags: syntax error\n-- expect syntax error\nst = 3\n",
+   "checks": [
+    {
+     "kind": "syntax_error"
+    }
+   ]
+  },
+  {
+   "id": "syntax/lambda-without-a-body",
+   "tags": [
+    "syntax error"
+   ],
+   "source": "-- tags: syntax error\n-- expect syntax error\nf = \\x.\n",
+   "checks": [
+    {
+     "kind": "syntax_error"
+    }
+   ]
+  },
+  {
+   "id": "syntax/st-with-nothing",
+   "tags": [
+    "syntax error"
+   ],
+   "source": "-- tags: syntax error\n-- expect syntax error\nf = @[x: R] x^2 st\n",
+   "checks": [
+    {
+     "kind": "syntax_error"
+    }
+   ]
+  },
+  {
+   "id": "syntax/stray-operator",
+   "tags": [
+    "syntax error"
+   ],
+   "source": "-- tags: syntax error\n-- expect syntax error\ny = 3 + * 4\n",
+   "checks": [
+    {
+     "kind": "syntax_error"
+    }
+   ]
+  },
+  {
+   "id": "syntax/unclosed-bracket",
+   "tags": [
+    "syntax error"
+   ],
+   "source": "-- tags: syntax error\n-- expect syntax error\nv = [1.0, 2.0\n",
+   "checks": [
+    {
+     "kind": "syntax_error"
+    }
+   ]
+  },
+  {
+   "id": "syntax/unclosed-norm",
+   "tags": [
+    "syntax error"
+   ],
+   "source": "-- tags: syntax error\n-- expect syntax error\na = ||[1.0, 2.0]\n",
+   "checks": [
+    {
+     "kind": "syntax_error"
+    }
+   ]
+  },
+  {
+   "id": "syntax/unknown-character",
+   "tags": [
+    "syntax error"
+   ],
+   "source": "-- tags: syntax error\n-- expect syntax error\na = 3 # 4\n",
+   "checks": [
+    {
+     "kind": "syntax_error"
+    }
+   ]
+  },
+  {
+   "id": "values/arithmetic",
+   "tags": [
+    "arithmetic",
+    "precedence"
+   ],
+   "source": "-- tags: arithmetic, precedence\n-- expect h = [12.5, 512.0, -4.0, 21.0, 7.0, 4.0, 1.4142135623730951] within 1e-12\na = 2 + 3 * 4 - 6 / 4\nb = 2^3^2\nc = -2^2\nd = (1 + 2) (3 + 4)\ne = 2 3 + 1\nf = 7 - 2 - 1\ng = 2**0.5\nh = [a, b, c, d, e, f, g]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "h",
+     "shape": [
+      7
+     ],
+     "atol": 1e-12,
+     "value": [
+      12.5,
+      512.0,
+      -4.0,
+      21.0,
+      7.0,
+      4.0,
+      1.4142135623730951
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/attention",
+   "tags": [
+    "soft retrieval: an expectation of values under softmax of scores"
+   ],
+   "source": "-- tags: soft retrieval: an expectation of values under softmax of scores\n-- expect out = 0.13422854330795872 within 1e-13\nq = [0.2, -0.4]\nK = [[1.0, 0.5], [-0.5, 0.25], [0.3, 0.3]]\nV = [1.0, -2.0, 0.5]\nout = E[j ~ softmax[j; 1 / 3] (K q)[j]] V[j]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "out",
+     "shape": [],
+     "atol": 1e-13,
+     "value": [
+      0.13422854330795872
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/comparisons",
+   "tags": [
+    "comparisons",
+    "logic"
+   ],
+   "source": "-- tags: comparisons, logic\n-- expect r = [1.0, 0.0, 1.0, 0.0, 1.0, 0.0] within 0\n-- expect s = [1.0, 0.0, 0.0] within 0\nx = 3\nr = [(x > 2) * 1.0, (x < 2) * 1.0, (x = 3) * 1.0, (x != 3) * 1.0, (x >= 3) * 1.0, (x <= 2) * 1.0]\ns = [(x > 2 and x < 5) * 1.0, (x < 2 or x > 10) * 1.0, (not (x > 2)) * 1.0]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "r",
+     "shape": [
+      6
+     ],
+     "atol": 0.0,
+     "value": [
+      1.0,
+      0.0,
+      1.0,
+      0.0,
+      1.0,
+      0.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "s",
+     "shape": [
+      3
+     ],
+     "atol": 0.0,
+     "value": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/concat-and-reshape",
+   "tags": [
+    "concat along the last axis",
+    "reshape row-major"
+   ],
+   "source": "-- tags: concat along the last axis, reshape row-major\n-- expect a = [[1.0, 2.0, 5.0], [3.0, 4.0, 6.0]] within 0\n-- expect b = [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]] within 1e-14\na = concat([[1.0, 2.0], [3.0, 4.0]], [[5.0], [6.0]])\nb = reshape(linspace(1, 6, 6), 3, 2)\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [
+      2,
+      3
+     ],
+     "atol": 0.0,
+     "value": [
+      1.0,
+      2.0,
+      5.0,
+      3.0,
+      4.0,
+      6.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [
+      3,
+      2
+     ],
+     "atol": 1e-14,
+     "value": [
+      1.0,
+      2.0,
+      3.0,
+      4.0,
+      5.0,
+      6.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/coupled-recurrences",
+   "tags": [
+    "mutually coupled recurrences"
+   ],
+   "source": "-- tags: mutually coupled recurrences\n-- expect p = [1.0, 0.9, 0.77, 0.621, 0.46330000000000005, 0.30609000000000003] within 1e-12\n-- expect q = [0.0, 0.2, 0.36000000000000004, 0.4780000000000001, 0.5544000000000001, 0.5916200000000001] within 1e-12\np[t: 0..5] = 0.9 p[t-1] - 0.2 q[t-1]\nq[t: 0..5] = 0.2 p[t-1] + 0.9 q[t-1]\np[0] = 1\nq[0] = 0\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "p",
+     "shape": [
+      6
+     ],
+     "atol": 1e-12,
+     "value": [
+      1.0,
+      0.9,
+      0.77,
+      0.621,
+      0.46330000000000005,
+      0.30609000000000003
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "q",
+     "shape": [
+      6
+     ],
+     "atol": 1e-12,
+     "value": [
+      0.0,
+      0.2,
+      0.36000000000000004,
+      0.4780000000000001,
+      0.5544000000000001,
+      0.5916200000000001
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/derivatives",
+   "tags": [
+    "prime",
+    "gradient binder",
+    "second derivative",
+    "lap",
+    "div",
+    "curl",
+    "dx",
+    "dy"
+   ],
+   "source": "-- tags: prime, gradient binder, second derivative, lap, div, curl, dx, dy\n-- expect a = [10.0, 12.0, 6.0] within 1e-10\n-- expect b = [1.5, 3.1275825618903728] within 1e-12\n-- expect c = [1.5, 3.1275825618903728, 0.520574461395797] within 1e-10\n-- expect d = [-3.0, -1.0] within 1e-12\nf(x) = x^3 - 2 x\ng(x, y) = x^2 y + sin(y)\na = [f'(2), f''(2), f'''(2)]\nb = ['[x] g(x, 0.5), '[y] g(1.5, y)]\n  where x = 1.5\n        y = 0.5\nc = [dx(g)(1.5, 0.5), dy(g)(1.5, 0.5), lap(g)(1.5, 0.5)]\nu(x, y) = [x y, x - y^2]\nd = [div(u)(2.0, 3.0), curl(u)(2.0, 3.0)]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [
+      3
+     ],
+     "atol": 1e-10,
+     "value": [
+      10.0,
+      12.0,
+      6.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [
+      2
+     ],
+     "atol": 1e-12,
+     "value": [
+      1.5,
+      3.1275825618903728
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [
+      3
+     ],
+     "atol": 1e-10,
+     "value": [
+      1.5,
+      3.1275825618903728,
+      0.520574461395797
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "d",
+     "shape": [
+      2
+     ],
+     "atol": 1e-12,
+     "value": [
+      -3.0,
+      -1.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/elementwise",
+   "tags": [
+    "relu",
+    "tanh",
+    "exp",
+    "log",
+    "sqrt",
+    "sigmoid",
+    "softplus",
+    "abs",
+    "sin",
+    "cos",
+    "sign"
+   ],
+   "source": "-- tags: relu, tanh, exp, log, sqrt, sigmoid, softplus, abs, sin, cos, sign\n-- expect a = [0.0, 0.0, 0.0, 0.3, 2.0] within 0\n-- expect b = [-0.9051482536448665, -0.197375320224904, 0.0, 0.2913126124515909, 0.9640275800758169] within 1e-14\n-- expect c = [0.22313016014842982, 0.8187307530779818, 1.0, 1.3498588075760032, 7.38905609893065] within 1e-13\n-- expect d = [-0.6931471805599453, 0.0, 0.9162907318741551] within 1e-14\n-- expect e = [0.7071067811865476, 1.0, 1.5811388300841898] within 1e-14\n-- expect f = [0.18242552380635635, 0.45016600268752216, 0.5, 0.574442516811659, 0.8807970779778823] within 1e-14\n-- expect g = [0.2014132779827524, 0.5981388693815918, 0.6931471805599453, 0.8543552444685272, 2.1269280110429727] within 1e-14\n-- expect h = [1.5, 0.2, 0.0, 0.3, 2.0] within 0\n-- expect i = [-0.9974949866040544, -0.19866933079506122, 0.0, 0.29552020666133955, 0.9092974268256817] within 1e-14\n-- expect j = [0.0707372016677029, 0.9800665778412416, 1.0, 0.955336489125606, -0.4161468365471424] within 1e-14\n-- expect k = [-1.0, -1.0, 0.0, 1.0, 1.0] within 0\nx = [-1.5, -0.2, 0.0, 0.3, 2.0]\np = [0.5, 1.0, 2.5]\na = relu(x)\nb = tanh(x)\nc = exp(x)\nd = log(p)\ne = sqrt(p)\nf = sigmoid(x)\ng = softplus(x)\nh = abs(x)\ni = sin(x)\nj = cos(x)\nk = sign(x)\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [
+      5
+     ],
+     "atol": 0.0,
+     "value": [
+      0.0,
+      0.0,
+      0.0,
+      0.3,
+      2.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [
+      5
+     ],
+     "atol": 1e-14,
+     "value": [
+      -0.9051482536448665,
+      -0.197375320224904,
+      0.0,
+      0.2913126124515909,
+      0.9640275800758169
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [
+      5
+     ],
+     "atol": 1e-13,
+     "value": [
+      0.22313016014842982,
+      0.8187307530779818,
+      1.0,
+      1.3498588075760032,
+      7.38905609893065
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "d",
+     "shape": [
+      3
+     ],
+     "atol": 1e-14,
+     "value": [
+      -0.6931471805599453,
+      0.0,
+      0.9162907318741551
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "e",
+     "shape": [
+      3
+     ],
+     "atol": 1e-14,
+     "value": [
+      0.7071067811865476,
+      1.0,
+      1.5811388300841898
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [
+      5
+     ],
+     "atol": 1e-14,
+     "value": [
+      0.18242552380635635,
+      0.45016600268752216,
+      0.5,
+      0.574442516811659,
+      0.8807970779778823
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "g",
+     "shape": [
+      5
+     ],
+     "atol": 1e-14,
+     "value": [
+      0.2014132779827524,
+      0.5981388693815918,
+      0.6931471805599453,
+      0.8543552444685272,
+      2.1269280110429727
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "h",
+     "shape": [
+      5
+     ],
+     "atol": 0.0,
+     "value": [
+      1.5,
+      0.2,
+      0.0,
+      0.3,
+      2.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "i",
+     "shape": [
+      5
+     ],
+     "atol": 1e-14,
+     "value": [
+      -0.9974949866040544,
+      -0.19866933079506122,
+      0.0,
+      0.29552020666133955,
+      0.9092974268256817
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "j",
+     "shape": [
+      5
+     ],
+     "atol": 1e-14,
+     "value": [
+      0.0707372016677029,
+      0.9800665778412416,
+      1.0,
+      0.955336489125606,
+      -0.4161468365471424
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "k",
+     "shape": [
+      5
+     ],
+     "atol": 0.0,
+     "value": [
+      -1.0,
+      -1.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/expectation-over-data",
+   "tags": [
+    "expectation over a data set",
+    "exact"
+   ],
+   "source": "-- tags: expectation over a data set, exact\n-- expect m = 8.333333333333334 within 1e-12\nX = [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]\nY = [1.0, 0.0, 2.0]\nD = data(X, Y)\nm = E[(x, y) ~ D] (x[0] + x[1]) y\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "m",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      8.333333333333334
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/filter-recurrence",
+   "tags": [
+    "a recurrence driven by a stream"
+   ],
+   "source": "-- tags: a recurrence driven by a stream\n-- expect x = [0.0, 0.09735458557716263, 0.25235496190775264, 0.4222759929226211, 0.5666003954523421, 0.6522746532956769, 0.6580717851095453, 0.5773008763711351, 0.4183821214214563, 0.20315648024237914, -0.036833263645197706, -0.2655254662062773, -0.4481852518636681] within 1e-13\nx[t: 0..12] = 0.75 x[t-1] + 0.25 sin(0.4 t)\nx[0] = 0\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "x",
+     "shape": [
+      13
+     ],
+     "atol": 1e-13,
+     "value": [
+      0.0,
+      0.09735458557716263,
+      0.25235496190775264,
+      0.4222759929226211,
+      0.5666003954523421,
+      0.6522746532956769,
+      0.6580717851095453,
+      0.5773008763711351,
+      0.4183821214214563,
+      0.20315648024237914,
+      -0.036833263645197706,
+      -0.2655254662062773,
+      -0.4481852518636681
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/functions",
+   "tags": [
+    "functions",
+    "lambdas",
+    "composition",
+    "where"
+   ],
+   "source": "-- tags: functions, lambdas, composition, where\n-- expect u = [5.0, 4.0, 10.0, 7.0, 2.0] within 1e-12\nf(x) = x^2 + 1\ng = \\x. 2 x\nh = f >> g\nk(x, y) = a x + y\n  where a = 3\nu = [f(2), g(2), h(2), k(2, 1), (\\x y. x - y)(5, 3)]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "u",
+     "shape": [
+      5
+     ],
+     "atol": 1e-12,
+     "value": [
+      5.0,
+      4.0,
+      10.0,
+      7.0,
+      2.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/gradient-of-vector",
+   "tags": [
+    "gradient with respect to a vector"
+   ],
+   "source": "-- tags: gradient with respect to a vector\n-- expect g = [3.0, 3.0, 3.0] within 1e-12\nq(w) = (w . w) / 2 + w[0] w[1]\ng = '[w] q(w)\n  where w = [1.0, 2.0, 3.0]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "g",
+     "shape": [
+      3
+     ],
+     "atol": 1e-12,
+     "value": [
+      3.0,
+      3.0,
+      3.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/indexed-definitions",
+   "tags": [
+    "indexed definitions",
+    "ranges"
+   ],
+   "source": "-- tags: indexed definitions, ranges\n-- expect sq = [0.0, 1.0, 4.0, 9.0, 16.0] within 0\n-- expect tab = [[0.0, 1.0], [10.0, 11.0], [20.0, 21.0]] within 0\n-- expect shifted = [1.0, 3.0, 5.0] within 0\nsq[i: 0..4] = i^2\ntab[i: 0..2, j: 0..1] = 10 i + j\nshifted[i: 0..2] = sq[i + 1] - sq[i]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "sq",
+     "shape": [
+      5
+     ],
+     "atol": 0.0,
+     "value": [
+      0.0,
+      1.0,
+      4.0,
+      9.0,
+      16.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "tab",
+     "shape": [
+      3,
+      2
+     ],
+     "atol": 0.0,
+     "value": [
+      0.0,
+      1.0,
+      10.0,
+      11.0,
+      20.0,
+      21.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "shifted",
+     "shape": [
+      3
+     ],
+     "atol": 0.0,
+     "value": [
+      1.0,
+      3.0,
+      5.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/indexing",
+   "tags": [
+    "negative indices",
+    "slices",
+    "indexing a row",
+    "implicit ranges"
+   ],
+   "source": "-- tags: negative indices, slices, indexing a row, implicit ranges\n-- expect a = [5.0, 6.0, 2.0, 5.0] within 0\n-- expect b = [2.0, 3.0, 4.0] within 0\n-- expect c = [3.0, 4.0, 5.0] within 0\n-- expect d = [2.0, 3.0] within 0\n-- expect C = [[14.0, 32.0], [32.0, 77.0]] within 1e-12\n-- expect g = [1.0, 4.0, 9.0, 16.0, 25.0] within 1e-12\n-- expect s = [1.0, 1.0, 1.0, 1.0] within 1e-12\nv = [1.0, 2.0, 3.0, 4.0, 5.0]\nA = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]\na = [v[-1], A[1, -1], len(A), len(v)]\nb = v[1..3]\nc = v[-3..-1]\nd = A[0][1..2]\nC[i, j] = +[k] A[i, k] A[j, k]\ng[i] = v[i] v[i]\ns[i: 0..3] = v[i + 1] - v[i]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [
+      4
+     ],
+     "atol": 0.0,
+     "value": [
+      5.0,
+      6.0,
+      2.0,
+      5.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [
+      3
+     ],
+     "atol": 0.0,
+     "value": [
+      2.0,
+      3.0,
+      4.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [
+      3
+     ],
+     "atol": 0.0,
+     "value": [
+      3.0,
+      4.0,
+      5.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "d",
+     "shape": [
+      2
+     ],
+     "atol": 0.0,
+     "value": [
+      2.0,
+      3.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "C",
+     "shape": [
+      2,
+      2
+     ],
+     "atol": 1e-12,
+     "value": [
+      14.0,
+      32.0,
+      32.0,
+      77.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "g",
+     "shape": [
+      5
+     ],
+     "atol": 1e-12,
+     "value": [
+      1.0,
+      4.0,
+      9.0,
+      16.0,
+      25.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "s",
+     "shape": [
+      4
+     ],
+     "atol": 1e-12,
+     "value": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/integrals",
+   "tags": [
+    "definite integrals",
+    "nested integrals"
+   ],
+   "source": "-- tags: definite integrals, nested integrals\n-- expect a = 0.3333333333333333 within 1e-12\n-- expect b = 2.0 within 1e-10\n-- expect c = 1.0 within 1e-12\n-- expect d = 2.3504023872876028 within 1e-10\na = int[x: 0..1] x^2\nb = int[x: 0..pi] sin(x)\nc = int[x: 0..1] int[y: 0..2] x y\nd = int[x: -1..1] exp(x)\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      0.3333333333333333
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [],
+     "atol": 1e-10,
+     "value": [
+      2.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      1.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "d",
+     "shape": [],
+     "atol": 1e-10,
+     "value": [
+      2.3504023872876028
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/learning-builtins",
+   "tags": [
+    "xent",
+    "norm"
+   ],
+   "source": "-- tags: xent, norm\n-- expect a = 0.24131129665715711 within 1e-13\n-- expect b = 1.7413112966571571 within 1e-13\n-- expect c within 1e-9\nz = [2.0, -1.0, 0.5]\na = xent(z, 0)\nb = xent(z, 2)\nc = norm([1.0, 2.0, 3.0, 6.0])\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [],
+     "atol": 1e-13,
+     "value": [
+      0.24131129665715711
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [],
+     "atol": 1e-13,
+     "value": [
+      1.7413112966571571
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [
+      4
+     ],
+     "atol": 1e-09,
+     "value": [
+      -1.0690434404458735,
+      -0.5345217202229368,
+      0.0,
+      1.6035651606688104
+     ],
+     "from": "sel"
+    }
+   ]
+  },
+  {
+   "id": "values/logdet",
+   "tags": [
+    "logdet"
+   ],
+   "source": "-- tags: logdet\n-- expect b = 0.5596157879354227 within 1e-13\nM = [[2.0, 0.5], [0.5, 1.0]]\nb = logdet(M)\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [],
+     "atol": 1e-13,
+     "value": [
+      0.5596157879354227
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/maps-and-pipelines",
+   "tags": [
+    "map",
+    "a function applied to a vector",
+    "a pipeline of lambdas"
+   ],
+   "source": "-- tags: map, a function applied to a vector, a pipeline of lambdas\n-- expect a = [2.0, 5.0, 10.0] within 1e-12\n-- expect b = [2.0, 5.0, 10.0] within 1e-12\n-- expect c = 10.0 within 1e-12\n-- expect d = [5.0, 25.0] within 1e-12\n-- expect e = [2.0, 5.0, 10.0] within 1e-12\nf(x) = x^2 + 1\nxs = [1.0, 2.0, 3.0]\na = map(f) xs\nb = f(xs)\ng = (\\x. 2 x) >> (\\x. x + 1) >> f\nc = g(1.0)\nA = [[1.0, 2.0], [3.0, 4.0]]\nrow(r) = r . r\nd = map(row) A\ne[i] = f(xs[i])\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [
+      3
+     ],
+     "atol": 1e-12,
+     "value": [
+      2.0,
+      5.0,
+      10.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [
+      3
+     ],
+     "atol": 1e-12,
+     "value": [
+      2.0,
+      5.0,
+      10.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      10.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "d",
+     "shape": [
+      2
+     ],
+     "atol": 1e-12,
+     "value": [
+      5.0,
+      25.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "e",
+     "shape": [
+      3
+     ],
+     "atol": 1e-12,
+     "value": [
+      2.0,
+      5.0,
+      10.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/matrices",
+   "tags": [
+    "matrix product",
+    "transpose",
+    "trace",
+    "eye",
+    "diag",
+    "outer"
+   ],
+   "source": "-- tags: matrix product, transpose, trace, eye, diag, outer\n-- expect AB = [[-2.0, 5.0], [-4.0, 11.0]] within 1e-12\n-- expect At = [[1.0, 3.0], [2.0, 4.0]] within 0\n-- expect tr = 5.0 within 1e-12\n-- expect I = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] within 0\n-- expect D = [[1.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 3.0]] within 1e-12\n-- expect O = [[3.0, 4.0, 5.0], [6.0, 8.0, 10.0]] within 1e-12\nA = [[1.0, 2.0], [3.0, 4.0]]\nB = [[0.0, 1.0], [-1.0, 2.0]]\nAB = A B\nAt = transpose(A)\ntr = trace(A)\nI = eye(3)\nD = diag([1.0, 2.0, 3.0])\nO = outer([1.0, 2.0], [3.0, 4.0, 5.0])\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "AB",
+     "shape": [
+      2,
+      2
+     ],
+     "atol": 1e-12,
+     "value": [
+      -2.0,
+      5.0,
+      -4.0,
+      11.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "At",
+     "shape": [
+      2,
+      2
+     ],
+     "atol": 0.0,
+     "value": [
+      1.0,
+      3.0,
+      2.0,
+      4.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "tr",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      5.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "I",
+     "shape": [
+      3,
+      3
+     ],
+     "atol": 0.0,
+     "value": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "D",
+     "shape": [
+      3,
+      3
+     ],
+     "atol": 1e-12,
+     "value": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      2.0,
+      0.0,
+      0.0,
+      0.0,
+      3.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "O",
+     "shape": [
+      2,
+      3
+     ],
+     "atol": 1e-12,
+     "value": [
+      3.0,
+      4.0,
+      5.0,
+      6.0,
+      8.0,
+      10.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/more-builtins",
+   "tags": [
+    "topk",
+    "KL",
+    "sg",
+    "logspace",
+    "sign",
+    "mod",
+    "floor",
+    "division"
+   ],
+   "source": "-- tags: topk, KL, sg, logspace, sign, mod, floor, division\n-- expect a = [0.0, 0.0, 1.0, 0.0, 1.0] within 0\n-- expect c = [0.0, 2.0, -2.0, -1.0, 3.5] within 0\n-- expect d = 1.3068528194400546 within 1e-13\n-- expect e = [2.75, 11.0, 1.118033988749895] within 1e-13\n-- expect f = 3.0 within 0\n-- expect g = [1.0, 10.0, 100.0] within 1e-12\n-- expect h = [[0.2689414213699951, 0.7310585786300049], [0.5, 0.5]] within 1e-14\nv = [3.0, 1.0, 4.0, 1.5, 5.0]\na = topk(v, 2)\nc = [sign(0.0), mod(-7, 3), mod(7, -3), floor(-0.5), 7 / 2]\nd = KL(N(1.0, 2.0), N(0.0, 1.0))\ne = [mean([[1.0, 2.0], [3.0, 5.0]]), sum([[1.0, 2.0], [3.0, 5.0]]), std([1.0, 2.0, 3.0, 4.0])]\nf = sg(2.0) + 1\ng = logspace(0, 2, 3)\nh = softmax([[1.0, 2.0], [0.0, 0.0]])\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [
+      5
+     ],
+     "atol": 0.0,
+     "value": [
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      1.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [
+      5
+     ],
+     "atol": 0.0,
+     "value": [
+      0.0,
+      2.0,
+      -2.0,
+      -1.0,
+      3.5
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "d",
+     "shape": [],
+     "atol": 1e-13,
+     "value": [
+      1.3068528194400546
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "e",
+     "shape": [
+      3
+     ],
+     "atol": 1e-13,
+     "value": [
+      2.75,
+      11.0,
+      1.118033988749895
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      3.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "g",
+     "shape": [
+      3
+     ],
+     "atol": 1e-12,
+     "value": [
+      1.0,
+      10.0,
+      100.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "h",
+     "shape": [
+      2,
+      2
+     ],
+     "atol": 1e-14,
+     "value": [
+      0.2689414213699951,
+      0.7310585786300049,
+      0.5,
+      0.5
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/more-derivatives",
+   "tags": [
+    "derivative at a kink",
+    "mixed partial",
+    "fourth derivative",
+    "gradient of a norm"
+   ],
+   "source": "-- tags: derivative at a kink, mixed partial, fourth derivative, gradient of a norm\n-- expect a = [0.0, 1.0, 0.0] within 0\n-- expect b = 108.0 within 1e-10\n-- expect c = 0.29552020666133955 within 1e-9\n-- expect d = [0.6, 0.8] within 1e-13\nf(x) = relu(x)\na = [f'(-1.0), f'(1.0), f'(0.0)]\ng(x, y) = x^2 y^3\nb = '[x] ('[y] g(x, y))\n  where x = 2.0\n        y = 3.0\nh(x) = sin(x)\nc = h''''(0.3)\nd = '[x] ||x||\n  where x = [3.0, 4.0]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [
+      3
+     ],
+     "atol": 0.0,
+     "value": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [],
+     "atol": 1e-10,
+     "value": [
+      108.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [],
+     "atol": 1e-09,
+     "value": [
+      0.29552020666133955
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "d",
+     "shape": [
+      2
+     ],
+     "atol": 1e-13,
+     "value": [
+      0.6,
+      0.8
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/quantifiers",
+   "tags": [
+    "all",
+    "any"
+   ],
+   "source": "-- tags: all, any\n-- expect a = 1.0 within 0\n-- expect b = 1.0 within 0\n-- expect c = 0.0 within 0\nv = [1.0, 2.0, 3.0]\na = (all[i] v[i] > 0) * 1.0\nb = (any[i] v[i] > 2.5) * 1.0\nc = (all[i] v[i] > 1.5) * 1.0\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      1.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      1.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      0.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/recurrences",
+   "tags": [
+    "recurrence",
+    "lag 2",
+    "base cases"
+   ],
+   "source": "-- tags: recurrence, lag 2, base cases\n-- expect x = [1.0, 1.5, 1.75, 1.875, 1.9375, 1.96875, 1.984375, 1.9921875, 1.99609375] within 1e-12\n-- expect F = [0.0, 1.0, 1.0, 2.0, 3.0, 5.0, 8.0, 13.0, 21.0, 34.0, 55.0, 89.0] within 0\n-- expect last = 1.99609375 within 1e-12\nx[t: 0..8] = 0.5 x[t-1] + 1\nx[0] = 1\nF[t: 0..11] = F[t-1] + F[t-2]\nF[0] = 0\nF[1] = 1\nlast = x[8]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "x",
+     "shape": [
+      9
+     ],
+     "atol": 1e-12,
+     "value": [
+      1.0,
+      1.5,
+      1.75,
+      1.875,
+      1.9375,
+      1.96875,
+      1.984375,
+      1.9921875,
+      1.99609375
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "F",
+     "shape": [
+      12
+     ],
+     "atol": 0.0,
+     "value": [
+      0.0,
+      1.0,
+      1.0,
+      2.0,
+      3.0,
+      5.0,
+      8.0,
+      13.0,
+      21.0,
+      34.0,
+      55.0,
+      89.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "last",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      1.99609375
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/reductions",
+   "tags": [
+    "sum",
+    "prod",
+    "mean",
+    "std",
+    "var",
+    "softmax",
+    "logsumexp",
+    "H",
+    "len"
+   ],
+   "source": "-- tags: sum, prod, mean, std, var, softmax, logsumexp, H, len\n-- expect a = [2.5, -1.0, 0.625, 1.0825317547305484, 1.171875, 4.0] within 1e-13\n-- expect b = [0.22420781804820114, 0.6094600375988771, 0.13598891579350553, 0.03034322855941623] within 1e-14\n-- expect c = 2.495181898085856 within 1e-13\n-- expect d = 1.0144027755025642 within 1e-13\nz = [1.0, 2.0, 0.5, -1.0]\na = [sum(z), prod(z), mean(z), std(z), var(z), len(z)]\nb = softmax(z)\nc = logsumexp(z)\nd = H(softmax(z))\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [
+      6
+     ],
+     "atol": 1e-13,
+     "value": [
+      2.5,
+      -1.0,
+      0.625,
+      1.0825317547305484,
+      1.171875,
+      4.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [
+      4
+     ],
+     "atol": 1e-14,
+     "value": [
+      0.22420781804820114,
+      0.6094600375988771,
+      0.13598891579350553,
+      0.03034322855941623
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [],
+     "atol": 1e-13,
+     "value": [
+      2.495181898085856
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "d",
+     "shape": [],
+     "atol": 1e-13,
+     "value": [
+      1.0144027755025642
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/scope",
+   "tags": [
+    "a program's definition shadows the prelude",
+    "where shadows the program"
+   ],
+   "source": "-- tags: a program's definition shadows the prelude, where shadows the program\n-- expect a = 7.0 within 0\n-- expect b = 21.0 within 0\n-- expect d = 10.0 within 0\ntan(x) = 7 x\na = tan(1.0)\nk = 2.0\nf(x) = k x + c\n  where c = k + 1\n        k = 10.0\nb = f(1.0)\ng(x) = h(x) + 1\n  where h(y) = y^2\nd = g(3.0)\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      7.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      21.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "d",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      10.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/shuffling",
+   "tags": [
+    "top",
+    "topk",
+    "concat",
+    "reshape",
+    "cumsum",
+    "roll",
+    "onehot",
+    "linspace",
+    "zeros",
+    "ones"
+   ],
+   "source": "-- tags: top, topk, concat, reshape, cumsum, roll, onehot, linspace, zeros, ones\n-- expect b = 4.0 within 0\n-- expect c = [1.0, 2.0, 3.0] within 0\n-- expect d = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] within 0\n-- expect e = [3.0, 4.0, 8.0, 9.5, 14.5] within 1e-12\n-- expect f = [1.5, 5.0, 3.0, 1.0, 4.0] within 0\n-- expect g = [0.0, 0.0, 1.0, 0.0] within 0\n-- expect h = [0.0, 0.25, 0.5, 0.75, 1.0] within 1e-15\n-- expect i = [[1.0, 1.0], [1.0, 1.0]] within 0\nv = [3.0, 1.0, 4.0, 1.5, 5.0]\nb = top(v)\nc = concat([1.0, 2.0], [3.0])\nd = reshape([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 2, 3)\ne = cumsum(v)\nf = roll(v, 2)\ng = onehot(2, 4)\nh = linspace(0, 1, 5)\ni = zeros(2, 2) + ones(2, 2)\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      4.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [
+      3
+     ],
+     "atol": 0.0,
+     "value": [
+      1.0,
+      2.0,
+      3.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "d",
+     "shape": [
+      2,
+      3
+     ],
+     "atol": 0.0,
+     "value": [
+      1.0,
+      2.0,
+      3.0,
+      4.0,
+      5.0,
+      6.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "e",
+     "shape": [
+      5
+     ],
+     "atol": 1e-12,
+     "value": [
+      3.0,
+      4.0,
+      8.0,
+      9.5,
+      14.5
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [
+      5
+     ],
+     "atol": 0.0,
+     "value": [
+      1.5,
+      5.0,
+      3.0,
+      1.0,
+      4.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "g",
+     "shape": [
+      4
+     ],
+     "atol": 0.0,
+     "value": [
+      0.0,
+      0.0,
+      1.0,
+      0.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "h",
+     "shape": [
+      5
+     ],
+     "atol": 1e-15,
+     "value": [
+      0.0,
+      0.25,
+      0.5,
+      0.75,
+      1.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "i",
+     "shape": [
+      2,
+      2
+     ],
+     "atol": 0.0,
+     "value": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/small-network",
+   "tags": [
+    "a fixed two-layer network",
+    "written out"
+   ],
+   "source": "-- tags: a fixed two-layer network, written out\n-- expect y = 1.95 within 1e-13\nW1 = [[1.5, -2.0], [-1.0, 1.0], [0.5, 0.5]]\nb1 = [0.1, 0.0, -0.2]\nw2 = [1.0, -1.5, 2.0]\nnet(x) = w2 . relu(W1 x + b1)\ny = net([0.3, -0.7])\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "y",
+     "shape": [],
+     "atol": 1e-13,
+     "value": [
+      1.95
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/soft-binders",
+   "tags": [
+    "soft selection as a distribution",
+    "temperature",
+    "expectation over it"
+   ],
+   "source": "-- tags: soft selection as a distribution, temperature, expectation over it\n-- expect lo = 0.7618456883155004 within 1e-12\n-- expect hi = 1.6937075074998802 within 1e-12\n-- expect cold = 0.5 within 1e-12\nv = [1.0, 2.0, 0.5]\nlo = E[i ~ %[i; 0.7] v[i]] v[i]\nhi = E[i ~ softmax[i; 0.7] v[i]] v[i]\ncold = E[i ~ %[i; 0.01] v[i]] v[i]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "lo",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      0.7618456883155004
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "hi",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      1.6937075074998802
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "cold",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      0.5
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/soft-default-temperature",
+   "tags": [
+    "soft selection with no temperature written"
+   ],
+   "source": "-- tags: soft selection with no temperature written\n-- expect a = 0.8486769586766392 within 1e-13\nv = [1.0, 2.0, 0.5]\na = E[i ~ %[i] v[i]] v[i]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [],
+     "atol": 1e-13,
+     "value": [
+      0.8486769586766392
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/sort",
+   "tags": [
+    "sort"
+   ],
+   "source": "-- tags: sort\n-- expect a = [1.0, 1.5, 3.0, 4.0, 5.0] within 0\n-- expect b = [[1.0, 2.0], [0.0, 3.0]] within 0\nv = [3.0, 1.0, 4.0, 1.5, 5.0]\na = sort(v)\nb = sort([[2.0, 1.0], [3.0, 0.0]])\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [
+      5
+     ],
+     "atol": 0.0,
+     "value": [
+      1.0,
+      1.5,
+      3.0,
+      4.0,
+      5.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [
+      2,
+      2
+     ],
+     "atol": 0.0,
+     "value": [
+      1.0,
+      2.0,
+      0.0,
+      3.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/special-functions",
+   "tags": [
+    "atan2",
+    "erf",
+    "log1p",
+    "expm1",
+    "mod",
+    "floor",
+    "clip",
+    "clamp",
+    "select",
+    "min",
+    "max"
+   ],
+   "source": "-- tags: atan2, erf, log1p, expm1, mod, floor, clip, clamp, select, min, max\n-- expect a = [0.7853981633974483, -2.356194490192345, 2.896613990462929] within 1e-14\n-- expect b = [0.0, 0.5204998778130465, -0.9103139782296354] within 1e-12\n-- expect c = [9.999999999500001e-11, 1.00000000005e-10] within 1e-20\n-- expect d = [1.0, 2.0, 1.5] within 1e-12\n-- expect e = [2.0, -3.0, 3.0] within 0\n-- expect f = [1.0, 0.0, 0.3] within 0\n-- expect g = [2.0, 3.0] within 0\n-- expect h = [2.0, 3.0, 1.0, 4.0] within 0\na = [atan2(1.0, 1.0), atan2(-1.0, -1.0), atan2(0.5, -2.0)]\nb = [erf(0.0), erf(0.5), erf(-1.2)]\nc = [log1p(1e-10), expm1(1e-10)]\nd = [mod(7, 3), mod(-1, 3), mod(5.5, 2)]\ne = [floor(2.7), floor(-2.2), floor(3)]\nf = [clip(5.0, 0.0, 1.0), clip(-5.0, 0.0, 1.0), clamp(0.3, 0.0, 1.0)]\ng = [select(1 > 0, 2.0, 3.0), select(1 < 0, 2.0, 3.0)]\nh = [min(2.0, 3.0), max(2.0, 3.0), min([4.0, 1.0, 2.0]), max([4.0, 1.0, 2.0])]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [
+      3
+     ],
+     "atol": 1e-14,
+     "value": [
+      0.7853981633974483,
+      -2.356194490192345,
+      2.896613990462929
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [
+      3
+     ],
+     "atol": 1e-12,
+     "value": [
+      0.0,
+      0.5204998778130465,
+      -0.9103139782296354
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [
+      2
+     ],
+     "atol": 1e-20,
+     "value": [
+      9.999999999500001e-11,
+      1.00000000005e-10
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "d",
+     "shape": [
+      3
+     ],
+     "atol": 1e-12,
+     "value": [
+      1.0,
+      2.0,
+      1.5
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "e",
+     "shape": [
+      3
+     ],
+     "atol": 0.0,
+     "value": [
+      2.0,
+      -3.0,
+      3.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [
+      3
+     ],
+     "atol": 0.0,
+     "value": [
+      1.0,
+      0.0,
+      0.3
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "g",
+     "shape": [
+      2
+     ],
+     "atol": 0.0,
+     "value": [
+      2.0,
+      3.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "h",
+     "shape": [
+      4
+     ],
+     "atol": 0.0,
+     "value": [
+      2.0,
+      3.0,
+      1.0,
+      4.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/sums-and-products",
+   "tags": [
+    "sum binder",
+    "product binder",
+    "min and max binders"
+   ],
+   "source": "-- tags: sum binder, product binder, min and max binders\n-- expect s = 14.0 within 1e-12\n-- expect s2 = 52.0 within 1e-12\n-- expect p = 120.0 within 1e-12\n-- expect tri = 18.0 within 0\n-- expect lo = 1.0 within 0\n-- expect hi = 5.0 within 0\n-- expect words = [14.0, 24.0, 1.0, 5.0] within 1e-12\nv = [3.0, 1.0, 4.0, 1.0, 5.0]\ns = +[i: 0..4] v[i]\ns2 = +[i] v[i]^2\np = *[i: 1..5] i\ntri = +[i: 0..3] +[j: 0..2] i j\nlo = _[i] v[i]\nhi = ^[i] v[i]\nwords = [sum[i] v[i], prod[i: 1..4] i, min[i] v[i], max[i] v[i]]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "s",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      14.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "s2",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      52.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "p",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      120.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "tri",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      18.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "lo",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      1.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "hi",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      5.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "words",
+     "shape": [
+      4
+     ],
+     "atol": 1e-12,
+     "value": [
+      14.0,
+      24.0,
+      1.0,
+      5.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/trig-prelude",
+   "tags": [
+    "tan",
+    "cosh",
+    "sinh",
+    "acos",
+    "asin",
+    "pi"
+   ],
+   "source": "-- tags: tan, cosh, sinh, acos, asin, pi\n-- expect a = [0.8422883804630793, 1.255169005630943, 0.7585837018395335] within 1e-14\n-- expect b = [1.0471975511965976, 0.5235987755982988, 3.141592653589793, 1.5707963267948966, 0.0] within 1e-14\n-- expect c = [3.141592653589793, 0.5] within 1e-15\na = [tan(0.7), cosh(0.7), sinh(0.7)]\nb = [acos(0.5), asin(0.5), acos(-1.0), asin(1.0), acos(1.0)]\nc = [pi, sin(pi / 6)]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [
+      3
+     ],
+     "atol": 1e-14,
+     "value": [
+      0.8422883804630793,
+      1.255169005630943,
+      0.7585837018395335
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [
+      5
+     ],
+     "atol": 1e-14,
+     "value": [
+      1.0471975511965976,
+      0.5235987755982988,
+      3.141592653589793,
+      1.5707963267948966,
+      0.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [
+      2
+     ],
+     "atol": 1e-15,
+     "value": [
+      3.141592653589793,
+      0.5
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/unicode-spelling",
+   "tags": [
+    "unicode input",
+    "word aliases"
+   ],
+   "source": "-- tags: unicode input, word aliases\n-- expect a = 6.0 within 1e-12\n-- expect b = 3.7416573867739413 within 1e-12\n-- expect c = 0.5 within 1e-12\n-- expect d = 2.0 within 0\n-- expect e = 1.0 within 0\n-- expect f = 14.0 within 1e-12\nv = [1.0, 2.0, 3.0]\na = Σ[i] v[i]\nb = ‖v‖\nc = ∫[x: 0..1] x\nd = (2 ≤ 3) * 1.0 + (2 ≥ 3) * 1.0 + (2 ≠ 3) * 1.0\nα = 0.25\ne = α × 4\nf = v · v\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      6.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      3.7416573867739413
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      0.5
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "d",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      2.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "e",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      1.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      14.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/vector-recurrence",
+   "tags": [
+    "vector-valued recurrence"
+   ],
+   "source": "-- tags: vector-valued recurrence\n-- expect end = [-0.2870437500000001, -0.9841500000000003] within 1e-12\nW = [[1.0, 0.5], [-0.5, 1.0]]\ns[t: 0..4] = 0.9 W s[t-1]\ns[0] = [1.0, 0.0]\nend = s[4]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "end",
+     "shape": [
+      2
+     ],
+     "atol": 1e-12,
+     "value": [
+      -0.2870437500000001,
+      -0.9841500000000003
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/vectors",
+   "tags": [
+    "vectors",
+    "indexing",
+    "dot",
+    "norm"
+   ],
+   "source": "-- tags: vectors, indexing, dot, norm\n-- expect dot = -3.0 within 1e-12\n-- expect n2 = 3.7416573867739413 within 1e-12\n-- expect n2sq = 14.0 within 1e-12\n-- expect Av = [-3.0, -5.0] within 1e-12\n-- expect last = 3.0 within 0\n-- expect row = [0.0, 1.0, -1.0] within 0\n-- expect elem = 2.0 within 0\n-- expect lin = [1.5, -4.25, 7.0] within 1e-12\nv = [1.0, -2.0, 3.0]\nw = [0.5, 0.25, -1.0]\nA = [[1.0, 2.0, 0.0], [0.0, 1.0, -1.0]]\ndot = v . w\nn2 = ||v||\nn2sq = ||v||^2\nAv = A v\nlast = v[2]\nrow = A[1]\nelem = A[0, 1]\nlin = 2 v - w\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "dot",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      -3.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "n2",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      3.7416573867739413
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "n2sq",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      14.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "Av",
+     "shape": [
+      2
+     ],
+     "atol": 1e-12,
+     "value": [
+      -3.0,
+      -5.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "last",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      3.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "row",
+     "shape": [
+      3
+     ],
+     "atol": 0.0,
+     "value": [
+      0.0,
+      1.0,
+      -1.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "elem",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      2.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "lin",
+     "shape": [
+      3
+     ],
+     "atol": 1e-12,
+     "value": [
+      1.5,
+      -4.25,
+      7.0
+     ],
+     "from": "stated"
+    }
+   ]
+  }
+ ]
+}

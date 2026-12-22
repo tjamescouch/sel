@@ -1,0 +1,7 @@
+-- tags: via root on a function unknown, disc
+-- expect r converged
+-- expect mid = 7.068416451484952 within 1e-9
+L = 3.0
+r = @[u: 0..L -> R] 0 st u''(t) + u(t) = 0, u(0) = 0, u(L) = 1
+r via root disc u: cheb(16)
+mid = r(1.5)

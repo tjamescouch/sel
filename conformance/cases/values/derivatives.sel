@@ -1,0 +1,14 @@
+-- tags: prime, gradient binder, second derivative, lap, div, curl, dx, dy
+-- expect a = [10.0, 12.0, 6.0] within 1e-10
+-- expect b = [1.5, 3.1275825618903728] within 1e-12
+-- expect c = [1.5, 3.1275825618903728, 0.520574461395797] within 1e-10
+-- expect d = [-3.0, -1.0] within 1e-12
+f(x) = x^3 - 2 x
+g(x, y) = x^2 y + sin(y)
+a = [f'(2), f''(2), f'''(2)]
+b = ['[x] g(x, 0.5), '[y] g(1.5, y)]
+  where x = 1.5
+        y = 0.5
+c = [dx(g)(1.5, 0.5), dy(g)(1.5, 0.5), lap(g)(1.5, 0.5)]
+u(x, y) = [x y, x - y^2]
+d = [div(u)(2.0, 3.0), curl(u)(2.0, 3.0)]

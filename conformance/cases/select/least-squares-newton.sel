@@ -1,0 +1,8 @@
+-- tags: least squares, via newton
+-- expect w converged
+-- expect w = [0.9699999999999995, 2.02] within 1e-8
+-- expect w objective = 0.017999999999999912 within 1e-9
+X = [[1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [1.0, 3.0]]
+y = [1.0, 2.9, 5.1, 7.0]
+w = @[w: [2]] ||X w - y||^2
+w via newton

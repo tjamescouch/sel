@@ -1,0 +1,10 @@
+-- tags: a later definition reads a solved selection
+-- expect f converged
+-- expect s = -1.0 within 1e-8
+-- expect n = 5.0 within 1e-7
+-- expect g converged
+-- expect g = -1.0 within 1e-7
+f = @[x: [2]] (x[0] - 1)^2 + (x[1] + 2)^2
+s = f[0] + f[1]
+n = ||f||^2
+g = @[y: R] (y - s)^2

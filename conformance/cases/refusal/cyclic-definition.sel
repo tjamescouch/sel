@@ -1,0 +1,4 @@
+-- tags: refusal, definitions in a cycle
+-- expect a refused
+a = b + 1
+b = a + 1

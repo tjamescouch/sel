@@ -1,0 +1,5 @@
+-- tags: via root, two equations
+-- expect r converged
+-- expect r = [1.4142135623730951, 1.4142135623730951] within 1e-10
+r = @[x: [2]] 0 st x[0]^2 + x[1]^2 = 4, x[0] - x[1] = 0
+r via root start x: [1.0, 0.5]

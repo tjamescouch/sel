@@ -1,0 +1,17 @@
+-- tags: negative indices, slices, indexing a row, implicit ranges
+-- expect a = [5.0, 6.0, 2.0, 5.0] within 0
+-- expect b = [2.0, 3.0, 4.0] within 0
+-- expect c = [3.0, 4.0, 5.0] within 0
+-- expect d = [2.0, 3.0] within 0
+-- expect C = [[14.0, 32.0], [32.0, 77.0]] within 1e-12
+-- expect g = [1.0, 4.0, 9.0, 16.0, 25.0] within 1e-12
+-- expect s = [1.0, 1.0, 1.0, 1.0] within 1e-12
+v = [1.0, 2.0, 3.0, 4.0, 5.0]
+A = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]
+a = [v[-1], A[1, -1], len(A), len(v)]
+b = v[1..3]
+c = v[-3..-1]
+d = A[0][1..2]
+C[i, j] = +[k] A[i, k] A[j, k]
+g[i] = v[i] v[i]
+s[i: 0..3] = v[i + 1] - v[i]
