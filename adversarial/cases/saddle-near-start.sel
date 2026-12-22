@@ -1,0 +1,7 @@
+-- tags: started a hair off a saddle point
+-- expect f converged
+-- expect f objective = -1 within 1e-9
+-- expect size = 1.4142135623730951 within 1e-6
+f = @[x: [2]] x[0]^2 - x[1]^2 + x[1]^4 / 4
+f via newton start x: [0.0, 0.000001]
+size = ||f||

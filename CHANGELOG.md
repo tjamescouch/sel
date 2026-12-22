@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Adversarial programs**, `adversarial/`: 34 small programs written to
+  break a solver (ill-conditioned, infeasible, unbounded, started on a saddle,
+  overflowing), in the conformance suite's format, with `adversarial/run.py`
+  and `tests/test_adversarial.py`. sel makes no wrong claim on any; the two it
+  cannot solve are marked. Writing them found the integer-power bug, the
+  "unbounded below" note and the size limit on the last check, all fixed above
+  or below.
 - **Fixed: above 2,000 unknowns a point that is not a minimum could be
   certified.** The last check, the search for a lower feasible point next to
   the answer, was skipped above 2,000 unknowns. `f = @[x: [n]] +[i] x[i]^3`

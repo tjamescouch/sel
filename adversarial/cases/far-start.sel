@@ -1,0 +1,5 @@
+-- tags: a start a million away from the answer
+-- expect f converged
+-- expect f = 3.0 within 1e-6
+f = @[x: R] (x - 3)^2 + (x - 3)^4
+f via lbfgs start x: 1000000.0

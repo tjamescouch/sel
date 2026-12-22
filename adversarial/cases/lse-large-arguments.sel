@@ -1,0 +1,5 @@
+-- tags: exponentials of arguments near 700, a log of their sum
+-- expect f converged
+-- expect f = 0.0 within 1e-6
+f = @[x: R] log(exp(700 + x) + exp(700 - x)) - 700
+f via newton start x: 3.0

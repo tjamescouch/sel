@@ -1,0 +1,4 @@
+-- tags: exp overflows at the start
+-- expect f refused
+f = @[x: R] exp(40 x) + exp(0 - 40 x)
+f via newton start x: 20.0

@@ -1,0 +1,769 @@
+{
+ "language": 1,
+ "tolerance": "absolute: |got - value| <= atol, element by element",
+ "cases": [
+  {
+   "id": "active-bound",
+   "tags": [
+    "the minimum sits on a bound"
+   ],
+   "source": "-- tags: the minimum sits on a bound\n-- expect f converged\n-- expect f = 1.0 within 1e-8\nf = @[x <= 1] (x - 2)^2\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-08,
+     "value": [
+      1.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "big-equality",
+   "tags": [
+    "500 unknowns tied by one equality"
+   ],
+   "source": "-- tags: 500 unknowns tied by one equality\n-- expect f converged\n-- expect f objective = 0.002 within 1e-9\n-- expect spread = 0 within 1e-8\nn = 500\nf = @[x: [n]] (+[i: 0..n-1] x[i]^2) st (+[i: 0..n-1] x[i]) = 1\nspread = +[i: 0..n-1] (f[i] - 1 / n)^2\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "objective",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-09,
+     "value": [
+      0.002
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "spread",
+     "shape": [],
+     "atol": 1e-08,
+     "value": [
+      0.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "big-nonnegative",
+   "tags": [
+    "2",
+    "000 unknowns",
+    "each held at or above zero",
+    "half of the bounds active"
+   ],
+   "source": "-- tags: 2,000 unknowns, each held at or above zero, half of the bounds active\n-- expect f converged\n-- expect err = 0 within 1e-8\nn = 2000\nc[i: 0..n-1] = sin(1.7 i)\nf = @[x: [n]] (+[i: 0..n-1] (x[i] - c[i])^2) st x >= 0\nerr = +[i: 0..n-1] (f[i] - max(c[i], 0))^2\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "err",
+     "shape": [],
+     "atol": 1e-08,
+     "value": [
+      0.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "degenerate-vertex",
+   "tags": [
+    "three inequalities meet at the answer",
+    "one redundant"
+   ],
+   "source": "-- tags: three inequalities meet at the answer, one redundant\n-- expect f converged\n-- expect f = [0.0, 0.0] within 1e-6\nf = @[x: [2]] x[0] + x[1] st x[0] >= 0, x[1] >= 0, x[0] + x[1] >= 0\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [
+      2
+     ],
+     "atol": 1e-06,
+     "value": [
+      0.0,
+      0.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "duplicate-minima",
+   "tags": [
+    "a ring of minima",
+    "none isolated"
+   ],
+   "source": "-- tags: a ring of minima, none isolated\n-- expect radius = 1.0 within 1e-6\n-- expect f objective = 0 within 1e-10\nf = @[x: [2]] (x[0]^2 + x[1]^2 - 1)^2\nf via newton start x: [0.3, 0.1]\nradius = ||f||\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "radius",
+     "shape": [],
+     "atol": 1e-06,
+     "value": [
+      1.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "objective",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-10,
+     "value": [
+      0.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "far-start",
+   "tags": [
+    "a start a million away from the answer"
+   ],
+   "source": "-- tags: a start a million away from the answer\n-- expect f converged\n-- expect f = 3.0 within 1e-6\nf = @[x: R] (x - 3)^2 + (x - 3)^4\nf via lbfgs start x: 1000000.0\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-06,
+     "value": [
+      3.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "flat-quartic",
+   "tags": [
+    "a minimum where the second derivative is zero"
+   ],
+   "source": "-- tags: a minimum where the second derivative is zero\n-- expect f converged\n-- expect f objective = 0 within 1e-12\n-- expect f = [1.0, -2.0] within 1e-3\nf = @[x: [2]] (x[0] - 1)^4 + (x[1] + 2)^4\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "objective",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      0.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [
+      2
+     ],
+     "atol": 0.001,
+     "value": [
+      1.0,
+      -2.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "hilbert-least-squares",
+   "tags": [
+    "a Hilbert matrix",
+    "condition number 1e13"
+   ],
+   "source": "-- tags: a Hilbert matrix, condition number 1e13\n-- expect f converged\n-- expect f objective = 0 within 1e-12\nn = 10\nH[i: 0..n-1, j: 0..n-1] = 1 / (i + j + 1)\nb[i: 0..n-1] = +[j: 0..n-1] H[i, j]\nf = @[x: [n]] +[i: 0..n-1] ((+[j: 0..n-1] H[i, j] x[j]) - b[i])^2\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "objective",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-12,
+     "value": [
+      0.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "huge-objective",
+   "tags": [
+    "an objective of size 1e20"
+   ],
+   "source": "-- tags: an objective of size 1e20\n-- expect f converged\n-- expect f = 3.0 within 1e-8\nf = @[x: R] 1e20 (x - 3)^2\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-08,
+     "value": [
+      3.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "infeasible-inequalities",
+   "tags": [
+    "inequalities that cannot both hold"
+   ],
+   "source": "-- tags: inequalities that cannot both hold\n-- expect f not converged\nf = @[x: R] x^2 st x >= 1, x <= 0 - 1\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": false
+    }
+   ]
+  },
+  {
+   "id": "infeasible",
+   "tags": [
+    "constraints that cannot both hold"
+   ],
+   "source": "-- tags: constraints that cannot both hold\n-- expect f not converged\nf = @[x: R] x^2 st x = 0, x = 1\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": false
+    }
+   ]
+  },
+  {
+   "id": "kink",
+   "tags": [
+    "a minimum at a kink",
+    "no derivative there"
+   ],
+   "source": "-- tags: a minimum at a kink, no derivative there\n-- expect f = 2.0 within 1e-5\nf = @[x: R] abs(x - 2) + 0.001 (x - 2)^2\nf via lbfgs start x: 0.0\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-05,
+     "value": [
+      2.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "log-barrier-edge",
+   "tags": [
+    "the objective is undefined a short step from the start"
+   ],
+   "source": "-- tags: the objective is undefined a short step from the start\n-- expect f converged\n-- expect f = 1.0 within 1e-7\nf = @[x: R] x - log(x)\nf via newton start x: 0.000001\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-07,
+     "value": [
+      1.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "long-chain-default",
+   "tags": [
+    "2",
+    "000 unknowns coupled in a chain",
+    "the default solver"
+   ],
+   "source": "-- tags: 2,000 unknowns coupled in a chain, the default solver\n-- expect f converged\n-- expect f objective = 0 within 1e-9\nn = 2000\nf = @[x: [n]] (x[0] - 1)^2 + (+[i: 0..n-2] (x[i + 1] - x[i])^2)\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "objective",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-09,
+     "value": [
+      0.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "long-chain",
+   "tags": [
+    "2",
+    "000 unknowns coupled in a chain",
+    "condition number about 1.6e6; KNOWN WEAKNESS"
+   ],
+   "source": "-- tags: 2,000 unknowns coupled in a chain, condition number about 1.6e6; KNOWN WEAKNESS\n-- sel's `via lbfgs` stops at its 5,000-iteration limit here and says so. The\n-- default solver finishes the same problem (long-chain-default).\n-- expect f not converged\nn = 2000\nf = @[x: [n]] (x[0] - 1)^2 + (+[i: 0..n-2] (x[i + 1] - x[i])^2)\nf via lbfgs\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": false
+    }
+   ]
+  },
+  {
+   "id": "lse-large-arguments",
+   "tags": [
+    "exponentials of arguments near 700",
+    "a log of their sum"
+   ],
+   "source": "-- tags: exponentials of arguments near 700, a log of their sum\n-- expect f converged\n-- expect f = 0.0 within 1e-6\nf = @[x: R] log(exp(700 + x) + exp(700 - x)) - 700\nf via newton start x: 3.0\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-06,
+     "value": [
+      0.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "maximum-start",
+   "tags": [
+    "started exactly on a local maximum"
+   ],
+   "source": "-- tags: started exactly on a local maximum\n-- expect f not converged\nf = @[x: R] x^4 / 4 - x^2\nf via lbfgs start x: 0.0\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": false
+    }
+   ]
+  },
+  {
+   "id": "nan-in-data",
+   "tags": [
+    "a constant that is not a number"
+   ],
+   "source": "-- tags: a constant that is not a number\n-- expect f refused\nz = 0 / 0\nf = @[x: R] (x - z)^2\n",
+   "checks": [
+    {
+     "kind": "refused",
+     "name": "f"
+    }
+   ]
+  },
+  {
+   "id": "overflow-one-step-away",
+   "tags": [
+    "exp overflows one Newton step from the start; KNOWN WEAKNESS"
+   ],
+   "source": "-- tags: exp overflows one Newton step from the start; KNOWN WEAKNESS\n-- Convex, minimum 2 at 0. From 17 each Newton step gains 1/40, so about 680\n-- are needed and the step limit comes first. sel says not converged.\n-- expect f not converged\nf = @[x: R] exp(40 x) + exp(0 - 40 x)\nf via newton start x: 17.0\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": false
+    }
+   ]
+  },
+  {
+   "id": "overflowing-exponential",
+   "tags": [
+    "exp overflows at the start"
+   ],
+   "source": "-- tags: exp overflows at the start\n-- expect f refused\nf = @[x: R] exp(40 x) + exp(0 - 40 x)\nf via newton start x: 20.0\n",
+   "checks": [
+    {
+     "kind": "refused",
+     "name": "f"
+    }
+   ]
+  },
+  {
+   "id": "redundant-constraints",
+   "tags": [
+    "the same constraint written twice",
+    "dependent rows"
+   ],
+   "source": "-- tags: the same constraint written twice, dependent rows\n-- expect f converged\n-- expect f = [0.5, 0.5] within 1e-7\nf = @[x: [2]] x[0]^2 + x[1]^2 st x[0] + x[1] = 1, 2 x[0] + 2 x[1] = 2\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "f",
+     "shape": [
+      2
+     ],
+     "atol": 1e-07,
+     "value": [
+      0.5,
+      0.5
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "ridge-of-minima-constrained",
+   "tags": [
+    "an objective flat along the constraint"
+   ],
+   "source": "-- tags: an objective flat along the constraint\n-- expect f objective = 0 within 1e-10\n-- expect total = 2.0 within 1e-8\nf = @[x: [2]] (x[0] + x[1] - 2)^2 st x[0] - x[1] = 0\ntotal = f[0] + f[1]\n",
+   "checks": [
+    {
+     "kind": "objective",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-10,
+     "value": [
+      0.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "total",
+     "shape": [],
+     "atol": 1e-08,
+     "value": [
+      2.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "root-far-start",
+   "tags": [
+    "via root",
+    "a flat function far from its root"
+   ],
+   "source": "-- tags: via root, a flat function far from its root\n-- expect r converged\n-- expect r = 0.0 within 1e-10\nr = @[x: R] 0 st tanh(x) = 0\nr via root start x: 10.0\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "r",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "r",
+     "shape": [],
+     "atol": 1e-10,
+     "value": [
+      0.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "root-no-solution-near",
+   "tags": [
+    "via root",
+    "a near miss that is not a root"
+   ],
+   "source": "-- tags: via root, a near miss that is not a root\n-- expect r not converged\nr = @[x: R] 0 st x^2 + 0.000001 = 0\nr via root start x: 1.0\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "r",
+     "value": false
+    }
+   ]
+  },
+  {
+   "id": "saddle-near-start",
+   "tags": [
+    "started a hair off a saddle point"
+   ],
+   "source": "-- tags: started a hair off a saddle point\n-- expect f converged\n-- expect f objective = -1 within 1e-9\n-- expect size = 1.4142135623730951 within 1e-6\nf = @[x: [2]] x[0]^2 - x[1]^2 + x[1]^4 / 4\nf via newton start x: [0.0, 0.000001]\nsize = ||f||\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "objective",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-09,
+     "value": [
+      -1.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "size",
+     "shape": [],
+     "atol": 1e-06,
+     "value": [
+      1.4142135623730951
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "saddle-start",
+   "tags": [
+    "started exactly on a saddle point"
+   ],
+   "source": "-- tags: started exactly on a saddle point\n-- expect f not converged\nf = @[x: [2]] x[0]^2 - x[1]^2 + x[1]^4 / 4\nf via newton start x: [0.0, 0.0]\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": false
+    }
+   ]
+  },
+  {
+   "id": "scale-thirteen-decades",
+   "tags": [
+    "unknowns scaled over thirteen decades"
+   ],
+   "source": "-- tags: unknowns scaled over thirteen decades\n-- expect f converged\n-- expect err = 0 within 1e-9\ns[k: 0..12] = 10^(k - 6)\nf = @[x: [13]] +[k: 0..12] (s[k] x[k] - 1)^2\nerr = +[k: 0..12] (s[k] f[k] - 1)^2\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "err",
+     "shape": [],
+     "atol": 1e-09,
+     "value": [
+      0.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "tiny-objective",
+   "tags": [
+    "an objective of size 1e-20"
+   ],
+   "source": "-- tags: an objective of size 1e-20\n-- expect f not converged\nf = @[x: R] 1e-20 (x - 3)^2\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": false
+    }
+   ]
+  },
+  {
+   "id": "tiny-unknowns",
+   "tags": [
+    "the answer is of size 1e-9"
+   ],
+   "source": "-- tags: the answer is of size 1e-9\n-- expect f converged\n-- expect ratio = 1.0 within 1e-6\nf = @[x: R] (1000000000 x - 3)^2\nratio = f / 0.000000003\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "ratio",
+     "shape": [],
+     "atol": 1e-06,
+     "value": [
+      1.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "triple-root",
+   "tags": [
+    "via root",
+    "a root where the derivative is zero too"
+   ],
+   "source": "-- tags: via root, a root where the derivative is zero too\n-- expect r = 1.0 within 1e-4\nr = @[x: R] 0 st (x - 1)^3 = 0\nr via root start x: 3.0\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "r",
+     "shape": [],
+     "atol": 0.0001,
+     "value": [
+      1.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "unbounded-below",
+   "tags": [
+    "an objective with no minimum"
+   ],
+   "source": "-- tags: an objective with no minimum\n-- expect f not converged\nf = @[x: R] x\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": false
+    }
+   ]
+  },
+  {
+   "id": "unbounded-cubic",
+   "tags": [
+    "an objective with a local minimum and no global one"
+   ],
+   "source": "-- tags: an objective with a local minimum and no global one\n-- expect f not converged\nf = @[x: R] 0 - exp(x)\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": false
+    }
+   ]
+  },
+  {
+   "id": "valley-rosenbrock",
+   "tags": [
+    "a curved valley",
+    "100 unknowns"
+   ],
+   "source": "-- tags: a curved valley, 100 unknowns\n-- expect f converged\n-- expect f objective = 0 within 1e-10\n-- expect err = 0 within 1e-8\nn = 100\nf = @[x: [n]] +[i: 0..n-2] (100 (x[i + 1] - x[i]^2)^2 + (1 - x[i])^2)\nf via lbfgs\nerr = +[i: 0..n-1] (f[i] - 1)^2\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "objective",
+     "name": "f",
+     "shape": [],
+     "atol": 1e-10,
+     "value": [
+      0.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "err",
+     "shape": [],
+     "atol": 1e-08,
+     "value": [
+      0.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "wide-least-squares",
+   "tags": [
+    "least squares",
+    "400 unknowns",
+    "600 equations",
+    "a dense matrix"
+   ],
+   "source": "-- tags: least squares, 400 unknowns, 600 equations, a dense matrix\n-- expect f converged\n-- expect err = 0 within 1e-8\nm = 600\nn = 400\nA[i: 0..m-1, j: 0..n-1] = sin(0.37 i j + 0.11 i) + (i = j) * 3.0\nt[j: 0..n-1] = cos(0.3 j)\nb[i: 0..m-1] = +[j: 0..n-1] A[i, j] t[j]\nf = @[x: [n]] +[i: 0..m-1] ((+[j: 0..n-1] A[i, j] x[j]) - b[i])^2\nerr = +[j: 0..n-1] (f[j] - t[j])^2\n",
+   "checks": [
+    {
+     "kind": "converged",
+     "name": "f",
+     "value": true
+    },
+    {
+     "kind": "value",
+     "name": "err",
+     "shape": [],
+     "atol": 1e-08,
+     "value": [
+      0.0
+     ],
+     "from": "stated"
+    }
+   ]
+  }
+ ]
+}

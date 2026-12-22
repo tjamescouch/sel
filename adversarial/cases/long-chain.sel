@@ -1,0 +1,7 @@
+-- tags: 2,000 unknowns coupled in a chain, condition number about 1.6e6; KNOWN WEAKNESS
+-- sel's `via lbfgs` stops at its 5,000-iteration limit here and says so. The
+-- default solver finishes the same problem (long-chain-default).
+-- expect f not converged
+n = 2000
+f = @[x: [n]] (x[0] - 1)^2 + (+[i: 0..n-2] (x[i + 1] - x[i])^2)
+f via lbfgs

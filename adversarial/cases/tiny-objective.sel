@@ -1,0 +1,3 @@
+-- tags: an objective of size 1e-20
+-- expect f not converged
+f = @[x: R] 1e-20 (x - 3)^2

@@ -1,0 +1,3 @@
+-- tags: inequalities that cannot both hold
+-- expect f not converged
+f = @[x: R] x^2 st x >= 1, x <= 0 - 1

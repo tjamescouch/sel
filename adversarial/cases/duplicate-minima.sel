@@ -1,0 +1,6 @@
+-- tags: a ring of minima, none isolated
+-- expect radius = 1.0 within 1e-6
+-- expect f objective = 0 within 1e-10
+f = @[x: [2]] (x[0]^2 + x[1]^2 - 1)^2
+f via newton start x: [0.3, 0.1]
+radius = ||f||

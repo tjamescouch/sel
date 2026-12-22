@@ -1,0 +1,7 @@
+-- tags: 2,000 unknowns, each held at or above zero, half of the bounds active
+-- expect f converged
+-- expect err = 0 within 1e-8
+n = 2000
+c[i: 0..n-1] = sin(1.7 i)
+f = @[x: [n]] (+[i: 0..n-1] (x[i] - c[i])^2) st x >= 0
+err = +[i: 0..n-1] (f[i] - max(c[i], 0))^2
