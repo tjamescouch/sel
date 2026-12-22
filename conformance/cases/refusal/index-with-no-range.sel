@@ -1,0 +1,4 @@
+-- tags: refusal, an index whose range cannot be told
+-- expect p refused
+v = [1.0, 2.0]
+p[i] = E[j ~ %[j; 0.5] v[j]] (i = j) * 1.0

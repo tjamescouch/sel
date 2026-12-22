@@ -1,0 +1,4 @@
+-- tags: grid
+-- expect f = 0.3 within 1e-12
+f = @[x: R] (x - 0.3)^2
+f via grid(linspace(0, 1, 11))

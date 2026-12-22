@@ -1,0 +1,4 @@
+-- tags: refusal, grid needs one scalar unknown
+-- expect f refused
+f = @[x: R, y: R] x^2 + y^2
+f via grid(linspace(0, 1, 5))

@@ -1,0 +1,6 @@
+-- tags: the type's range wins over the integral's
+-- expect g converged
+-- expect far = 2.0 within 1e-9
+g = @[u: 0..2 -> R] int[t: 0..1] (u(t) - t)^2 st u(2) = 2
+g via newton disc u: cheb(4)
+far = g(2)

@@ -1,0 +1,7 @@
+-- tags: a selection differentiates through a root
+-- expect fit converged
+-- expect fit = 10.0 within 1e-5
+s(a) = @[x: R] 0 st x^3 + x = a
+fit = @[a: R] (s(a) - 2)^2
+fit via newton start a: 1.0
+s via root

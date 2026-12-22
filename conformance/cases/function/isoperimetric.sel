@@ -1,0 +1,6 @@
+-- tags: integral constraint
+-- expect g converged
+-- expect mid = 1.5 within 1e-7
+-- expect g objective = 12 within 1e-6
+g = @[u: 0..1 -> R] int[x: 0..1] u'(x)^2 st (int[x: 0..1] u(x)) = 1, u(0) = 0, u(1) = 0
+mid = g(0.5)

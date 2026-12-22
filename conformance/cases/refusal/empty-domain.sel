@@ -1,0 +1,4 @@
+-- tags: refusal, a domain that runs backwards
+-- expect r refused
+r = @[u: 1..0 -> R] 0 st u(x) = 1
+r via root disc u: cheb(4)

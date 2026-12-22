@@ -1,0 +1,7 @@
+-- tags: two variables, unequal ranges, boundary on each face
+-- expect centre = 0.11387120360519995 within 1e-5
+-- expect edge = [0.0, 0.0, 0.0, 0.0] within 1e-4
+r = @[u: (0..1, 0..2) -> R] 0 st lap(u)(x, y) = 0 - 1, u(x, 0) = 0, u(x, 2) = 0, u(0, y) = 0, u(1, y) = 0
+r via root disc u: cheb(16, 16)
+centre = r(0.5, 1.0)
+edge = [r(0, 1.7), r(1, 0.3), r(0.4, 0), r(0.6, 2)]

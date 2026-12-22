@@ -1,0 +1,4 @@
+-- tags: via root, refusal
+-- expect r refused
+r = @[x: R] 0 st x = 1, x >= 0
+r via root

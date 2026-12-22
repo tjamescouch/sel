@@ -1,0 +1,4 @@
+-- tags: refusal, eigen needs a quadratic objective
+-- expect e refused
+e = @[v: [2]] (v . v)^2 st ||v||^2 = 1
+e via eigen

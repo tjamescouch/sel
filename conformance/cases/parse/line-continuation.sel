@@ -1,0 +1,15 @@
+-- tags: statements that run over several lines
+-- expect a = 6.0 within 0
+-- expect b = [1.0, 2.0, 3.0] within 0
+-- expect c = 6.0 within 1e-12
+-- expect d = 3.0 within 0
+a = 1 +
+  2 +
+  3
+b = [1.0,
+     2.0,
+     3.0]
+c = +[i: 0..2]
+      b[i]
+d = (1 +
+2)

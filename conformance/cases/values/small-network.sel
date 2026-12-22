@@ -1,0 +1,7 @@
+-- tags: a fixed two-layer network, written out
+-- expect y = 1.95 within 1e-13
+W1 = [[1.5, -2.0], [-1.0, 1.0], [0.5, 0.5]]
+b1 = [0.1, 0.0, -0.2]
+w2 = [1.0, -1.5, 2.0]
+net(x) = w2 . relu(W1 x + b1)
+y = net([0.3, -0.7])

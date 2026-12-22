@@ -1,0 +1,6 @@
+-- tags: via root, reads a constant
+-- expect r converged
+-- expect r = 1.324717957244746 within 1e-10
+c = 1.0
+r = @[x: R] 0 st x^3 - x = c
+r via root start x: 1.0

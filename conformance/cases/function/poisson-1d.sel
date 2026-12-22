@@ -1,0 +1,8 @@
+-- tags: function unknown, integral objective, boundary conditions
+-- expect g converged
+-- expect mid = 0.125 within 1e-9
+-- expect quarter = 0.09375 within 1e-9
+-- expect g objective = -0.041666666666666664 within 1e-10
+g = @[u: R -> R] int[x: 0..1] (u'(x)^2 / 2 - u(x)) st u(0) = 0, u(1) = 0
+mid = g(0.5)
+quarter = g(0.25)

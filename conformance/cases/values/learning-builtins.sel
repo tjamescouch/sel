@@ -1,0 +1,8 @@
+-- tags: xent, norm
+-- expect a = 0.24131129665715711 within 1e-13
+-- expect b = 1.7413112966571571 within 1e-13
+-- expect c within 1e-9
+z = [2.0, -1.0, 0.5]
+a = xent(z, 0)
+b = xent(z, 2)
+c = norm([1.0, 2.0, 3.0, 6.0])

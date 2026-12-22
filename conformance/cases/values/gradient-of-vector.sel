@@ -1,0 +1,5 @@
+-- tags: gradient with respect to a vector
+-- expect g = [3.0, 3.0, 3.0] within 1e-12
+q(w) = (w . w) / 2 + w[0] w[1]
+g = '[w] q(w)
+  where w = [1.0, 2.0, 3.0]

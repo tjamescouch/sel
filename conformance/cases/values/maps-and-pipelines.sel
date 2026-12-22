@@ -1,0 +1,16 @@
+-- tags: map, a function applied to a vector, a pipeline of lambdas
+-- expect a = [2.0, 5.0, 10.0] within 1e-12
+-- expect b = [2.0, 5.0, 10.0] within 1e-12
+-- expect c = 10.0 within 1e-12
+-- expect d = [5.0, 25.0] within 1e-12
+-- expect e = [2.0, 5.0, 10.0] within 1e-12
+f(x) = x^2 + 1
+xs = [1.0, 2.0, 3.0]
+a = map(f) xs
+b = f(xs)
+g = (\x. 2 x) >> (\x. x + 1) >> f
+c = g(1.0)
+A = [[1.0, 2.0], [3.0, 4.0]]
+row(r) = r . r
+d = map(row) A
+e[i] = f(xs[i])

@@ -1,0 +1,8 @@
+-- tags: comments, blank lines
+-- expect c = 3.0 within 0
+-- a comment on its own line
+a = 1   -- and one after a statement
+
+b = a + 1
+  -- an indented comment between statements
+c = b - -1

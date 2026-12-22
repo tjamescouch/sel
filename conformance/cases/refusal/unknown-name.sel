@@ -1,0 +1,3 @@
+-- tags: refusal, a name nothing defines
+-- expect a refused
+a = b + 1

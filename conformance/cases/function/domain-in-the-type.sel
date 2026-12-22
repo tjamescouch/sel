@@ -1,0 +1,5 @@
+-- tags: domain written in the type
+-- expect g converged
+-- expect mid = 0.5 within 1e-9
+g = @[u: 0..2 -> R] int[x: 0..2] (u'(x)^2 / 2 - u(x)) st u(0) = 0, u(2) = 0
+mid = g(1.0)

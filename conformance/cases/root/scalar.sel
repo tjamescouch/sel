@@ -1,0 +1,5 @@
+-- tags: via root
+-- expect r converged
+-- expect r = 0.7390851332151607 within 1e-11
+r = @[x: R] 0 st cos(x) = x
+r via root

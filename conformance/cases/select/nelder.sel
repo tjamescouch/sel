@@ -1,0 +1,5 @@
+-- tags: nelder
+-- expect f converged
+-- expect f = [1.0, -0.5] within 1e-5
+f = @[x: [2]] (x[0] - 1)^2 + (x[1] + 0.5)^2
+f via nelder

@@ -1,0 +1,3 @@
+-- tags: syntax error
+-- expect syntax error
+x = = 3

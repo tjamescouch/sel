@@ -1,0 +1,3 @@
+-- tags: syntax error
+-- expect syntax error
+f = @[x: R] x^2 st

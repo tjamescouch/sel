@@ -1,0 +1,10 @@
+-- tags: via eigen, smallest eigenvalue
+-- expect e converged
+-- expect lam = 1.2679491924311228 within 1e-10
+-- expect unit = 1.0 within 1e-10
+-- expect e objective = 1.2679491924311228 within 1e-10
+A = [[2.0, 1.0, 0.0], [1.0, 3.0, 1.0], [0.0, 1.0, 4.0]]
+e = @[v: [3]] v . (A v) st ||v||^2 = 1
+e via eigen
+lam = e . (A e)
+unit = e . e

@@ -1,0 +1,7 @@
+-- tags: least squares with a penalty, reads constants
+-- expect w converged
+-- expect w = [0.9367521367521358, 1.9641025641025647] within 1e-8
+X = [[1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [1.0, 3.0]]
+y = [1.0, 2.9, 5.1, 7.0]
+lam = 0.5
+w = @[w: [2]] ||X w - y||^2 + lam ||w||^2

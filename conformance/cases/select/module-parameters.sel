@@ -1,0 +1,14 @@
+-- tags: parameters declared with ?, expectation over data
+-- expect fit converged
+-- expect held = 0.004499999999999978 within 1e-10
+-- expect pred = 9.049999999999999 within 1e-7
+X = [[1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [1.0, 3.0]]
+Y = [1.0, 2.9, 5.1, 7.0]
+D = data(X, Y)
+lin(n) ? w[n] = \x. w . x
+net = lin(2)
+fit = @ E[(x, y) ~ D] (net x - y)^2
+fit via newton
+held = E[(x, y) ~ D] (net x - y)^2
+q = [1.0, 4.0]
+pred = net q

@@ -1,0 +1,3 @@
+-- tags: refusal, integer unknown
+-- expect f refused
+f = @[x: Z] x^2

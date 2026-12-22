@@ -1,0 +1,6 @@
+-- tags: a boundary condition on the derivative
+-- expect r converged
+-- expect end = 1.0 within 1e-10
+r = @[u: 0..1 -> R] 0 st u''(t) = 2, u(0) = 1, u'(0) = 0 - 1
+r via root disc u: cheb(8)
+end = r(1.0)

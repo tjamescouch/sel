@@ -1,0 +1,4 @@
+-- tags: refusal, a range for one variable and not the other
+-- expect r refused
+r = @[u: (0..1, R) -> R] 0 st u(x, y) = 1
+r via root disc u: cheb(4, 4)
