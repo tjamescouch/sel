@@ -473,7 +473,10 @@ class Compiler:
         if op in ("and", "or"):
             return f"jnp.logical_{op}({a}, {b})"
         if op in ("^", "**"):
-            return f"pow_({a}, {b})"
+            ta, tb = self.whole_tree(e.left, sc), self.whole_tree(e.right, sc)
+            if "None" in (ta, tb) or (ta == a and tb == b and a.isdigit() and b.isdigit()):
+                return f"pow_({a}, {b})"
+            return f"pow_({a}, {b}, {ta}, {tb})"
         if op == "/":
             return f"div_({a}, {b})" if self._plain_number(e.left) and self._plain_number(e.right) \
                 else f"{self.paren(e.left, a)} / {self.paren(e.right, b)}"
@@ -717,6 +720,29 @@ class Compiler:
             uniq = plain + offs
             out.append((lo, uniq[0] if len(uniq) == 1 else f"min({', '.join(uniq)})"))
         return out
+
+    def whole_tree(self, e, sc) -> str:
+        """e as the prelude's `whole_bounds` reads it, as python source: indices
+        and whole constants joined by + - * ^; "None" for anything else."""
+        if isinstance(e, N.Num):
+            return e.text if e.text.isdigit() else "None"
+        if isinstance(e, N.Neg):
+            x = self.whole_tree(e.expr, sc)
+            return "None" if x == "None" else f'("neg", {x})'
+        if isinstance(e, N.BinOp) and e.op in ("+", "-", "*", "^"):
+            x, y = self.whole_tree(e.left, sc), self.whole_tree(e.right, sc)
+            return "None" if "None" in (x, y) else f'("{e.op}", {x}, {y})'
+        if isinstance(e, N.Name):
+            sym = sc.get(e.id)
+            if sym is not None and sym.kind not in ("index", "tensor"):
+                return "None"
+            if sym is None and not (e.id in self.defs and self.def_kind(e.id) == "tensor"
+                                    and getattr(self.defs[e.id], "params", None) is None):
+                return "None"
+            py = self.expr(e, sc)
+            name = py[:-2] if py.endswith("()") else py      # a definition is called
+            return py if name.isidentifier() else "None"
+        return "None"
 
     @staticmethod
     def range_list(rs) -> str:

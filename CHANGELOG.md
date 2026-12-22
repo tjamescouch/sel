@@ -28,8 +28,12 @@
   `-2017612633061982208` for 1e-6, and `2^k` wrapped past `2^62`; a scalar
   `10^(0 - 6)` was right. `^` on two whole numbers now gives a whole number
   only where the answer is one that fits, and a real number otherwise.
-  Where the exponent is an index (so not known until the definition is
-  evaluated) the result is real: `2^k` is `[1.0, 2.0, 4.0, ...]`. And `0 / 0`,
+  Over an index, the index's range decides, before anything runs: the
+  result is whole where the exponent cannot be negative and the largest
+  answer in the range is below 2^53. So `2^k` and `2^(k + 1)` over `k: 0..4`
+  are whole (and can index: `v[2^k]`), as `k^3` is; `2^k` over `k: 0..70` and
+  `10^(k - 2)` are real throughout. The interpreter and the compiled program
+  agree. And `0 / 0`,
   `1 / 0` and `0^(0 - 1)` between plain numbers are `nan`, `inf` and `inf`, as
   they are for arrays, where they raised Python's `ZeroDivisionError`.
 
