@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Newton takes exact steps up to 2,048 unknowns; the limit was 400.**
+  Above the limit the step is found by conjugate gradients, which can stall:
+  a 468-unknown convection problem on raw Chebyshev coefficients ran out of
+  100 steps where it now converges in 21. **Answers can change** for problems
+  between 400 and 2,048 unknowns: an exact step can reach a different
+  solution from the same start. Five tests and two gallery examples
+  (`convection`, `trefoil`) take the new path, and all still pass their
+  checks. Newton
+  is still the default only up to 400 unknowns.
 - **A nested selection is no longer differentiated at a saddle.** Its forward
   solve kept a Newton step that went downhill overall, which can still climb
   to a maximum along one direction, and the saddle it stopped on was used as
