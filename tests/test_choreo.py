@@ -1,15 +1,18 @@
 """The choreography example: the figure-eight is found by the ladder's
 middle rung, Newton agrees, and the independent action agrees."""
+import importlib.util
 import pathlib
-import sys
 
 import numpy as np
 
 import sel
 
 here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "choreo"
-sys.path.insert(0, str(here))
-import reference  # noqa: E402
+# By path and under its own name: a plain `import reference` takes whichever
+# example's reference.py another test file loaded first.
+_spec = importlib.util.spec_from_file_location("choreo_reference", here / "reference.py")
+reference = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(reference)
 
 
 def test_figure_eight_is_the_argmin():
