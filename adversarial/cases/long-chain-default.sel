@@ -1,0 +1,5 @@
+-- tags: 2,000 unknowns coupled in a chain, the default solver
+-- expect f converged
+-- expect f objective = 0 within 1e-9
+n = 2000
+f = @[x: [n]] (x[0] - 1)^2 + (+[i: 0..n-2] (x[i + 1] - x[i])^2)

@@ -1,0 +1,4 @@
+-- tags: three inequalities meet at the answer, one redundant
+-- expect f converged
+-- expect f = [0.0, 0.0] within 1e-6
+f = @[x: [2]] x[0] + x[1] st x[0] >= 0, x[1] >= 0, x[0] + x[1] >= 0

@@ -1,0 +1,5 @@
+-- tags: the answer is of size 1e-9
+-- expect f converged
+-- expect ratio = 1.0 within 1e-6
+f = @[x: R] (1000000000 x - 3)^2
+ratio = f / 0.000000003

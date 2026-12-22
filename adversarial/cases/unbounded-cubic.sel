@@ -1,0 +1,3 @@
+-- tags: an objective with a local minimum and no global one
+-- expect f not converged
+f = @[x: R] 0 - exp(x)

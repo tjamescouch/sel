@@ -1,0 +1,5 @@
+-- tags: the objective is undefined a short step from the start
+-- expect f converged
+-- expect f = 1.0 within 1e-7
+f = @[x: R] x - log(x)
+f via newton start x: 0.000001

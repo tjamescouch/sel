@@ -1,0 +1,5 @@
+-- tags: via root, a flat function far from its root
+-- expect r converged
+-- expect r = 0.0 within 1e-10
+r = @[x: R] 0 st tanh(x) = 0
+r via root start x: 10.0

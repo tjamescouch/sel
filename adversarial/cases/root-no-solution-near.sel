@@ -1,0 +1,4 @@
+-- tags: via root, a near miss that is not a root
+-- expect r not converged
+r = @[x: R] 0 st x^2 + 0.000001 = 0
+r via root start x: 1.0
