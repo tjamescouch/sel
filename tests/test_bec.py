@@ -14,11 +14,20 @@ pytest.importorskip("jax")
 pytest.importorskip("matplotlib")
 
 here = pathlib.Path(__file__).parent.parent / "examples" / "files" / "bec"
+# run.py does a plain `import reference`. Let it find its neighbour, then take
+# both the path and the name back, so no later test file imports this one's.
+_before = sys.modules.pop("reference", None)
 sys.path.insert(0, str(here))
-_spec = importlib.util.spec_from_file_location("bec_run", here / "run.py")
-run = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(run)
-reference = run.reference
+try:
+    _spec = importlib.util.spec_from_file_location("bec_run", here / "run.py")
+    run = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(run)
+    reference = run.reference
+finally:
+    sys.path.remove(str(here))
+    sys.modules.pop("reference", None)
+    if _before is not None:
+        sys.modules["reference"] = _before
 
 
 @pytest.fixture(scope="module")
