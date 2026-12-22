@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.4.0 — 2026-12-22
 
 - **Newton takes exact steps up to 2,048 unknowns; the limit was 400.**
   Above the limit the step is found by conjugate gradients, which can stall:
