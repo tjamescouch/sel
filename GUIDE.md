@@ -258,8 +258,10 @@ with a tensor fixes its shape (`X ?w` gives `w` the length of `X`'s rows).
 `st` takes a comma-separated list of equalities and inequalities. A constraint
 with free indices holds for every index value; a constraint with free
 *continuous* variables (`st div(u)(x, y) = 0`) holds at Gauss collocation
-points over the function unknown's domain, paired with its axes in sorted
-name order. Solved by an augmented Lagrangian.
+points over the function unknown's domain. A name runs over the axis of the
+argument it is written in (`y` in `u(0, y) = 0` runs over the second), and
+names never written as an argument take the remaining axes in sorted order.
+Solved by an augmented Lagrangian.
 
 ```sel
 proj = @[x] ||x - p||^2 st A x <= b, x >= 0
