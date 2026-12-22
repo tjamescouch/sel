@@ -17,8 +17,9 @@ import cases  # noqa: E402
 
 
 def test_every_example_is_timed_or_says_why_not():
+    # imgs is data that make_data.py writes (ignored by git), not an example
     examples = {p.name for p in FILES.iterdir() if p.is_dir()
-                and p.name not in ("benchmark", "__pycache__")}
+                and p.name not in ("benchmark", "__pycache__", "imgs")}
     timed = {cases.EXAMPLE.get(n, n) for n in cases.CASES}
     assert timed <= examples, timed - examples
     assert set(cases.NOT_COMPARED) <= examples, set(cases.NOT_COMPARED) - examples
