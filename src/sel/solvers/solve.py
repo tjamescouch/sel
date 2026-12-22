@@ -1156,10 +1156,18 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
         note += "; the objective is not finite -- it is probably unbounded or overflows float64"
     elif info.get("converged") is False:
         xn = float(np.linalg.norm(np.asarray(x, dtype=np.float64)))
-        if xn >= 1e6 or abs(objective) >= 1e12:
-            direction = "above" if node.kind in ("argmax", "max") else "below"
+        rising = node.kind in ("argmax", "max")
+        # huge in the direction being sought is a runaway; huge the other way
+        # (a minimisation stopped at 1e282) is a start far up a steep wall
+        toward = objective >= 1e12 if rising else objective <= -1e12
+        if xn >= 1e6 or toward:
+            direction = "above" if rising else "below"
             note += (f"; the objective appears unbounded {direction}: the iterates ran away "
                      f"(|x| ~ {xn:.1g})")
+        elif abs(objective) >= 1e12:
+            note += (f"; the objective is still {objective:.1g} where the solver stopped: the "
+                     "start is far up a steep wall, and each step gains little -- start nearer "
+                     "the answer, or rescale the objective (its logarithm, say)")
     # machine-readable verdicts (feature request F3): the stop reason and the
     # curvature verdict as fields, so scripts need not parse the note
     curvature = verdict if verdict is not None else ("inconclusive" if curv_tried else None)
