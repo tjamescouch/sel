@@ -2508,6 +2508,81 @@
    ]
   },
   {
+   "id": "values/integer-powers",
+   "tags": [
+    "powers of whole numbers",
+    "negative exponents",
+    "an index as the exponent"
+   ],
+   "source": "-- tags: powers of whole numbers, negative exponents, an index as the exponent\n-- expect a = [0.01, 0.1, 1.0, 10.0] within 1e-15\n-- expect b = [1.0, 0.5, 0.25] within 0\n-- expect c = 1024.0 within 0\n-- expect d = 1180591620717411303424.0 within 0\n-- expect e = [1.0, 2.0, 4.0, 8.0] within 0\na[k: 0..3] = 10^(k - 2)\nb[k: 0..2] = 2^(0 - k)\nc = 2^10\nd = 2^70\ne[k: 0..3] = 2^k\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [
+      4
+     ],
+     "atol": 1e-15,
+     "value": [
+      0.01,
+      0.1,
+      1.0,
+      10.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [
+      3
+     ],
+     "atol": 0.0,
+     "value": [
+      1.0,
+      0.5,
+      0.25
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      1024.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "d",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      1.1805916207174113e+21
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "e",
+     "shape": [
+      4
+     ],
+     "atol": 0.0,
+     "value": [
+      1.0,
+      2.0,
+      4.0,
+      8.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
    "id": "values/integrals",
    "tags": [
     "definite integrals",

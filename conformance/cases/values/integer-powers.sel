@@ -1,0 +1,11 @@
+-- tags: powers of whole numbers, negative exponents, an index as the exponent
+-- expect a = [0.01, 0.1, 1.0, 10.0] within 1e-15
+-- expect b = [1.0, 0.5, 0.25] within 0
+-- expect c = 1024.0 within 0
+-- expect d = 1180591620717411303424.0 within 0
+-- expect e = [1.0, 2.0, 4.0, 8.0] within 0
+a[k: 0..3] = 10^(k - 2)
+b[k: 0..2] = 2^(0 - k)
+c = 2^10
+d = 2^70
+e[k: 0..3] = 2^k

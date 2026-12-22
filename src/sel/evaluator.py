@@ -29,6 +29,7 @@ import numpy as np
 
 from . import nodes as N
 from ._prelude import (EAGER_SCAN_FAILS, _INT32_LIMIT, _fold_ctx, _sample_rows, _take_rows,
+                       div_, pow_,
                        holds_trace, outside_any_trace)
 from .printer import to_ascii
 from .values import (UNKNOWN, Builtin, ChebFn, Closure, Compose, DataSet, DerivFn, Discrete,
@@ -253,11 +254,11 @@ ELEMENTWISE = {"relu", "tanh", "exp", "log", "sqrt", "sigmoid", "softplus", "abs
 
 
 PY_OPS = {"+": lambda a, b: a + b, "-": lambda a, b: a - b, "*": lambda a, b: a * b,
-          "/": lambda a, b: a / b, "^": lambda a, b: a ** b, "**": lambda a, b: a ** b,
+          "/": div_, "^": pow_, "**": pow_,
           "=": lambda a, b: a == b, "!=": lambda a, b: a != b, "<": lambda a, b: a < b,
           "<=": lambda a, b: a <= b, ">": lambda a, b: a > b, ">=": lambda a, b: a >= b}
 JNP_OPS = {"+": jnp.add, "-": jnp.subtract, "*": jnp.multiply, "/": jnp.divide,
-           "^": jnp.power, "**": jnp.power, "=": jnp.equal, "!=": jnp.not_equal,
+           "^": pow_, "**": pow_, "=": jnp.equal, "!=": jnp.not_equal,
            "<": jnp.less, "<=": jnp.less_equal, ">": jnp.greater, ">=": jnp.greater_equal}
 REDUCE = {"sum": jnp.sum, "prod": jnp.prod, "min": jnp.min, "max": jnp.max,
           "all": jnp.all, "any": jnp.any, "lse": jax.scipy.special.logsumexp}
