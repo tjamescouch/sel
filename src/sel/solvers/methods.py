@@ -706,7 +706,8 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
 
 
 SCALE_NOTE_MAX = 2000      # unknowns: up to here a failed Newton measures how unevenly they are scaled
-NEWTON_DENSE_MAX = 400     # above this, Newton goes matrix-free (CG on Hessian-vector products)
+NEWTON_DENSE_MAX = 400     # above this, Newton is no longer the default choice
+NEWTON_STEP_DENSE_MAX = 2048  # above this, its step goes matrix-free (CG on Hessian-vector products)
 
 
 HESSIAN_BLOCK = 8          # forward tangents per block when assembling a dense Hessian
@@ -746,14 +747,14 @@ def _prepare_newton(fun):
 def newton(fun, x0, max_iter: int = 100, params=(), compiled=None):
     """Damped Newton with backtracking. Exact in one step on quadratics.
 
-    Above NEWTON_DENSE_MAX unknowns the step is solved matrix-free by
+    Above NEWTON_STEP_DENSE_MAX unknowns the step is solved matrix-free by
     conjugate gradients on Hessian-vector products instead of a dense solve."""
     fj, gj, Hj = compiled or _prepare_newton(fun)
     f = lambda z: fj(z, *params)
     g = lambda z: gj(z, *params)
     H = lambda z: Hj(z, *params)
     x = jnp.asarray(x0, dtype=jnp.float64)
-    big = x.size > NEWTON_DENSE_MAX
+    big = x.size > NEWTON_STEP_DENSE_MAX
     hvp = maybe_jit(lambda z, v: jax.jvp(lambda w: gj(w, *params), (z,), (v,))[1]) if big else None
     Hconst = None
     if big:
