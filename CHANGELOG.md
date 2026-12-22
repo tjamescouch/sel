@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **`via root` solves equations.** `@[x] 0 st f(x) = 0`, a constant
+  objective with equality constraints, is solved for a point where they
+  hold, by damped Gauss-Newton on the residual. The witness says `a root`,
+  or `not a root` with the largest residual. It refuses an objective that is
+  not constant, inequalities and compiling. An outer selection can
+  differentiate through a root with as many equations as unknowns.
+- **A function's domain can be written in its type**: `u: 0..L -> R`,
+  `u: (0..1, 0..2) -> R`. Until now the domain came from an integral in the
+  objective, and with no integral the function lived on [-1, 1] without
+  saying so. The range wins over any integral's limits. Give every variable
+  a range or none. `R -> R` means what it did.
+- **`acos` and `asin`**, defined in the prelude through `atan2`.
 - **Fix: a boundary condition is sampled over the axis it is written on.**
   A free name in a constraint was matched to the function's axes
   alphabetically, so in `u(0, y) = 0` the name `y` ran over x's range. With

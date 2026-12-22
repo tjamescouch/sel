@@ -243,7 +243,9 @@ lazily, the first time its value is needed.
 | `@[mu: [k, d]] body` | unknown with an explicit shape |
 | `@[l >= 0] body` | a bound on the unknown |
 | `@[p: [3] >= 0] body` | a shaped unknown with an elementwise bound |
-| `@[u: R -> R] body` | the unknown is a function (needs a `disc` strategy) |
+| `@[u: R -> R] body` | the unknown is a function (needs a `disc` strategy); its domain is the first integral's limits, or [-1, 1] when there is none |
+| `@[u: 0..L -> R] body` | a function on 0..L: the domain is in the type, and wins over any integral's limits. The ends are any constant expression |
+| `@[u: (0..1, 0..2) -> R] body` | the same for several variables: give every variable a range or none |
 | `@[u: (R, R) -> R] body` | the unknown is a function of two variables (a surface; `disc u: cheb(n, m)`) |
 | `@[u: (R, R, R) -> R] body` | any number of variables: a tensor-product Chebyshev series; three or more need an explicit `disc u: cheb(n1, ..., nd)` |
 | `@[u: (R, R) -> R[2]] body` | a vector-valued unknown: one series per component (velocity and displacement fields) |
@@ -436,6 +438,7 @@ th   via adam(0.05, 4) iterations 40
 | `nelder` | derivative-free (Nelder–Mead) |
 | `rule(step)` | your own first-order optimizer, written in SEL (see "Step rules" below) |
 | `eigen` | ground states: `@[v] quadratic(v) st quadratic_norm(v) = 1` (plus homogeneous linear equalities, e.g. orthogonality to an earlier state) is solved as the generalized eigenproblem it is — the **global** discrete optimum, no start, no iteration; any other shape is refused with the reason. A direction the norm misses to rounding is minimised over; a nearly-null direction whose elimination would collapse is dropped instead, and reported |
+| `root` | equations, not a minimum: `@[x] 0 st f(x) = 0` is solved for a point where every equality holds, by damped Gauss-Newton on the residual. `root(60)` caps its steps (default 100). The witness says `a root` when every equation is within 1e-6, adds `the root is not isolated` when there are fewer independent equations than unknowns, and otherwise is not converged: `not a root: the closest point, largest residual ...`. A function unknown has more equations than coefficients (one per collocation point, plus its boundary conditions), so a good answer can leave a small residual and read not converged; more coefficients shrink it. Refuses an objective that is not constant, inequalities, and compiling. Write the domain in the type (`u: 0..3 -> R`): with `R -> R` and no integral the equations hold on [-1, 1] only |
 | `a >> b` | chained: each solver starts where the last stopped — `via adam(0.05, 500) >> newton` turns a step budget into a convergence certificate, `via lbfgs(100) >> newton` crosses a hard landscape then polishes; stages come from `adam`, `sgd`, `lbfgs`, `newton` |
 
 | Option | Meaning |
@@ -750,6 +753,7 @@ Everything has an ASCII spelling. Unicode input is accepted and normalised;
 x : R[n]
 W : R[m, n]
 u : R -> R
+v : 0..1 -> R
 D : Data[(R[n], R)]
 ```
 
@@ -764,7 +768,7 @@ D : Data[(R[n], R)]
 | Learning | `softmax xent` (cross-entropy from logits and a label), `norm` (layer norm), `onehot(i, k)`, `flat`, `standard(X)`, `H` (entropy), `sg(x)` (stop-gradient: evaluates to x, contributes no gradient -- MeanFlow / consistency / EMA targets, detach between supervision cycles) |
 | Tensors | `topk(v, k)` (0/1 mask over the last axis marking the k largest; block-sparse attention is `softmax(s + log(topk(s, k)))`), `sort(v)` (last axis), `concat(a, b, ...)` (last axis, scalars allowed), `reshape(x, n1, n2, ...)` (row-major, one size may be -1, a size mismatch raises), `len(v)` (static size of the leading axis, usable in ranges and shapes), `logdet(S)` (log det via slogdet; NaN when the determinant is not positive); `transpose(X)` is a prelude definition (`transpose(X)[i, j] = X[j, i]`) |
 | Distributions | `N U draw KL` |
-| Prelude | `eye(k) diag(a) trace(A) outer(p, q) cumsum(a) roll(a, k) tan sinh cosh` -- not builtins: one-line SEL definitions in `prelude.sel` (`roll(a, k)[i: 0..len(a)-1] = a[mod(i - k, len(a))]`), shadowed by a program's own names like everything else there |
+| Prelude | `eye(k) diag(a) trace(A) outer(p, q) cumsum(a) roll(a, k) tan sinh cosh acos asin` -- not builtins: one-line SEL definitions in `prelude.sel` (`roll(a, k)[i: 0..len(a)-1] = a[mod(i - k, len(a))]`), shadowed by a program's own names like everything else there |
 | Calculus | `dx dy lap lap3 div div3 curl` -- not builtins: SEL definitions in `prelude.sel`, written with the gradient binder (`dx(f) = \\x y. '[x] f(x, y)`); the canonical partial derivative of any arity is `'[x] u(x, y, z)` |
 | Combinators | `map(f)` (apply f to every row), `par(n, f)` (n fresh copies, outputs concatenated) |
 | Arrays | `zeros ones linspace logspace` |

@@ -1385,6 +1385,9 @@ class Compiler:
                 module_groups.append(g)
             else:
                 raise CompileError(f"'{name}': {g.kind} variables are not compiled yet")
+        if plan.method == "root":
+            raise CompileError(f"'{name}': via root is not compiled yet; run it with sel, "
+                               "or compile with via newton")
         if plan.method == "eigen":
             raise CompileError(
                 f"'{name}': via eigen (a generalized eigensolve) is not "

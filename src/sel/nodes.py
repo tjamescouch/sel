@@ -183,6 +183,11 @@ class TTuple:
     items: tuple
 
 
+def is_range(e) -> bool:
+    """a..b, which in the place of a type is the domain of a function unknown."""
+    return isinstance(e, BinOp) and e.op == ".."
+
+
 @dataclass(frozen=True)
 class TFun:
     arg: object
