@@ -63,7 +63,7 @@ SPECIAL_CALLS = {"par", "zeros", "ones", "logspace", "linspace", "windows", "voc
                  "inputs", "targets", "rows", "classes", "column", "draw", "text", "csv", "npz", "images",
                  "corpus"}
 PRELUDE_NAMES = {"jax", "jnp", "np", "math", "itertools", "contextlib", "ravel_pytree", "Ctx", "ap",
-                 "contract", "norm2", "xent", "layer_norm", "entropy", "topk", "concat",
+                 "contract", "pow_", "div_", "norm2", "xent", "layer_norm", "entropy", "topk", "concat",
                  "grid", "reduce_over", "vmin", "vmax", "floor_", "reshape_", "length", "logdet",
                  "lift", "par", "solve_implicit", "solve_kkt", "solve_eq", "rule_solve",
                  "rule_unrolled", "grad_converged",
@@ -472,10 +472,19 @@ class Compiler:
             return f"contract({a}, {b})"
         if op in ("and", "or"):
             return f"jnp.logical_{op}({a}, {b})"
-        pyop = {"^": "**", "**": "**", "=": "==", "!=": "!="}.get(op, op)
+        if op in ("^", "**"):
+            return f"pow_({a}, {b})"
+        if op == "/":
+            return f"div_({a}, {b})" if self._plain_number(e.left) and self._plain_number(e.right) \
+                else f"{self.paren(e.left, a)} / {self.paren(e.right, b)}"
+        pyop = {"=": "==", "!=": "!="}.get(op, op)
         a = self.paren(e.left, a)
         b = self.paren(e.right, b)
         return f"{a} {pyop} {b}"
+
+    @staticmethod
+    def _plain_number(node):
+        return isinstance(node, N.Num)
 
     @staticmethod
     def paren(node, code):

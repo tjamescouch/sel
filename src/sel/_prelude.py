@@ -138,6 +138,44 @@ def ap(a, b):
     return jnp.tensordot(a, b, axes=1)
 
 
+def pow_(a, b):
+    """a ^ b. Two whole numbers give a whole number only where the answer is
+    one that fits: 2^10 is 1024, but 10^(k - 6) over an index k is 1e-6 and up,
+    and 2^70 is 1.18e21. (An integer array raised to a negative or a large
+    power is otherwise silently whatever the overflow leaves.)"""
+    if isinstance(a, (bool, int, float)) and isinstance(b, (bool, int, float)):
+        try:
+            r = a ** b
+        except ZeroDivisionError:               # 0^-1, as an array gives it
+            return math.inf
+        if isinstance(r, int) and not isinstance(r, bool) and abs(r) >= 2 ** 63:
+            return float(r)
+        return r
+    a, b = jnp.asarray(a), jnp.asarray(b)
+    if not (jnp.issubdtype(a.dtype, jnp.integer) and jnp.issubdtype(b.dtype, jnp.integer)):
+        return jnp.power(a, b)
+    real = jnp.result_type(float)
+    if isinstance(a, jax.core.Tracer) or isinstance(b, jax.core.Tracer):
+        # values not known yet: whole only if the exponent is known and not negative
+        if not isinstance(b, jax.core.Tracer) and bool(np.all(np.asarray(b) >= 0)):
+            return jnp.power(a, b)
+        return jnp.power(a.astype(real), b.astype(real))
+    with np.errstate(all="ignore"):
+        f = np.power(np.asarray(a, dtype=float), np.asarray(b, dtype=float))
+    if bool(np.all(np.asarray(b) >= 0)) and bool(np.all(np.abs(f) < 2.0 ** 53)):
+        return jnp.power(a, b)
+    return jnp.asarray(f, dtype=real)
+
+
+def div_(a, b):
+    """a / b for two plain numbers: 1/0 is inf and 0/0 is nan, as they are for
+    arrays, where Python would raise."""
+    try:
+        return a / b
+    except ZeroDivisionError:
+        return math.nan if a == 0 or a != a else math.copysign(math.inf, a)
+
+
 def contract(a, b):
     """a . b: full contraction when shapes match, else last axis with first."""
     a, b = jnp.asarray(a), jnp.asarray(b)

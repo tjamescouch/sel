@@ -7,11 +7,21 @@
   by `tools/language_surface.py` from the implementation's own tables, and
   `tests/test_language_frozen.py` fails when they differ. Nothing about the
   language changes; changing it now takes a pull request of its own.
-- **A conformance suite**, `conformance/`: 104 small programs, each with what
+- **A conformance suite**, `conformance/`: 105 small programs, each with what
   must be true of it, as data another implementation can run
   (`conformance/suite.json`). `tools/make_conformance.py` writes it and
   refuses a case sel does not pass; `tests/test_conformance.py` runs every
   case. Nothing random is in it.
+
+- **Fixed: a whole number raised to a negative or a large whole power, over
+  an index, was silently wrong.** `s[k: 0..12] = 10^(k - 6)` gave
+  `-2017612633061982208` for 1e-6, and `2^k` wrapped past `2^62`; a scalar
+  `10^(0 - 6)` was right. `^` on two whole numbers now gives a whole number
+  only where the answer is one that fits, and a real number otherwise.
+  Where the exponent is an index (so not known until the definition is
+  evaluated) the result is real: `2^k` is `[1.0, 2.0, 4.0, ...]`. And `0 / 0`,
+  `1 / 0` and `0^(0 - 1)` between plain numbers are `nan`, `inf` and `inf`, as
+  they are for arrays, where they raised Python's `ZeroDivisionError`.
 
 ## v1.4.0 — 2026-12-22
 
