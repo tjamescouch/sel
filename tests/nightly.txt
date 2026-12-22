@@ -1,0 +1,80 @@
+# Test files that run nightly and not on every pull request.
+#
+# A pull request runs every tests/test_*.py that is NOT listed here (the
+# gate, .github/workflows/tests.yml); the nightly run is everything
+# (.github/workflows/nightly.yml). A new test file is in the gate until it is
+# added here, so nothing is ever in neither.
+#
+# What is here took more than 10 s on its own on an Apple M3 Ultra, 22 Dec
+# 2026 (the number beside each name, in seconds); a GitHub runner takes about
+# twice that. Move a file here when the gate's slowest tests (printed by
+# --durations at the end of each job) show it has grown past that.
+allencahn          14
+arbitrage          11
+aufbau             22
+bell               14
+bilevel            44
+blowup             98
+bugreport          72
+bugreport2         21
+bugreport3         20
+certify_fuzz       22
+cli                12
+color              13
+compile            27
+compile_v08        26
+contraction        12
+convection         38
+curves             26
+dicom              14
+diffusion          11
+eigen              21
+eigen_large        29
+elastica           11
+equation           30
+features_f1_f5     17
+geodesic           22
+grid               14
+h2plus             156
+heavyfilm          19
+helium             453
+hydrogen           13
+ignored_options    48
+large_saddles      14
+maxwell            48
+merton             74
+modern             16
+nd                 43
+nested_saddle      14
+nested_start       13
+nls3d              66
+orbitals           37
+overdrive          37
+pde                18
+pll                13
+precision          17
+problem            13
+qbounce            13
+raytrace_teapot    14
+report3            26
+resolution         13
+router             73
+routes             75
+runtime            41
+schmitt            18
+schrodinger        140
+slackness          72
+slowrl             169
+soapfilm           15
+solitons           22
+stories            14
+swarm              16
+tline              34
+transformer        102
+tsp                24
+tunneling          22
+vector             23
+vortex             38
+wiener             13
+witness            11
+witness_errors     15
