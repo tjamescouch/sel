@@ -20,6 +20,8 @@ import numpy as np
 RADII = (1e-2, 1e-3, 1e-4, 1e-5)   # relative to the point's own size
 RANDOM_DIRECTIONS = 16
 MAX_AXES = 64                      # beyond this, sample axes instead of all
+DENSE_MAX = 2000                   # unknowns: above this the directions are made
+                                   # one at a time (see _lower_point_large)
 DROP_REL = 1e-5                    # a drop under this share of the local
                                    # variation is solver precision, not a refutation
 ROUNDING = 450                     # units of machine epsilon, relative to |f|: a
@@ -67,6 +69,9 @@ def lower_point(f, residuals, x, *, hessian=None, seed=0, eps=np.finfo(np.float6
         return (float(np.max(np.abs(eq), initial=0.0)) <= eq_slack + tol
                 and float(np.max(ineq, initial=0.0)) <= in_slack + tol)
 
+    if null is None and n > DENSE_MAX:
+        return _lower_point_large(f, feasible, x, fx, rng, seed, eps)
+
     # directions: the axes (they reach the faces of a box), the flattest
     # curvature directions (where inflections and saddles hide), and random ones
     dims = n if null is None else null.shape[0]
@@ -111,6 +116,55 @@ def lower_point(f, residuals, x, *, hessian=None, seed=0, eps=np.finfo(np.float6
         if all(b <= a + slack for a, b in zip(path, path[1:])):
             return z, float(vals[j]), fx
     return None
+
+def _lower_point_large(f, feasible, x, fx, rng, seed, eps):
+    """The same search for many unknowns: the same radii, MAX_AXES sampled
+    axes and RANDOM_DIRECTIONS random directions, both ways along each, so
+    the cost is the same few hundred evaluations at any size. Directions are
+    made one at a time and candidate points are rebuilt, not kept, so memory
+    stays at a few vectors."""
+    n = x.size
+    axes = rng.choice(n, MAX_AXES, replace=False)
+
+    def direction(k):
+        if k < MAX_AXES:
+            d = np.zeros(n)
+            d[axes[k]] = 1.0
+            return d
+        d = np.random.default_rng([seed, k]).normal(size=n)
+        return d / np.linalg.norm(d)
+
+    base = max(float(np.max(np.abs(x))), 1.0)
+    count = MAX_AXES + RANDOM_DIRECTIONS
+
+    def point(r, k, way):
+        return x + way * r * base * direction(k)
+
+    vals, where = [], []
+    for r in RADII:
+        for k in range(count):
+            for way in (1.0, -1.0):
+                z = point(r, k, way)
+                if feasible(z):
+                    fz = float(f(z))
+                    if np.isfinite(fz):
+                        vals.append(fz)
+                        where.append((r, k, way))
+    if not vals:
+        return None
+    vals = np.asarray(vals)
+    spread = float(np.max(vals) - min(float(np.min(vals)), fx))
+    for j in np.argsort(vals)[:20]:
+        drop = fx - float(vals[j])
+        if not (drop > DROP_REL * spread and drop > ROUNDING * eps * abs(fx)):
+            break
+        z, slack = point(*where[j]), 1e-3 * drop
+        path = ([fx] + [float(f(x + t * (z - x)))
+                        for t in (0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875)] + [float(vals[j])])
+        if all(b <= a + slack for a, b in zip(path, path[1:])):
+            return z, float(vals[j]), fx
+    return None
+
 
 def _jacobian(g, x, h=1e-7):
     g0 = g(x)
