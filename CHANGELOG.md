@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Newton takes exact steps up to 2,048 unknowns; the limit was 400.**
+  Above the limit the step is found by conjugate gradients, which can stall:
+  a 468-unknown convection problem on raw Chebyshev coefficients ran out of
+  100 steps where it now converges in 21. **Answers can change** for problems
+  between 400 and 2,048 unknowns: an exact step can reach a different
+  solution from the same start. Five tests and two gallery examples
+  (`convection`, `trefoil`) take the new path, and all still pass their
+  checks. Newton
+  is still the default only up to 400 unknowns.
 - **`via root` solves equations.** `@[x] 0 st f(x) = 0`, a constant
   objective with equality constraints, is solved for a point where they
   hold, by damped Gauss-Newton on the residual. The witness says `a root`,
