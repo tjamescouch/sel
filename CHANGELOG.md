@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Fix: a boundary condition is sampled over the axis it is written on.**
+  A free name in a constraint was matched to the function's axes
+  alphabetically, so in `u(0, y) = 0` the name `y` ran over x's range. With
+  `x: 0..1, y: 0..10` the condition held only for y in 0..1 and the solve
+  still said converged: u(0, 10) came out 1.83 where it should be 0. A name
+  now takes the axis of the argument it is written in. Nothing changes when
+  every axis has the same range and resolution, which is why it stayed
+  hidden; answers with boundary conditions on unequal ranges do change.
 - **A nested selection is no longer differentiated at a saddle.** Its forward
   solve kept a Newton step that went downhill overall, which can still climb
   to a maximum along one direction, and the saddle it stopped on was used as
