@@ -36,7 +36,7 @@ python examples/files/make_images.py        # regenerate every picture and verif
 
 ## At a glance
 
-Seventy-two programs in alphabetical order, each checked against an independent
+Seventy-three programs in alphabetical order, each checked against an independent
 reference. Click any tile for the program and its story; the full gallery,
 with the math and the sel for every example, continues below by subject.
 
@@ -91,50 +91,53 @@ with the math and the sel for every example, continues below by subject.
 </tr>
 <tr>
 <td align="center" width="140"><a href="files/nosecone/README.md"><img src="files/nosecone/nosecone.png" width="130"><br><sub><b>nosecone</b></sub></a></td>
+<td align="center" width="140"><a href="files/nurbs/README.md"><img src="files/nurbs/nurbs.png" width="130"><br><sub><b>nurbs</b></sub></a></td>
 <td align="center" width="140"><a href="files/optimizers/README.md"><img src="files/optimizers/optimizers.png" width="130"><br><sub><b>optimizers</b></sub></a></td>
 <td align="center" width="140"><a href="files/orbitals/README.md"><img src="files/orbitals/orbitals.png" width="130"><br><sub><b>orbitals</b></sub></a></td>
 <td align="center" width="140"><a href="files/overdrive/README.md"><img src="files/overdrive/overdrive.png" width="130"><br><sub><b>overdrive</b></sub></a></td>
 <td align="center" width="140"><a href="files/paths/README.md"><img src="files/paths/paths.png" width="130"><br><sub><b>paths</b></sub></a></td>
-<td align="center" width="140"><a href="files/pendulum/README.md"><img src="files/pendulum/pendulum.png" width="130"><br><sub><b>pendulum</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/pendulum/README.md"><img src="files/pendulum/pendulum.png" width="130"><br><sub><b>pendulum</b></sub></a></td>
 <td align="center" width="140"><a href="files/pll/README.md"><img src="files/pll/pll.png" width="130"><br><sub><b>pll</b></sub></a></td>
 <td align="center" width="140"><a href="files/qbounce/README.md"><img src="files/qbounce/qbounce.png" width="130"><br><sub><b>qbounce</b></sub></a></td>
 <td align="center" width="140"><a href="files/raytrace/README.md"><img src="files/raytrace/raytrace.png" width="130"><br><sub><b>raytrace</b></sub></a></td>
 <td align="center" width="140"><a href="files/reforming/README.md"><img src="files/reforming/reforming.png" width="130"><br><sub><b>reforming</b></sub></a></td>
 <td align="center" width="140"><a href="files/ring/README.md"><img src="files/ring/ring.png" width="130"><br><sub><b>ring</b></sub></a></td>
-<td align="center" width="140"><a href="files/router/README.md"><img src="files/router/router.png" width="130"><br><sub><b>router</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/router/README.md"><img src="files/router/router.png" width="130"><br><sub><b>router</b></sub></a></td>
 <td align="center" width="140"><a href="files/routes/README.md"><img src="files/routes/routes.png" width="130"><br><sub><b>routes</b></sub></a></td>
 <td align="center" width="140"><a href="files/schmitt/README.md"><img src="files/schmitt/schmitt.png" width="130"><br><sub><b>schmitt</b></sub></a></td>
 <td align="center" width="140"><a href="files/schrodinger/README.md"><img src="files/schrodinger/schrodinger.png" width="130"><br><sub><b>schrodinger</b></sub></a></td>
 <td align="center" width="140"><a href="files/schwarz/README.md"><img src="files/schwarz/schwarz.png" width="130"><br><sub><b>schwarz</b></sub></a></td>
 <td align="center" width="140"><a href="files/slowrl/README.md"><img src="files/slowrl/slowrl.png" width="130"><br><sub><b>slowrl</b></sub></a></td>
-<td align="center" width="140"><a href="files/soapfilm/README.md"><img src="files/soapfilm/soapfilm.png" width="130"><br><sub><b>soapfilm</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/soapfilm/README.md"><img src="files/soapfilm/soapfilm.png" width="130"><br><sub><b>soapfilm</b></sub></a></td>
 <td align="center" width="140"><a href="files/solitons/README.md"><img src="files/solitons/solitons.png" width="130"><br><sub><b>solitons</b></sub></a></td>
 <td align="center" width="140"><a href="files/stokes/README.md"><img src="files/stokes/stokes.png" width="130"><br><sub><b>stokes</b></sub></a></td>
 <td align="center" width="140"><a href="files/stories/README.md"><img src="files/stories/stories.png" width="130"><br><sub><b>stories</b></sub></a></td>
 <td align="center" width="140"><a href="files/swarm/README.md"><img src="files/swarm/swarm.png" width="130"><br><sub><b>swarm</b></sub></a></td>
 <td align="center" width="140"><a href="files/teapot/README.md"><img src="files/teapot/teapot.png" width="130"><br><sub><b>teapot</b></sub></a></td>
-<td align="center" width="140"><a href="files/tline/README.md"><img src="files/tline/tline.png" width="130"><br><sub><b>tline</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/tline/README.md"><img src="files/tline/tline.png" width="130"><br><sub><b>tline</b></sub></a></td>
 <td align="center" width="140"><a href="files/transformer/README.md"><img src="files/transformer/transformer.png" width="130"><br><sub><b>transformer</b></sub></a></td>
 <td align="center" width="140"><a href="files/transport/README.md"><img src="files/transport/transport.png" width="130"><br><sub><b>transport</b></sub></a></td>
 <td align="center" width="140"><a href="files/trefoil/README.md"><img src="files/trefoil/trefoil.png" width="130"><br><sub><b>trefoil</b></sub></a></td>
 <td align="center" width="140"><a href="files/tsp/README.md"><img src="files/tsp/tsp.png" width="130"><br><sub><b>tsp</b></sub></a></td>
 <td align="center" width="140"><a href="files/tunneling/README.md"><img src="files/tunneling/tunneling.png" width="130"><br><sub><b>tunneling</b></sub></a></td>
-<td align="center" width="140"><a href="files/turing/README.md"><img src="files/turing/turing.png" width="130"><br><sub><b>turing</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/turing/README.md"><img src="files/turing/turing.png" width="130"><br><sub><b>turing</b></sub></a></td>
 <td align="center" width="140"><a href="files/video/README.md"><img src="files/video/video.png" width="130"><br><sub><b>video</b></sub></a></td>
 <td align="center" width="140"><a href="files/vortex/README.md"><img src="files/vortex/vortex.png" width="130"><br><sub><b>vortex</b></sub></a></td>
 <td align="center" width="140"><a href="files/wells/README.md"><img src="files/wells/wells.png" width="130"><br><sub><b>wells</b></sub></a></td>
 <td align="center" width="140"><a href="files/wiener/README.md"><img src="files/wiener/wiener.png" width="130"><br><sub><b>wiener</b></sub></a></td>
 <td align="center" width="140"><a href="files/xray/README.md"><img src="files/xray/xray.png" width="130"><br><sub><b>xray</b></sub></a></td>
+</tr>
+<tr>
 <td align="center" width="140"><a href="files/zoo/README.md"><img src="files/zoo/zoo.png" width="130"><br><sub><b>zoo</b></sub></a></td>
 </tr>
 </table>
@@ -713,6 +716,22 @@ upsample via newton disc R: cheb(24) quad 40
 ```sel
 smin(a, b, k) = min(a, b) - max(k - abs(a - b), 0.0)^2 / (4.0 * k)
 T[k: 0..200] = T[k-1] + 0.9 * scene(o[0] + T[k-1] * dx, o[1] + T[k-1] * dy, o[2] + T[k-1] * dz)
+```
+
+---
+
+<p align="center">
+  <a href="files/nurbs/README.md"><img src="files/nurbs/nurbs.png" width="860" alt="Bicubic rational NURBS calla lily fit beside its solved weighted control net"></a><br>
+  <b><a href="files/nurbs/README.md">nurbs</a></b> — rational NURBS surface fitting in one argmin: optimise a 7x6 bicubic control net and its rational weights jointly through Cox–de Boor to fit a blooming calla lily, cutting MSE 38x over uniform B-spline weights.<br>Check: independent numpy Cox–de Boor verifies partition of unity, clamped corners and convex hull; linear least squares matches the B-spline solve to 1e-6; scipy L-BFGS-B matches the rational NURBS net and weights to 1e-4.
+</p>
+
+```math
+S(u,v) = \frac{\sum_{i,j} N_{i,3}(u)\,N_{j,3}(v)\,W_{i,j}\,P_{i,j}}{\sum_{i,j} N_{i,3}(u)\,N_{j,3}(v)\,W_{i,j}},\qquad \min_{P,\,\ell}\ \frac{1}{M^2}\sum_{k,l}\|S(u_k,v_l)-T(u_k,v_l)\|^2 + 10^{-4}\sum_{i,j}\ell_{i,j}^2
+```
+
+```sel
+nurbs = @[P: [7, 6, 3], lw: [7, 6]] fit_loss(P, exp(lw)) + 1e-4 * sum(lw^2)
+nurbs via lbfgs(600) >> newton start P: P0
 ```
 
 ---
