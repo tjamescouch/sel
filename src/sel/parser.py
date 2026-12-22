@@ -385,7 +385,11 @@ class Parser:
             self.expect_op("]", "to close the type arguments")
             base = N.TGeneric(t.value, tuple(args))
         else:
-            raise self.error(f"expected a type (R, R[n], [m, n], R -> R), found {t.describe()}")
+            # a range in the place of a type is the domain of a function unknown: 0..1 -> R
+            base = self.expr(0) if t.kind != "EOF" and not t.is_op(")") and not t.is_op("]") else None
+            if not N.is_range(base):
+                raise self.error("expected a type (R, R[n], [m, n], R -> R, 0..1 -> R), "
+                                 f"found {t.describe()}")
         if self.peek().is_op("->"):
             self.advance()
             return N.TFun(base, self.type_())
@@ -799,7 +803,11 @@ class Parser:
                 except ParseError:
                     pass
                 self.i = save
-            return N.BindIn(name, self.expr(0))
+            dom = self.expr(0)
+            if N.is_range(dom) and self.peek().is_op("->"):   # u: 0..1 -> R, a function on 0..1
+                self.advance()
+                return N.BindType(name, N.TFun(dom, self.type_()))
+            return N.BindIn(name, dom)
         if t.kind == "OP" and t.value in RELOPS:
             self.advance()
             return N.BindRel(name, t.value, self.expr(0))

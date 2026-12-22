@@ -167,6 +167,23 @@ def find_domain(ev, node, env):
     return -1.0, 1.0
 
 
+def typed_domains(ev, name, arg, env):
+    """Domains written in the unknown's own type, u: 0..1 -> R; None when it says R."""
+    items = arg.items if isinstance(arg, N.TTuple) else (arg,)
+    given = [N.is_range(i) for i in items]
+    if not any(given):
+        return None
+    if not all(given):
+        raise SelError(f"'{name}': give every variable a range or none, e.g. (0..1, 0..1) -> R")
+    out = []
+    for i in items:
+        r = ev.eval(i, env)
+        out.append((float(np.asarray(r.lo)), float(np.asarray(r.hi))))
+        if not out[-1][0] < out[-1][1]:
+            raise SelError(f"'{name}': the domain {src(i)} is empty")
+    return out
+
+
 def find_domain_n(ev, node, env, d: int):
     """Domains for a d-variable unknown, from the first d-dimensional integral
     in the body or in the helpers it calls."""
@@ -310,6 +327,7 @@ def declare(ev, node, env, plan: Plan, label: str):
             if isinstance(b.type, N.TFun):
                 d = len(b.type.arg.items) if isinstance(b.type.arg, N.TTuple) else 1
                 res = b.type.res
+                typed = typed_domains(ev, b.name, b.type.arg, env)
                 out = None                       # u: (R, ..) -> R[k]: one series per component
                 if isinstance(res, N.TShape) and len(res.shape) == 1:
                     out = int(np.asarray(ev.value(ev.eval(res.shape[0], env))))
@@ -332,11 +350,11 @@ def declare(ev, node, env, plan: Plan, label: str):
                     # u: (R, ..., R) -> R or R[k]: a tensor-product Chebyshev series
                     ns = [int(args[k]) if k < len(args) else int(args[0]) for k in range(d)]
                     slot = Slot(b.name, ((out,) if out else ()) + tuple(ns))
-                    domains = find_domain_n(ev, node, env, d) if d >= 2 \
-                        else [find_domain(ev, node, env)]
+                    domains = typed or (find_domain_n(ev, node, env, d) if d >= 2
+                                        else [find_domain(ev, node, env)])
                     f = ChebNFn(b.name, slot, domains, out=out)
                 else:
-                    lo, hi = find_domain(ev, node, env)
+                    lo, hi = typed[0] if typed else find_domain(ev, node, env)
                     slot = Slot(b.name, (int(args[0]),))
                     f = ChebFn(b.name, slot, lo, hi)
                 local[b.name] = f

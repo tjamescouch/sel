@@ -138,6 +138,7 @@ VIA = [
     ("fit via lbfgs seeds 0..9", "ten starts, the best kept"),
     ("fit via lsq disc u: cheb(32)", "a function unknown, as a Chebyshev series"),
     ("fit via rule(step) steps 500", "an optimizer written in SEL"),
+    ("fit via root disc u: cheb(16)", "equations, not a minimum: `@[u: 0..1 -> R] 0 st u'(t) = u(t), u(0) = 1`"),
 ]
 
 
@@ -149,6 +150,7 @@ def solvers() -> dict[str, list[str]]:
         "games": sorted({"extragradient" if m == "eg" else m for m in plan.SADDLE_METHODS}
                         | {"gda"}),
         "ground states": sorted(plan.EIGEN_METHODS),
+        "equations": sorted(plan.ROOT_METHODS),
         "options": sorted(plan.OPTIONS),
     }
 

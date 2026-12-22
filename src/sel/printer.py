@@ -204,6 +204,8 @@ class Printer:
             return "(" + ", ".join(self.type_(a) for a in t.items) + ")"
         if isinstance(t, N.TFun):
             return self.type_(t.arg) + f" {self.op('->')} " + self.type_(t.res)
+        if N.is_range(t):
+            return self.ex(t)
         raise TypeError(f"cannot print type {t!r}")
 
     def shape(self, s: tuple) -> str:
