@@ -1,0 +1,3 @@
+-- tags: an objective with no minimum
+-- expect f not converged
+f = @[x: R] x

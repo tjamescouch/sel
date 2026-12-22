@@ -1,0 +1,6 @@
+-- tags: exp overflows one Newton step from the start; KNOWN WEAKNESS
+-- Convex, minimum 2 at 0. From 17 each Newton step gains 1/40, so about 680
+-- are needed and the step limit comes first. sel says not converged.
+-- expect f not converged
+f = @[x: R] exp(40 x) + exp(0 - 40 x)
+f via newton start x: 17.0

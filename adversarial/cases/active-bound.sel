@@ -1,0 +1,4 @@
+-- tags: the minimum sits on a bound
+-- expect f converged
+-- expect f = 1.0 within 1e-8
+f = @[x <= 1] (x - 2)^2

@@ -1,0 +1,7 @@
+-- tags: 500 unknowns tied by one equality
+-- expect f converged
+-- expect f objective = 0.002 within 1e-9
+-- expect spread = 0 within 1e-8
+n = 500
+f = @[x: [n]] (+[i: 0..n-1] x[i]^2) st (+[i: 0..n-1] x[i]) = 1
+spread = +[i: 0..n-1] (f[i] - 1 / n)^2

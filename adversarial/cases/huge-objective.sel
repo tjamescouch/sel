@@ -1,0 +1,4 @@
+-- tags: an objective of size 1e20
+-- expect f converged
+-- expect f = 3.0 within 1e-8
+f = @[x: R] 1e20 (x - 3)^2

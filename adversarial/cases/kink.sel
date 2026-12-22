@@ -1,0 +1,4 @@
+-- tags: a minimum at a kink, no derivative there
+-- expect f = 2.0 within 1e-5
+f = @[x: R] abs(x - 2) + 0.001 (x - 2)^2
+f via lbfgs start x: 0.0

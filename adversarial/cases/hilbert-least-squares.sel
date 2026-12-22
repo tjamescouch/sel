@@ -1,0 +1,7 @@
+-- tags: a Hilbert matrix, condition number 1e13
+-- expect f converged
+-- expect f objective = 0 within 1e-12
+n = 10
+H[i: 0..n-1, j: 0..n-1] = 1 / (i + j + 1)
+b[i: 0..n-1] = +[j: 0..n-1] H[i, j]
+f = @[x: [n]] +[i: 0..n-1] ((+[j: 0..n-1] H[i, j] x[j]) - b[i])^2

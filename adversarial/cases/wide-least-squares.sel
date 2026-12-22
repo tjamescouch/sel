@@ -1,0 +1,10 @@
+-- tags: least squares, 400 unknowns, 600 equations, a dense matrix
+-- expect f converged
+-- expect err = 0 within 1e-8
+m = 600
+n = 400
+A[i: 0..m-1, j: 0..n-1] = sin(0.37 i j + 0.11 i) + (i = j) * 3.0
+t[j: 0..n-1] = cos(0.3 j)
+b[i: 0..m-1] = +[j: 0..n-1] A[i, j] t[j]
+f = @[x: [n]] +[i: 0..m-1] ((+[j: 0..n-1] A[i, j] x[j]) - b[i])^2
+err = +[j: 0..n-1] (f[j] - t[j])^2

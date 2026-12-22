@@ -270,6 +270,8 @@ by side with the results published here. It has its own README, its own
 
 ## Going deeper
 
+* 34 programs written to break a solver, each with what must be true of it, and sel and
+  sel2metal side by side on them: [adversarial/](adversarial/README.md).
 * [GUIDE.md](GUIDE.md) — the language reference: every construct, the
   strategy options, the cookbook, and the rules that catch people.
 * [NOTES.md](NOTES.md) — design notes and release history: what runs and how

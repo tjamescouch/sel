@@ -1,0 +1,4 @@
+-- tags: started exactly on a saddle point
+-- expect f not converged
+f = @[x: [2]] x[0]^2 - x[1]^2 + x[1]^4 / 4
+f via newton start x: [0.0, 0.0]

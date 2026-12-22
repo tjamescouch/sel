@@ -1,0 +1,6 @@
+-- tags: unknowns scaled over thirteen decades
+-- expect f converged
+-- expect err = 0 within 1e-9
+s[k: 0..12] = 10^(k - 6)
+f = @[x: [13]] +[k: 0..12] (s[k] x[k] - 1)^2
+err = +[k: 0..12] (s[k] f[k] - 1)^2

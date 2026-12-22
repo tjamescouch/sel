@@ -1,0 +1,4 @@
+-- tags: started exactly on a local maximum
+-- expect f not converged
+f = @[x: R] x^4 / 4 - x^2
+f via lbfgs start x: 0.0

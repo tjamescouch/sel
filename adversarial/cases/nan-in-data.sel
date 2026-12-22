@@ -1,0 +1,4 @@
+-- tags: a constant that is not a number
+-- expect f refused
+z = 0 / 0
+f = @[x: R] (x - z)^2

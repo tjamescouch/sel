@@ -1,0 +1,8 @@
+-- tags: a curved valley, 100 unknowns
+-- expect f converged
+-- expect f objective = 0 within 1e-10
+-- expect err = 0 within 1e-8
+n = 100
+f = @[x: [n]] +[i: 0..n-2] (100 (x[i + 1] - x[i]^2)^2 + (1 - x[i])^2)
+f via lbfgs
+err = +[i: 0..n-1] (f[i] - 1)^2
