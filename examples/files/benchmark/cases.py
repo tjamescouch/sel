@@ -668,6 +668,8 @@ NOT_COMPARED = {
     "kan": TRAIN,
     "merton": CLOSED + "; the Monte Carlo there evaluates a policy, it does not find one",
     "modern": TRAIN,
+    "nurbs": "not timed yet: its reference (scipy L-BFGS-B with a hand-written gradient, and a linear "
+             "least-squares solve for the B-spline) does comparable work and could be a row here",
     "nls3d": "the reference (shooting) starts from SEL's own answer; seeded on its own it may land on another branch",
     "nosecone": CLOSED + " (Newton's 1685 solution)",
     "orbitals": CLOSED,
