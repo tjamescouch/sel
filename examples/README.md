@@ -36,7 +36,7 @@ python examples/files/make_images.py        # regenerate every picture and verif
 
 ## At a glance
 
-Seventy-three programs in alphabetical order, each checked against an independent
+Seventy-five programs in alphabetical order, each checked against an independent
 reference. Click any tile for the program and its story; the full gallery,
 with the math and the sel for every example, continues below by subject.
 
@@ -84,60 +84,62 @@ with the math and the sel for every example, continues below by subject.
 <tr>
 <td align="center" width="140"><a href="files/kan/README.md"><img src="files/kan/kan.png" width="130"><br><sub><b>kan</b></sub></a></td>
 <td align="center" width="140"><a href="files/lqr/README.md"><img src="files/lqr/lqr.png" width="130"><br><sub><b>lqr</b></sub></a></td>
+<td align="center" width="140"><a href="files/magnet/README.md"><img src="files/magnet/magnet.png" width="130"><br><sub><b>magnet</b></sub></a></td>
 <td align="center" width="140"><a href="files/maxwell/README.md"><img src="files/maxwell/maxwell.png" width="130"><br><sub><b>maxwell</b></sub></a></td>
 <td align="center" width="140"><a href="files/merton/README.md"><img src="files/merton/merton.png" width="130"><br><sub><b>merton</b></sub></a></td>
 <td align="center" width="140"><a href="files/modern/README.md"><img src="files/modern/modern.png" width="130"><br><sub><b>modern</b></sub></a></td>
-<td align="center" width="140"><a href="files/nls3d/README.md"><img src="files/nls3d/nls3d.png" width="130"><br><sub><b>nls3d</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/nls3d/README.md"><img src="files/nls3d/nls3d.png" width="130"><br><sub><b>nls3d</b></sub></a></td>
 <td align="center" width="140"><a href="files/nosecone/README.md"><img src="files/nosecone/nosecone.png" width="130"><br><sub><b>nosecone</b></sub></a></td>
 <td align="center" width="140"><a href="files/nurbs/README.md"><img src="files/nurbs/nurbs.png" width="130"><br><sub><b>nurbs</b></sub></a></td>
 <td align="center" width="140"><a href="files/optimizers/README.md"><img src="files/optimizers/optimizers.png" width="130"><br><sub><b>optimizers</b></sub></a></td>
 <td align="center" width="140"><a href="files/orbitals/README.md"><img src="files/orbitals/orbitals.png" width="130"><br><sub><b>orbitals</b></sub></a></td>
 <td align="center" width="140"><a href="files/overdrive/README.md"><img src="files/overdrive/overdrive.png" width="130"><br><sub><b>overdrive</b></sub></a></td>
-<td align="center" width="140"><a href="files/paths/README.md"><img src="files/paths/paths.png" width="130"><br><sub><b>paths</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/paths/README.md"><img src="files/paths/paths.png" width="130"><br><sub><b>paths</b></sub></a></td>
 <td align="center" width="140"><a href="files/pendulum/README.md"><img src="files/pendulum/pendulum.png" width="130"><br><sub><b>pendulum</b></sub></a></td>
 <td align="center" width="140"><a href="files/pll/README.md"><img src="files/pll/pll.png" width="130"><br><sub><b>pll</b></sub></a></td>
 <td align="center" width="140"><a href="files/qbounce/README.md"><img src="files/qbounce/qbounce.png" width="130"><br><sub><b>qbounce</b></sub></a></td>
 <td align="center" width="140"><a href="files/raytrace/README.md"><img src="files/raytrace/raytrace.png" width="130"><br><sub><b>raytrace</b></sub></a></td>
 <td align="center" width="140"><a href="files/reforming/README.md"><img src="files/reforming/reforming.png" width="130"><br><sub><b>reforming</b></sub></a></td>
-<td align="center" width="140"><a href="files/ring/README.md"><img src="files/ring/ring.png" width="130"><br><sub><b>ring</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/ring/README.md"><img src="files/ring/ring.png" width="130"><br><sub><b>ring</b></sub></a></td>
 <td align="center" width="140"><a href="files/router/README.md"><img src="files/router/router.png" width="130"><br><sub><b>router</b></sub></a></td>
 <td align="center" width="140"><a href="files/routes/README.md"><img src="files/routes/routes.png" width="130"><br><sub><b>routes</b></sub></a></td>
 <td align="center" width="140"><a href="files/schmitt/README.md"><img src="files/schmitt/schmitt.png" width="130"><br><sub><b>schmitt</b></sub></a></td>
 <td align="center" width="140"><a href="files/schrodinger/README.md"><img src="files/schrodinger/schrodinger.png" width="130"><br><sub><b>schrodinger</b></sub></a></td>
 <td align="center" width="140"><a href="files/schwarz/README.md"><img src="files/schwarz/schwarz.png" width="130"><br><sub><b>schwarz</b></sub></a></td>
-<td align="center" width="140"><a href="files/slowrl/README.md"><img src="files/slowrl/slowrl.png" width="130"><br><sub><b>slowrl</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/slowrl/README.md"><img src="files/slowrl/slowrl.png" width="130"><br><sub><b>slowrl</b></sub></a></td>
 <td align="center" width="140"><a href="files/soapfilm/README.md"><img src="files/soapfilm/soapfilm.png" width="130"><br><sub><b>soapfilm</b></sub></a></td>
 <td align="center" width="140"><a href="files/solitons/README.md"><img src="files/solitons/solitons.png" width="130"><br><sub><b>solitons</b></sub></a></td>
 <td align="center" width="140"><a href="files/stokes/README.md"><img src="files/stokes/stokes.png" width="130"><br><sub><b>stokes</b></sub></a></td>
 <td align="center" width="140"><a href="files/stories/README.md"><img src="files/stories/stories.png" width="130"><br><sub><b>stories</b></sub></a></td>
 <td align="center" width="140"><a href="files/swarm/README.md"><img src="files/swarm/swarm.png" width="130"><br><sub><b>swarm</b></sub></a></td>
-<td align="center" width="140"><a href="files/teapot/README.md"><img src="files/teapot/teapot.png" width="130"><br><sub><b>teapot</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/teapot/README.md"><img src="files/teapot/teapot.png" width="130"><br><sub><b>teapot</b></sub></a></td>
+<td align="center" width="140"><a href="files/thinfilm/README.md"><img src="files/thinfilm/thinfilm.png" width="130"><br><sub><b>thinfilm</b></sub></a></td>
 <td align="center" width="140"><a href="files/tline/README.md"><img src="files/tline/tline.png" width="130"><br><sub><b>tline</b></sub></a></td>
 <td align="center" width="140"><a href="files/transformer/README.md"><img src="files/transformer/transformer.png" width="130"><br><sub><b>transformer</b></sub></a></td>
 <td align="center" width="140"><a href="files/transport/README.md"><img src="files/transport/transport.png" width="130"><br><sub><b>transport</b></sub></a></td>
 <td align="center" width="140"><a href="files/trefoil/README.md"><img src="files/trefoil/trefoil.png" width="130"><br><sub><b>trefoil</b></sub></a></td>
-<td align="center" width="140"><a href="files/tsp/README.md"><img src="files/tsp/tsp.png" width="130"><br><sub><b>tsp</b></sub></a></td>
-<td align="center" width="140"><a href="files/tunneling/README.md"><img src="files/tunneling/tunneling.png" width="130"><br><sub><b>tunneling</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/tsp/README.md"><img src="files/tsp/tsp.png" width="130"><br><sub><b>tsp</b></sub></a></td>
+<td align="center" width="140"><a href="files/tunneling/README.md"><img src="files/tunneling/tunneling.png" width="130"><br><sub><b>tunneling</b></sub></a></td>
 <td align="center" width="140"><a href="files/turing/README.md"><img src="files/turing/turing.png" width="130"><br><sub><b>turing</b></sub></a></td>
 <td align="center" width="140"><a href="files/video/README.md"><img src="files/video/video.png" width="130"><br><sub><b>video</b></sub></a></td>
 <td align="center" width="140"><a href="files/vortex/README.md"><img src="files/vortex/vortex.png" width="130"><br><sub><b>vortex</b></sub></a></td>
 <td align="center" width="140"><a href="files/wells/README.md"><img src="files/wells/wells.png" width="130"><br><sub><b>wells</b></sub></a></td>
-<td align="center" width="140"><a href="files/wiener/README.md"><img src="files/wiener/wiener.png" width="130"><br><sub><b>wiener</b></sub></a></td>
-<td align="center" width="140"><a href="files/xray/README.md"><img src="files/xray/xray.png" width="130"><br><sub><b>xray</b></sub></a></td>
 </tr>
 <tr>
+<td align="center" width="140"><a href="files/wiener/README.md"><img src="files/wiener/wiener.png" width="130"><br><sub><b>wiener</b></sub></a></td>
+<td align="center" width="140"><a href="files/xray/README.md"><img src="files/xray/xray.png" width="130"><br><sub><b>xray</b></sub></a></td>
 <td align="center" width="140"><a href="files/zoo/README.md"><img src="files/zoo/zoo.png" width="130"><br><sub><b>zoo</b></sub></a></td>
 </tr>
 </table>
@@ -607,6 +609,38 @@ fit = @[cx, cy, cz, r, cr, cg, cb] ||red - shade(cx, cy, cz, r, cr, sky(0.04, 0.
                                  + ||green - shade(cx, cy, cz, r, cg, sky(0.05, 0.07))||^2
                                  + ||blue - shade(cx, cy, cz, r, cb, sky(0.13, 0.16))||^2
   st r >= 0.15, r <= 1.5, cr >= 0, cr <= 1, cg >= 0, cg <= 1, cb >= 0, cb <= 1
+```
+
+---
+
+<p align="center">
+  <a href="files/magnet/README.md"><img src="files/magnet/magnet.png" width="560" alt="The basins of three magnets under a damped pendulum, interleaved in bands"></a><br>
+  <b><a href="files/magnet/README.md">magnet</a></b> — a damped pendulum over three magnets, released at rest from every pixel: the colour is the magnet it ends over. No selection, four recurrences stepped 1,500 times for 409,600 starting points.<br>Check: the same scheme in numpy agrees to 5e-10; the picture mirrors exactly; adaptive Runge-Kutta ends over the same magnet from 199 of 200 sampled points.
+</p>
+
+```math
+\ddot{\mathbf r} = \sum_{m=1}^{3} \frac{\mathbf r_m - \mathbf r}{\left(|\mathbf r_m - \mathbf r|^2 + h^2\right)^{3/2}} - k\,\mathbf r - b\,\dot{\mathbf r}
+```
+
+```sel
+VX[t: 0..T] = VX[t-1] + dt fx(X[t-1], Y[t-1], VX[t-1])
+X[t: 0..T]  = X[t-1] + dt (VX[t-1] + dt fx(X[t-1], Y[t-1], VX[t-1]))
+```
+
+---
+
+<p align="center">
+  <a href="files/thinfilm/README.md"><img src="files/thinfilm/thinfilm.png" width="560" alt="A soap film in white light, black at the top, then white, amber, purple, blue and pastel bands"></a><br>
+  <b><a href="files/thinfilm/README.md">thinfilm</a></b> — the colours of a soap film in white light: the reflectance of the film at 36 wavelengths for every pixel, then the eye. No selection, the physics as written.<br>Check: numpy gives the same thickness and colours to 2.6e-13; a film under 5 nm is black; green reflects most at a quarter wave, 103 nm.
+</p>
+
+```math
+R(\lambda, d) = \frac{F \sin^2\delta}{1 + F \sin^2\delta},\qquad \delta = \frac{2\pi\, n\, d}{\lambda}
+```
+
+```sel
+refl[i: 0..n-1, j: 0..n-1, w: 0..W-1] = F s / (1.0 + F s)
+  where s = sin(2.0 pi nf d[i, j] / lam[w])^2
 ```
 
 ---

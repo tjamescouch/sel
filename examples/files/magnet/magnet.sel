@@ -1,0 +1,31 @@
+n  = 640
+r  = 40
+i0 = 0
+T  = 1500
+C  = 15
+Q  = 100
+dt = 0.03
+L  = 2.4
+k  = 0.5
+b  = 0.18
+h2 = 0.09
+
+pull(p, q, mp, mq) = (mp - p) / ((mp - p)^2 + (mq - q)^2 + h2)^1.5
+
+fx(px, py, ux) = pull(px, py, 1.0, 0.0) + pull(px, py, -0.5, 0.8660254) + pull(px, py, -0.5, -0.8660254) - k px - b ux
+fy(px, py, uy) = pull(py, px, 0.0, 1.0) + pull(py, px, 0.8660254, -0.5) + pull(py, px, -0.8660254, -0.5) - k py - b uy
+
+X0[i: 0..r-1, j: 0..n-1] = -L + 2 L j / (n - 1)
+Y0[i: 0..r-1, j: 0..n-1] =  L - 2 L (i0 + i) / (n - 1)
+
+VX[t: 0..T] = VX[t-1] + dt fx(X[t-1], Y[t-1], VX[t-1])
+VY[t: 0..T] = VY[t-1] + dt fy(X[t-1], Y[t-1], VY[t-1])
+X[t: 0..T]  = X[t-1] + dt (VX[t-1] + dt fx(X[t-1], Y[t-1], VX[t-1]))
+Y[t: 0..T]  = Y[t-1] + dt (VY[t-1] + dt fy(X[t-1], Y[t-1], VY[t-1]))
+VX[0] = 0 X0
+VY[0] = 0 X0
+X[0]  = X0
+Y[0]  = Y0
+
+sx[c: 0..C-1, i: 0..r-1, j: 0..n-1] = X[(c + 1) Q, i, j]
+sy[c: 0..C-1, i: 0..r-1, j: 0..n-1] = Y[(c + 1) Q, i, j]
