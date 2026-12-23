@@ -454,6 +454,52 @@ def _optimizers_ref(c):
     return x
 
 
+def _nurbs():
+    d, ref, run = example("nurbs")
+    return dict(src=(d / "nurbs.sel").read_text(), ref=ref)
+
+
+def _nurbs_sel(c):
+    w = once(c, lambda: _sel().Program(c["src"])).run("nurbs")
+    return np.concatenate([[float(w.objective)], np.ravel(w["P"]), np.exp(np.ravel(w["lw"]))])
+
+
+def _nurbs_ref(c):
+    P, W, obj = c["ref"].solve_nurbs_scipy()
+    return np.concatenate([[obj], np.ravel(P), np.ravel(W)])
+
+
+def _magnet():
+    d, ref, run = example("magnet")
+    return dict(d=d, ref=ref, run=run)
+
+
+def _magnet_sel(c):
+    p = _sel().load(c["d"] / "magnet.sel")            # the file as written: rows 0 to 39 of 640
+    return np.stack([np.asarray(p.eval("sx"))[-1], np.asarray(p.eval("sy"))[-1]])[:, ::8, ::16]
+
+
+def _magnet_ref(c):
+    r = c["run"]
+    x0, y0 = c["ref"].grid(r.N, r.HALF, np.arange(r.BAND))
+    ex, ey = c["ref"].euler(x0, y0, r.STEPS, r.DT, r.EVERY)
+    return np.stack([ex[-1], ey[-1]])[:, ::8, ::16]
+
+
+def _thinfilm():
+    d, ref, run = example("thinfilm")
+    return dict(d=d, ref=ref)
+
+
+def _thinfilm_sel(c):
+    p = _sel().load(c["d"] / "thinfilm.sel")
+    return np.stack([np.asarray(p.eval(n)) for n in ("red", "green", "blue")], -1)[::32, ::32]
+
+
+def _thinfilm_ref(c):
+    return c["ref"].colours(c["ref"].thickness())[::32, ::32]
+
+
 CASES = {
     "ring": Case(
         "16 energy levels of a tight-binding ring (16x16 eigenproblem)",
@@ -626,6 +672,23 @@ CASES = {
         "Poisson solver on 64^3. Different discretisations, held to 2%",
         _trefoil, lambda c: [float(once(c, lambda: _sel().Program(c["src"])).run("field").objective)],
         _trefoil_ref, 2e-2, kind="caveat", metric="rel"),
+    "nurbs": Case(
+        "a rational NURBS surface fitted to a calla lily: 126 control coordinates and 42 weights",
+        "one nonconvex fit from the same start. SEL runs L-BFGS on its own derivative and "
+        "then Newton steps that certify the minimum; the reference is scipy's L-BFGS-B "
+        "with a gradient written by hand, and certifies nothing",
+        _nurbs, _nurbs_sel, _nurbs_ref, 1e-4),
+    "magnet": Case(
+        "1,500 steps of a damped pendulum over three magnets, from 25,600 starting points",
+        "identical arithmetic: SEL's four recurrences against the same semi-implicit Euler "
+        "loop in numpy. SEL keeps every step of the trajectory and runs it once for each of "
+        "the two outputs read; the loop keeps the current state",
+        _magnet, _magnet_sel, _magnet_ref, 1e-6),
+    "thinfilm": Case(
+        "the colour of a soap film at 262,144 pixels, from its reflectance at 36 wavelengths",
+        "identical formulas, no solve on either side: SEL's definitions against the same "
+        "array arithmetic in numpy",
+        _thinfilm, _thinfilm_sel, _thinfilm_ref, 1e-9),
     "momentum": Case(
         "500 steps of heavy-ball momentum on the Rosenbrock function",
         "identical arithmetic: SEL's optimiser rule against the same recurrence in a "
@@ -668,8 +731,6 @@ NOT_COMPARED = {
     "kan": TRAIN,
     "merton": CLOSED + "; the Monte Carlo there evaluates a policy, it does not find one",
     "modern": TRAIN,
-    "nurbs": "not timed yet: its reference (scipy L-BFGS-B with a hand-written gradient, and a linear "
-             "least-squares solve for the B-spline) does comparable work and could be a row here",
     "nls3d": "the reference (shooting) starts from SEL's own answer; seeded on its own it may land on another branch",
     "nosecone": CLOSED + " (Newton's 1685 solution)",
     "orbitals": CLOSED,

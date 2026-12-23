@@ -10,9 +10,9 @@ and says plainly where the comparison is not fair and why.
 <!-- headline: python examples/files/benchmark/bench.py --headline -->
 | what SEL costs | | how it is measured |
 |---|---|---|
-| **To start a program** | **1.8 s, once** | median over the 30 cases of cold minus warm: parsing, tracing and compiling |
+| **To start a program** | **1.8 s, once** | median over the 33 cases of cold minus warm: parsing, tracing and compiling |
 | **On heavy work** | **1.3x hand-written JAX** | one training step of the stories transformer: 274 ms against 214 ms in float64, and 152 against 122 (1.3x) in float32 |
-| **On small problems** | **96x a purpose-built solver** | median warm ratio over the 30 cases; most take the reference milliseconds, and there SEL's fixed work per solve (a general method, then its checks) is nearly all of its time |
+| **On small problems** | **79x a purpose-built solver** | median warm ratio over the 33 cases; most take the reference milliseconds, and there SEL's fixed work per solve (a general method, then its checks) is nearly all of its time |
 <!-- /headline -->
 
 SEL's cost is mostly fixed, per program and per solve, so one ratio cannot
@@ -98,6 +98,9 @@ Measured on Apple M3 Ultra (32 cores), Darwin 27.3.0 (arm64); Python 3.11.9, JAX
 | pendulum * | a damped pendulum's swing from 2.4 rad over 20 s | 6.28 s | 3.96 s | 0.23 s | 7.6 ms | 524x | agree: max abs diff 7.3e-06 (tol 1e-03) |
 | double-well * | the two lowest levels of a quantum double well | 6.15 s | 3.24 s | 0.23 s | 2.9 ms | 1120x | agree: max abs diff 9.2e-07 (tol 1e-04) |
 | trefoil * | electrostatic energy of a charged trefoil knot in a box | 14 s | 7.63 s | 0.35 s | 0.12 s | 61x | agree: relative difference 1.4e-05 (tol 2e-02) |
+| nurbs | a rational NURBS surface fitted to a calla lily: 126 control coordinates and 42 weights | 5.95 s | 3.63 s | 0.51 s | 0.27 s | 14x | agree: max abs diff 1.6e-05 (tol 1e-04) |
+| magnet | 1,500 steps of a damped pendulum over three magnets, from 25,600 starting points | 3.87 s | 2.76 s | 1.31 s | 1.07 s | 2.6x | agree: max abs diff 3.0e-13 (tol 1e-06) |
+| thinfilm | the colour of a soap film at 262,144 pixels, from its reflectance at 36 wavelengths | 2.58 s | 92 ms | 0.32 s | 69 ms | 1.3x | agree: max abs diff 1.2e-15 (tol 1e-09) |
 | momentum | 500 steps of heavy-ball momentum on the Rosenbrock function | 0.75 s | 70 ms | 0.23 s | 0.89 ms | 79x | agree: max abs diff 6.9e-15 (tol 1e-12) |
 
 \* the two sides use different methods or discretisations for the same
@@ -108,7 +111,7 @@ answer; the notes below say how.
 - **A fixed cost of 1 to 2 seconds per program, cold.** On problems that take
   scipy a millisecond (ring, lqr, chirp, arbitrage, momentum) this is nearly
   all of SEL's time: parsing, tracing, compiling, and the checks.
-- **Warm, SEL is slower on most problems:** the median warm ratio is 96x,
+- **Warm, SEL is slower on most problems:** the median warm ratio is 79x,
   and the median cold ratio 11x. Most references are specialised: a
   tridiagonal eigensolver (bell, double-well), a Riccati recursion (lqr),
   shooting in one dimension (blowup), two root-finds on reaction extents
@@ -156,7 +159,6 @@ answer; the notes below say how.
 | [kan](../kan) | a trained model: the reference replays SEL's trained network in numpy; nothing independent is trained |
 | [merton](../merton) | the reference is a closed form or a published constant: it does no work comparable to a solve; the Monte Carlo there evaluates a policy, it does not find one |
 | [modern](../modern) | a trained model: the reference replays SEL's trained network in numpy; nothing independent is trained |
-| [nurbs](../nurbs) | not timed yet: its reference (scipy L-BFGS-B with a hand-written gradient, and a linear least-squares solve for the B-spline) does comparable work and could be a row here |
 | [nls3d](../nls3d) | the reference (shooting) starts from SEL's own answer; seeded on its own it may land on another branch |
 | [nosecone](../nosecone) | the reference is a closed form or a published constant: it does no work comparable to a solve (Newton's 1685 solution) |
 | [orbitals](../orbitals) | the reference is a closed form or a published constant: it does no work comparable to a solve |
@@ -209,4 +211,7 @@ answer; the notes below say how.
 - **pendulum**: SEL fits the whole motion as a function; the reference steps it with RK45 (rtol 1e-10). The reference is inline in run.py.
 - **double-well**: two constrained minimisations against one tridiagonal eigensolve on 4,000 points, the natural method in 1-D. The reference is inline in run.py.
 - **trefoil**: SEL minimises the variational energy; the reference is a fast sine-transform Poisson solver on 64^3. Different discretisations, held to 2%.
+- **nurbs**: one nonconvex fit from the same start. SEL runs L-BFGS on its own derivative and then Newton steps that certify the minimum; the reference is scipy's L-BFGS-B with a gradient written by hand, and certifies nothing.
+- **magnet**: identical arithmetic: SEL's four recurrences against the same semi-implicit Euler loop in numpy. SEL keeps every step of the trajectory and runs it once for each of the two outputs read; the loop keeps the current state.
+- **thinfilm**: identical formulas, no solve on either side: SEL's definitions against the same array arithmetic in numpy.
 - **momentum**: identical arithmetic: SEL's optimiser rule against the same recurrence in a numpy loop. Two unknowns, so this is SEL's fixed cost.
