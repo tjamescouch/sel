@@ -237,7 +237,8 @@ def collocate(ev, c, env, free: tuple, fun):
     body = N.BinOp("-", c.left, c.right)
     axis = {}
     for e in walk(body):
-        if isinstance(e, N.Call) and len(e.args) == len(domains):
+        if (isinstance(e, N.Call) and len(e.args) == len(domains)
+                and any(isinstance(n, N.Name) and n.id == fun.name for n in walk(e.fn))):
             for k, arg in enumerate(e.args):
                 if isinstance(arg, N.Name) and arg.id in names and k not in axis.values():
                     axis.setdefault(arg.id, k)

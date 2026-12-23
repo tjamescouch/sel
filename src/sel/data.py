@@ -169,7 +169,10 @@ CORPORA = {
 
 
 def cache_dir() -> Path:
-    return Path(os.environ.get("SEL_CACHE", Path.home() / ".cache" / "sel"))
+    data_root = os.environ.get("SEL_DATA_CACHE", "").strip()
+    if data_root:
+        return Path(os.path.expanduser(data_root))
+    return Path.home() / ".cache" / "sel"
 
 
 def fetch(name: str) -> Path:

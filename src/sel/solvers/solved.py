@@ -172,9 +172,52 @@ def _squared_differences(tree, env=None):
         return isinstance(e, N.BinOp) and (e.op == "-" or e.op == "+" and (
             subtracts(e.left) or subtracts(e.right)))
 
+    def subst_names(e, sub):
+        if isinstance(e, N.Name) and e.id in sub:
+            return sub[e.id]
+        if isinstance(e, N.Binder):
+            taken = binder_bound_names(e)
+            inner = {k: v for k, v in sub.items() if k not in taken}
+            if not inner:
+                return e
+        else:
+            inner = sub
+        if hasattr(e, "__dataclass_fields__"):
+            import dataclasses
+            kw = {}
+            for fld in dataclasses.fields(e):
+                v = getattr(e, fld.name)
+                if dataclasses.is_dataclass(v):
+                    kw[fld.name] = subst_names(v, inner)
+                elif isinstance(v, tuple):
+                    kw[fld.name] = tuple(subst_names(x, inner) if dataclasses.is_dataclass(x) else x for x in v)
+                else:
+                    kw[fld.name] = v
+            return type(e)(**kw)
+        return e
+
     def meaning(e, around):
-        """The expression a plain name or an indexed one (r[i]) stands for."""
+        """The expression a plain name, indexed one (r[i]), or call (r(i)) stands for."""
         for _ in range(20):         # a name for a name; a cycle ends here too
+            if isinstance(e, N.Call) and isinstance(e.fn, N.Name):
+                d = None
+                for a in reversed(around):
+                    if isinstance(a, Let):
+                        ds = [x for x in a.defs if x.name == e.fn.id]
+                        if ds:
+                            d = ds[0] if len(ds) == 1 else None
+                            break
+                    elif e.fn.id in binder_bound_names(a):
+                        return e
+                else:
+                    scope = env
+                    while scope is not None and e.fn.id not in scope.vars:
+                        scope = scope.parent
+                    d = getattr(scope.vars[e.fn.id], "node", None) if scope else None
+                if not isinstance(d, N.Def) or not d.params or len(d.params) != len(e.args) or d.where:
+                    return e
+                e = subst_names(d.body, dict(zip(d.params, e.args)))
+                continue
             name = e.base if isinstance(e, N.Index) else e
             if not isinstance(name, N.Name):
                 return e

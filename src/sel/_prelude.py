@@ -230,9 +230,10 @@ def pow_(a, b, ta=None, tb=None):
             whole = False
         elif ra is not None and rb is not None:
             whole = max(abs(ra[0]), abs(ra[1])) ** rb[1] < _FITS
+        elif rb is not None and rb[0] >= 0 and rb[1] <= 1:
+            whole = True
         else:
-            # one side unknown: whole only if the exponent is known and not negative
-            whole = rb is not None and not isinstance(b, jax.core.Tracer)
+            whole = False
         if whole:
             return jnp.power(a, b)
         return jnp.power(a.astype(real), b.astype(real))
@@ -850,7 +851,7 @@ def _newton_root(g, x0):
         z, k = carry
         return (k < 30) & (jnp.linalg.norm(g(z)) > 1e-12 * (1.0 + jnp.linalg.norm(z)))
 
-    return jax.lax.while_loop(keep_going, step, (x0, 0))[0]
+    return jax.lax.while_loop(keep_going, step, (_escape_saddle(f, g, x0), 0))[0]
 
 
 def _descent_direction(h, gz):
@@ -861,6 +862,19 @@ def _descent_direction(h, gz):
     a = jnp.abs(e)
     keep = a > jnp.finfo(h.dtype).eps * h.shape[0] * jnp.max(a)
     return v @ (jnp.where(keep, 1.0 / jnp.where(keep, a, 1.0), 0.0) * (v.T @ gz))
+
+
+def _escape_saddle(f, g, z):
+    gz = g(z)
+    stat = jnp.linalg.norm(gz) <= 1e-11 * (1.0 + jnp.abs(f(z)))
+    h = jax.jacobian(g)(z)
+    e, v = jnp.linalg.eigh(0.5 * (h + h.T))
+    neg = e[0] < -1e-10 * jnp.maximum(1.0, jnp.max(jnp.abs(e)))
+    d = v[:, 0]
+    step_size = 1e-3 * jnp.maximum(1.0, jnp.linalg.norm(z))
+    zp, zm = z + step_size * d, z - step_size * d
+    best = jnp.where(f(zp) <= f(zm), zp, zm)
+    return jnp.where(stat & neg, best, z)
 
 
 def _descent_root(f, g, x0):
@@ -888,7 +902,7 @@ def _descent_root(f, g, x0):
         z, k = carry
         return (k < 40) & (jnp.linalg.norm(g(z)) > 1e-11 * (1.0 + jnp.abs(f(z))))
 
-    return jax.lax.while_loop(keep_going, step, (x0, 0))[0]
+    return jax.lax.while_loop(keep_going, step, (_escape_saddle(f, g, x0), 0))[0]
 
 
 _INNER = []     # while solve() measures its answer: the nested solves met there
@@ -1824,12 +1838,19 @@ CORPORA = {"tinyshakespeare": (
 
 
 def read_corpus(name, level="char"):
-    """A standard corpus, downloaded once to $SEL_CACHE (default ~/.cache/sel) and checked."""
+    """A standard corpus, downloaded once to $SEL_DATA_CACHE (default ~/.cache/sel) and checked."""
     import hashlib
     import urllib.request
     from pathlib import Path
     url, digest = CORPORA[name]
-    path = Path(os.environ.get("SEL_CACHE", Path.home() / ".cache" / "sel")) / f"{name}.txt"
+    data_root = os.environ.get("SEL_DATA_CACHE", "").strip()
+    if data_root:
+        path = Path(os.path.expanduser(data_root)) / f"{name}.txt"
+    else:
+        default_path = Path.home() / ".cache" / "sel" / f"{name}.txt"
+        legacy = os.environ.get("SEL_CACHE", "").strip()
+        legacy_path = Path(os.path.expanduser(legacy)) / f"{name}.txt" if legacy else None
+        path = legacy_path if (legacy_path is not None and legacy_path.exists() and not default_path.exists()) else default_path
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         with urllib.request.urlopen(url, timeout=60) as r:

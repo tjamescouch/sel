@@ -682,13 +682,11 @@ def _squares_verdict(ev, node, env, pb, method, info, residuals, fx, Fval, x0):
         return None
     lead = (f"the objective is a sum of squares, zero only where every squared term "
             f"vanishes: it is {f:.2g}")
-    if f == 0.0 or f <= 1e-24 * (1.0 + f0):
+    if f == 0.0 or f <= 1e-24:
         return f, f0, True, lead + " -- they all do, to rounding"
-    if f0 <= 0.0 or f >= f0:
-        return f, f0, None, lead
-    part = float(np.sqrt(f / f0))
+    part = float(np.sqrt(f))
     ok = True if part <= SQUARES_SOLVED else False if part > SQUARES_BEST_FIT else None
-    return f, f0, ok, (lead + f", a residual {part:.1g} of its size at the start"
+    return f, f0, ok, (lead
                        + ("" if ok is None else " -- they all do" if ok
                           else " -- a best fit, not a solution of them"))
 
@@ -749,7 +747,7 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
             method = "lbfgs"
         elif x0.size > NEWTON_DENSE_MAX:
             # a quadratic objective (constant Hessian) is one exact matrix-free
-            # Newton step; anything else at this size runs L-BFGS
+            # Newton step above 2,048 unknowns; anything else runs L-BFGS
             method = "newton" if not kinks and not pb.cons and is_quadratic(F, x0) else "lbfgs"
         else:
             method = "newton"
@@ -1005,7 +1003,7 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
     if method == "root":
         k, me, nu = info["rank"]
         size = f"{me} equations, {nu} unknowns"
-        note = (f"a root: {size}" + (f", Jacobian rank {k}, so the root is not isolated" if k < nu else "")
+        note = (f"a root: {size}" + (f", Jacobian rank {k}, so the root is not isolated" if k is not None and k < nu else "")
                 if info["converged"] else
                 f"not a root: the closest point, largest residual {info['violation']:.1e}; {size}"
                 if info["stationary"] else f"not a root: stopped early; {size}")
@@ -1175,7 +1173,8 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
         # huge in the direction being sought is a runaway; huge the other way
         # (a minimisation stopped at 1e282) is a start far up a steep wall
         toward = objective >= 1e12 if rising else objective <= -1e12
-        if xn >= 1e6 or toward:
+        away = objective <= -1e12 if rising else objective >= 1e12
+        if toward or (xn >= 1e6 and not away):
             direction = "above" if rising else "below"
             note += (f"; the objective appears unbounded {direction}: the iterates ran away "
                      f"(|x| ~ {xn:.1g})")
@@ -1384,7 +1383,8 @@ def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
             z, k = carry
             return (k < 40) & (jnp.linalg.norm(g(z)) > 1e-11 * (1.0 + jnp.abs(fun(z))))
 
-        return jax.lax.while_loop(keep_going, step, (x, 0))[0]
+        from .._prelude import _escape_saddle
+        return jax.lax.while_loop(keep_going, step, (_escape_saddle(fun, g, x), 0))[0]
 
     def bfgs_solve(g, x):
         # the forward solve for `via lbfgs`: BFGS in JAX (traceable); the
