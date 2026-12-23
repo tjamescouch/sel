@@ -156,6 +156,7 @@ answer; the notes below say how.
 | [kan](../kan) | a trained model: the reference replays SEL's trained network in numpy; nothing independent is trained |
 | [merton](../merton) | the reference is a closed form or a published constant: it does no work comparable to a solve; the Monte Carlo there evaluates a policy, it does not find one |
 | [modern](../modern) | a trained model: the reference replays SEL's trained network in numpy; nothing independent is trained |
+| [nurbs](../nurbs) | not timed yet: its reference (scipy L-BFGS-B with a hand-written gradient, and a linear least-squares solve for the B-spline) does comparable work and could be a row here |
 | [nls3d](../nls3d) | the reference (shooting) starts from SEL's own answer; seeded on its own it may land on another branch |
 | [nosecone](../nosecone) | the reference is a closed form or a published constant: it does no work comparable to a solve (Newton's 1685 solution) |
 | [orbitals](../orbitals) | the reference is a closed form or a published constant: it does no work comparable to a solve |
