@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Changed: a subscript must be a whole number.** The interpreter cut a real
+  subscript to its whole part without a word: `v[u[k]]` with `u = 0.5` read
+  `v[0]`, and `v[x]` for an unknown `x` gave an objective whose gradient was
+  zero. The compiled program raised JAX's `TypeError` for the same lines.
+  Both now refuse a real subscript and say what to write
+  (`v[u[k]]: a subscript must be a whole number, and u[k] is real; write
+  floor(u[k]) to round it down`), and both accept one the program rounded
+  itself: `floor(...)`, and sums, differences and products of that with whole
+  numbers (`v[floor(k / 2) + 1]`, `v[2 floor(k / 2)]`). `v[4 / 2]` is refused:
+  `/` gives a real. Whole subscripts (`v[k + 1]`, `v[2^k]`, `v[mod(k, 3)]`) are
+  as before.
 - **Adversarial programs**, `adversarial/`: 34 small programs written to
   break a solver (ill-conditioned, infeasible, unbounded, started on a saddle,
   overflowing), in the conformance suite's format, with `adversarial/run.py`
@@ -24,7 +35,7 @@
   by `tools/language_surface.py` from the implementation's own tables, and
   `tests/test_language_frozen.py` fails when they differ. Nothing about the
   language changes; changing it now takes a pull request of its own.
-- **A conformance suite**, `conformance/`: 105 small programs, each with what
+- **A conformance suite**, `conformance/`: 107 small programs, each with what
   must be true of it, as data another implementation can run
   (`conformance/suite.json`). `tools/make_conformance.py` writes it and
   refuses a case sel does not pass; `tests/test_conformance.py` runs every

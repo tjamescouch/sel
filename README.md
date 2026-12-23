@@ -263,7 +263,7 @@ by side with the results published here. It has its own README, its own
   [sel2metal](https://github.com/tjamescouch/sel2metal)), so an addition is
   three additions; `tools/language_surface.py` says how one is made.
 * The three implementations are held to one file. [conformance/](conformance/README.md)
-  is 105 small programs with what must be true of each (a value within a
+  is 107 small programs with what must be true of each (a value within a
   tolerance, a verdict, a refusal, a syntax error), most of them stated from a
   closed form. sel runs them on every pull request, and sel2metal and sel2rtl
   run the same `suite.json`.

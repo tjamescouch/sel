@@ -1,0 +1,11 @@
+-- tags: refusal, a subscript that is not a whole number
+-- expect a refused
+-- expect b refused
+-- expect c refused
+-- expect d refused
+v[i: 0..40] = 10 i
+u[k: 0..4] = k / 2
+a[k: 0..4] = v[u[k]]
+b = v[2.5]
+c = v[4 / 2]
+d[k: 0..4] = v[floor(k / 2) + 0.5]
