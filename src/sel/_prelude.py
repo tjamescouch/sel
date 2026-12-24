@@ -851,7 +851,7 @@ def _newton_root(g, x0):
         z, k = carry
         return (k < 30) & (jnp.linalg.norm(g(z)) > 1e-12 * (1.0 + jnp.linalg.norm(z)))
 
-    return jax.lax.while_loop(keep_going, step, (_escape_saddle(f, g, x0), 0))[0]
+    return jax.lax.while_loop(keep_going, step, (x0, 0))[0]
 
 
 def _descent_direction(h, gz):
@@ -865,6 +865,10 @@ def _descent_direction(h, gz):
 
 
 def _escape_saddle(f, g, z):
+    """A start that is already stationary where the curvature is negative (a
+    saddle or a maximum: z = 0 for (z^2 - 1)^2) gives a descent nothing to
+    follow. Step off it along the most negative curvature, to the lower
+    side; any other start is returned as it is (F281)."""
     gz = g(z)
     stat = jnp.linalg.norm(gz) <= 1e-11 * (1.0 + jnp.abs(f(z)))
     h = jax.jacobian(g)(z)
@@ -1838,19 +1842,12 @@ CORPORA = {"tinyshakespeare": (
 
 
 def read_corpus(name, level="char"):
-    """A standard corpus, downloaded once to $SEL_DATA_CACHE (default ~/.cache/sel) and checked."""
+    """A standard corpus, downloaded once to $SEL_CACHE (default ~/.cache/sel) and checked."""
     import hashlib
     import urllib.request
     from pathlib import Path
     url, digest = CORPORA[name]
-    data_root = os.environ.get("SEL_DATA_CACHE", "").strip()
-    if data_root:
-        path = Path(os.path.expanduser(data_root)) / f"{name}.txt"
-    else:
-        default_path = Path.home() / ".cache" / "sel" / f"{name}.txt"
-        legacy = os.environ.get("SEL_CACHE", "").strip()
-        legacy_path = Path(os.path.expanduser(legacy)) / f"{name}.txt" if legacy else None
-        path = legacy_path if (legacy_path is not None and legacy_path.exists() and not default_path.exists()) else default_path
+    path = Path(os.environ.get("SEL_CACHE", Path.home() / ".cache" / "sel")) / f"{name}.txt"
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         with urllib.request.urlopen(url, timeout=60) as r:

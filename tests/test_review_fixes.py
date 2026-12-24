@@ -1,4 +1,6 @@
-"""Regression tests for review findings F158, F225, F281, F283, F284, F285, F292, F293."""
+"""Regression tests for review findings F158, F225, F281, F283, F284, F285, F292, F293.
+
+Each fails on the tree before its fix."""
 import numpy as np
 import pytest
 

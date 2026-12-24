@@ -364,7 +364,7 @@ Strings name files, relative to the program file.
 
 | Call | Gives |
 | --- | --- |
-| `corpus("tinyshakespeare")` | a standard corpus, downloaded once to `$SEL_DATA_CACHE` (default `~/.cache/sel`), SHA-256 checked |
+| `corpus("tinyshakespeare")` | a standard corpus, downloaded once to `$SEL_CACHE` (default `~/.cache/sel`), SHA-256 checked |
 | `corpus("tinystories")` | 22.5 MB of TinyStories (Eldan & Li): simple stories small models learn coherent English from |
 | `text("file.txt")`, `text("file.txt", "word")` | a character (or word) corpus |
 | `vocab(C)` | vocabulary size |
@@ -488,9 +488,9 @@ When every constraint is a simple bound (`x >= 0`, `p[i] <= 1`), `lbfgs`
 hands them to L-BFGS-B as box bounds instead of the augmented-Lagrangian
 outer loop.
 
-**Defaults** with no `via`: Newton for small smooth problems; above 2,048
+**Defaults** with no `via`: Newton for small smooth problems; above 400
 unknowns, Newton when the objective is quadratic (constant Hessian, tested at
-two points -- one exact step), otherwise L-BFGS; Newton above 2,048 unknowns is
+two points -- one exact step), otherwise L-BFGS; Newton above 400 unknowns is
 matrix-free (conjugate gradients on Hessian-vector products); L-BFGS for
 networks; grid or Nelder–Mead when the objective
 contains a constrained inner selection; gradient descent–ascent for games.

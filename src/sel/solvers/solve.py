@@ -665,7 +665,7 @@ SQUARES_SOLVED = 1e-6           # residual, as a fraction of its size at the sta
 SQUARES_BEST_FIT = 1e-3         # and more than this is only a best fit
 
 
-def _squares_verdict(ev, node, env, pb, method, info, residuals, fx, Fval, x0):
+def _squares_verdict(ev, node, env, pb, method, info, residuals, fx, Fval, x0, xsize=0.0):
     """For an objective that is a sum of squares, whether the minimum found
     is a solution of its equations: (value, value at the start, verdict,
     sentence), verdict True, False or None. None when the objective is not
@@ -682,11 +682,22 @@ def _squares_verdict(ev, node, env, pb, method, info, residuals, fx, Fval, x0):
         return None
     lead = (f"the objective is a sum of squares, zero only where every squared term "
             f"vanishes: it is {f:.2g}")
-    if f == 0.0 or f <= 1e-24:
+    if f == 0.0 or f <= 1e-24 * (1.0 + f0):
         return f, f0, True, lead + " -- they all do, to rounding"
-    part = float(np.sqrt(f))
+    if f0 <= 0.0 or f >= f0:
+        return f, f0, None, lead
+    part = float(np.sqrt(f / f0))
     ok = True if part <= SQUARES_SOLVED else False if part > SQUARES_BEST_FIT else None
-    return f, f0, ok, (lead
+    said = f", a residual {part:.1g} of its size at the start"
+    if ok:
+        # A start far away makes any minimum a small fraction of it (F283:
+        # (x^2 - 2)^2 + (x - 3)^2 from x = 10,000). The fraction then says
+        # nothing, and the residual is held against the solution's own size.
+        near = float(np.sqrt(f)) / (1.0 + xsize)
+        ok = True if near <= SQUARES_SOLVED else False if near > SQUARES_BEST_FIT else None
+        if ok is not True:
+            said += f" but {near:.1g} of the solution's own"
+    return f, f0, ok, (lead + said
                        + ("" if ok is None else " -- they all do" if ok
                           else " -- a best fit, not a solution of them"))
 
@@ -747,7 +758,7 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
             method = "lbfgs"
         elif x0.size > NEWTON_DENSE_MAX:
             # a quadratic objective (constant Hessian) is one exact matrix-free
-            # Newton step above 2,048 unknowns; anything else runs L-BFGS
+            # Newton step; anything else at this size runs L-BFGS
             method = "newton" if not kinks and not pb.cons and is_quadratic(F, x0) else "lbfgs"
         else:
             method = "newton"
@@ -1220,7 +1231,9 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
                  "make it of size one")
     squares = None
     try:
-        squares = _squares_verdict(ev, node, env3, pb, method, info, residuals, fx, Fval, x0)
+        squares = _squares_verdict(
+            ev, node, env3, pb, method, info, residuals, fx, Fval, x0,
+            float(np.max(np.abs(np.asarray(x, dtype=np.float64)), initial=0.0)))
     except Exception:
         pass
     if squares is not None:
