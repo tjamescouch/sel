@@ -84,3 +84,7 @@ here is obvious until measured:
   budget manages 28.51 dB -- **the one-image codec beats JPEG at the bottom
   of the rate curve**, because a 262 kbit basis can live at rates a 1.62
   Mbit network cannot. The run prints this comparison for any `--image`.
+
+The portrait is the official U.S. Navy photograph of Commodore Grace M.
+Hopper by James S. Davis, 20 January 1984 (Naval History and Heritage
+Command, NH 96919-KN), in the public domain, as bundled with matplotlib.
