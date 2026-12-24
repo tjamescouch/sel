@@ -171,6 +171,10 @@ th[0] = W0
 th via adam(0.05, 4) iterations 40
 ```
 
+```math
+\theta_k=\arg\max_{W\in\mathbb R^{C\times K}}\ \mathbb E_{c\sim\mathrm{prompts}}\Big[\mathrm{surrogate}(W,\theta_{k-1},c)-b\,\mathrm{kl}(W,c)\Big],\qquad \theta_0=W_0
+```
+
 Each step's selection runs its strategy (here 4 Adam steps), warm-started from
 the previous iterate, and the whole loop compiles to one `lax.scan`. A step
 may also be solved exactly: `via newton iterations 25` runs Newton inside the

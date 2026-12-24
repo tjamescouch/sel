@@ -49,6 +49,10 @@ fit = @ E[(x, y) ~ Dtr] +[i] xent(net(x)[i], y[i]) / L
 fit via adam(0.001, 350) batch 64 measure 1024
 ```
 
+```math
+\mathrm{fit}=\arg\min\ \mathbb E_{(x,y)\sim D_{tr}}\ \frac1L\sum_i\mathrm{xent}\big(\mathrm{net}(x)_i,\ y_i\big)
+```
+
 `run.py` calls `fit` six times; the parameter store carries across runs, so
 each call is a checkpoint, and the same held-out story opening is continued
 at every one.

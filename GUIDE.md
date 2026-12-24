@@ -11,6 +11,10 @@ fit = @ ||y - X ?w||^2            -- least squares: choose w to minimise the res
 fit via lbfgs                     -- optional: how to solve it
 ```
 
+```math
+\mathrm{fit}=\arg\min_{w}\ \|y-Xw\|^2
+```
+
 ---
 
 ## 1. Install and run
@@ -60,6 +64,14 @@ fit via lbfgs                     -- a strategy for it
 x : R[n]                          -- a type declaration (optional, documentation)
 ```
 
+```math
+\begin{aligned}
+f(x)&=x^2+1,\qquad g=x\mapsto x^2+1 \\
+y_i&=\sum_j W_{ij}\,x_j+b_i \\
+\mathrm{fit}&=\arg\min_{w}\ \|y-Xw\|^2,\qquad x\in\mathbb R^n
+\end{aligned}
+```
+
 * **Definitions** are `name = expr`, `name(args) = expr` or `name[indices] = expr`.
 * **Line continuation**: an indented line continues the statement above.
 * **Order does not matter**: definitions are lazy and can refer to later ones.
@@ -84,6 +96,14 @@ surrogate(W, Wo, c) = +[g] min(rho[g] A[g], clip(rho[g], 1 - e, 1 + e) A[g]) / G
         R[g]   = r[c, s[g]]
         A[g]   = (R[g] - mean(R)) / (std(R) + 1e-6)
         rho[g] = exp(logp(W, c, s[g]) - logp(Wo, c, s[g]))
+```
+
+```math
+\begin{aligned}
+\mathrm{ppo}&=\arg\max\ \mathbb E_{(s,a,A)\sim\mathrm{buf}}\ \min\big(rA,\ \mathrm{clip}(r,1-e,1+e)\,A\big),\qquad r=\frac{\pi(s)_a}{\pi_{\mathrm{old}}(s)_a} \\
+\mathrm{surrogate}(W,W_o,c)&=\sum_g\frac{\min\big(\rho_gA_g,\ \mathrm{clip}(\rho_g,1-e,1+e)\,A_g\big)}{G},\qquad s\sim\pi(W_o,c)^G \\
+R_g&=r_{c,s_g},\qquad A_g=\frac{R_g-\mathrm{mean}(R)}{\mathrm{std}(R)+10^{-6}},\qquad \rho_g=\exp\big(\log p(W,c,s_g)-\log p(W_o,c,s_g)\big)
+\end{aligned}
 ```
 
 ---
@@ -122,6 +142,10 @@ C[i, k] = A[i, j] B[j, k]         -- matrix product
 y[i]    = W[i, j] x[j] + b[i]     -- affine map
 ```
 
+```math
+C_{ik}=\sum_j A_{ij}B_{jk},\qquad y_i=\sum_j W_{ij}\,x_j+b_i
+```
+
 ### Recurrences
 
 A definition indexed by itself is a recurrence; base cases are separate
@@ -134,6 +158,13 @@ s[0] = 0
 
 rnn(n, h) ? Wh[h, h], Wx[h, n] = \xs. s
   where s[t] = tanh(Wh s[t-1] + Wx xs[t]),  s[0] = 0
+```
+
+```math
+\begin{aligned}
+s_t&=s_{t-1}+y_t,\qquad s_0=0 \\
+\mathrm{rnn}:\ s_t&=\tanh\big(W_h\,s_{t-1}+W_x\,x_t\big),\qquad s_0=0,\qquad W_h\in\mathbb R^{h\times h},\ W_x\in\mathbb R^{h\times n}
+\end{aligned}
 ```
 
 Offsets (`x[t+1]`, `s[t-1]`) narrow an index's range to where they are defined.
@@ -152,6 +183,13 @@ W[k: 0..K] = W[k-1] - lr ns(m[k-1])
 e[t: 0..T] = (1 + be - al l) e[t-1] - be e[t-2]
 ```
 
+```math
+\begin{aligned}
+W_k&=W_{k-1}-\mathit{lr}\ \mathrm{ns}(m_{k-1}),\qquad k=0,\dots,K \\
+e_t&=(1+\mathit{be}-\mathit{al}\,l)\,e_{t-1}-\mathit{be}\,e_{t-2},\qquad t=0,\dots,T
+\end{aligned}
+```
+
 The range is inclusive (`0..K` is K+1 steps) and starts at 0. If the equation
 also indexes a schedule, the explicit range must fit inside it.
 
@@ -162,6 +200,13 @@ reads the others only at earlier steps (`om[t-1]`, not `om[t]`):
 th[t] = th[t-1] + dt * om[t-1]
 om[t] = om[t-1] + dt * (-9.81 * sin(th[t-1]) + u[t-1])
 th[0] = 0,  om[0] = 0
+```
+
+```math
+\begin{aligned}
+\theta_t&=\theta_{t-1}+\Delta t\,\omega_{t-1} \\
+\omega_t&=\omega_{t-1}+\Delta t\,\big(-9.81\sin\theta_{t-1}+u_{t-1}\big),\qquad \theta_0=\omega_0=0
+\end{aligned}
 ```
 
 ---
@@ -224,6 +269,13 @@ logp(W, c, a) = log pi(W, c) a                -- log-probability of a
 attn(Q, K, V)[i] = E[j ~ %[j; sqrt(4)] -Q[i] . K[j]] V[j]   -- attention
 ```
 
+```math
+\begin{aligned}
+\pi(W,c)_a&=\frac{e^{W_{ca}}}{\sum_{a'}e^{W_{ca'}}},\qquad \log p(W,c,a)=\log\pi(W,c)_a \\
+\mathrm{attn}(Q,K,V)_i&=\sum_j\frac{e^{Q_i\cdot K_j/\sqrt4}}{\sum_{j'}e^{Q_i\cdot K_{j'}/\sqrt4}}\,V_j
+\end{aligned}
+```
+
 `softmax[a] W[c, a]` is the same policy with no sign to flip — it is sugar
 for `%[a] -W[c, a]`, and that softmin form is what the printer emits.
 
@@ -275,6 +327,14 @@ mpc2 = @[u: [H, 1], x: [H+1, 2]] +[t] (||x[t+1]||^2 + 0.1 ||u[t]||^2)
          st  x[t+1] = Am x[t] + Bm u[t],  x[0] = x0
 ```
 
+```math
+\begin{aligned}
+\mathrm{proj}&=\arg\min_{x}\ \|x-p\|^2\quad\text{s.t.}\quad Ax\le b,\ x\ge 0 \\
+\mathrm{osc}&=\arg\min_{u}\ \int_0^{10}\big(u''(t)+c\,u'(t)+k\,u(t)\big)^2\,dt\quad\text{s.t.}\quad u(0)=1,\ u'(0)=0 \\
+\mathrm{mpc2}&=\arg\min_{u,x}\ \sum_t\big(\|x_{t+1}\|^2+0.1\,\|u_t\|^2\big)\quad\text{s.t.}\quad x_{t+1}=A_m x_t+B_m u_t,\ x_0=x^0
+\end{aligned}
+```
+
 Inside a call or tuple, parenthesise a constrained selection:
 `f((@ x st a), b)`, because `st` takes every following comma item.
 
@@ -293,6 +353,13 @@ adapt(th, T) = @ L(T, ?p) + ||p - th||^2 / (2 * 0.25)
 meta         = @ E[T ~ tasks] L(T, adapt(?th, T))   -- implicit MAML
 ```
 
+```math
+\begin{aligned}
+R(\lambda)&=\arg\min_{w}\ \|y-Xw\|^2+\lambda\|w\|^2,\qquad \mathrm{tune}=\arg\min_{\lambda\ge0}\ \|y_v-X_vR(\lambda)\|^2 \\
+\mathrm{adapt}(\theta,T)&=\arg\min_{p}\ L(T,p)+\frac{\|p-\theta\|^2}{2\cdot0.25},\qquad \mathrm{meta}=\arg\min_{\theta}\ \mathbb E_{T\sim\mathrm{tasks}}\ L\big(T,\mathrm{adapt}(\theta,T)\big)
+\end{aligned}
+```
+
 ### Games
 
 Mix a min and a max binder for a saddle point, solved by gradient
@@ -301,6 +368,13 @@ descent–ascent:
 ```sel
 game = @[x: [3]] ^[y: [2]] ||x||^2 / 2 + x . (Bg y) - ||y||^2 / 2
 gan  = @[gen] ^[disc] E[x ~ real] log disc x + E[z ~ N] log(1 - disc(gen z))
+```
+
+```math
+\begin{aligned}
+\mathrm{game}&:\ \min_{x\in\mathbb R^3}\ \max_{y\in\mathbb R^2}\ \tfrac12\|x\|^2+x\cdot(B_g\,y)-\tfrac12\|y\|^2 \\
+\mathrm{gan}&:\ \min_{\mathrm{gen}}\ \max_{\mathrm{disc}}\ \mathbb E_{x\sim\mathrm{real}}\log\mathrm{disc}(x)+\mathbb E_{z\sim\mathcal N}\log\big(1-\mathrm{disc}(\mathrm{gen}(z))\big)
+\end{aligned}
 ```
 
 ### Iterated selections
@@ -314,6 +388,10 @@ th[k] = @+[W: [C, K]] E[c ~ prompts] surrogate(W, th[k-1], c) - b kl(W, c)
 th[0] = W0
 th via adam(0.05, 4) iterations 40
 curve[k] = score(th[k])
+```
+
+```math
+\theta_k=\arg\max_{W\in\mathbb R^{C\times K}}\ \mathbb E_{c\sim\mathrm{prompts}}\Big[\mathrm{surrogate}(W,\theta_{k-1},c)-b\,\mathrm{kl}(W,c)\Big],\qquad \theta_0=W_0,\qquad \mathrm{curve}_k=\mathrm{score}(\theta_k)
 ```
 
 An explicit range on the recurrence (`th[k: 0..40] = ...`) replaces the
@@ -338,6 +416,14 @@ res(f)       = \x. x + f x
 net   = embed(65, 16) >> flat >> lin(128, 256) >> tanh >> lin(256, 65)
 tower = res(norm >> mlp(d, 4*d, d)) ** 12      -- 12 independent residual blocks
 clf   = @ E[(x, y) ~ D] xent(net x, y)          -- the selection trains every module inside
+```
+
+```math
+\begin{aligned}
+\mathrm{lin}(n,m)&:\ x\mapsto Wx+b,\quad W\in\mathbb R^{m\times n},\ b\in\mathbb R^m\qquad \mathrm{embed}(v,d):\ x\mapsto E_x,\quad E\in\mathbb R^{v\times d} \\
+\mathrm{mlp}(n,h,m)&=\mathrm{lin}(h,m)\circ\tanh\circ\mathrm{lin}(n,h),\qquad \mathrm{res}(f):\ x\mapsto x+f(x) \\
+\mathrm{clf}&=\arg\min\ \mathbb E_{(x,y)\sim D}\ \mathrm{xent}\big(\mathrm{net}(x),y\big)
+\end{aligned}
 ```
 
 Two combinators lift single-vector modules to sequences:
@@ -390,6 +476,15 @@ clf  = @ E[(x, y) ~ D] xent(net x, y)
 ml   = @[mu: [2], ls: [2]] -E[x ~ G2] log N(mu, exp(ls)) x
 vae  = @+ E[x ~ data] E[z ~ enc x] log (dec z) x - KL(enc x, N)
 ddpm = @ E[x ~ data, t ~ U(1, T), n ~ N] ||n - eps(sqrt(a[t]) x + sqrt(1 - a[t]) n, t)||^2
+```
+
+```math
+\begin{aligned}
+\mathrm{clf}&=\arg\min\ \mathbb E_{(x,y)\sim D}\ \mathrm{xent}\big(\mathrm{net}(x),y\big) \\
+\mathrm{ml}&=\arg\min_{\mu,\,\mathit{ls}\,\in\mathbb R^2}\ -\mathbb E_{x\sim G_2}\ \log\mathcal N\big(x;\ \mu,\ e^{\mathit{ls}}\big) \\
+\mathrm{vae}&=\arg\max\ \mathbb E_{x\sim\mathrm{data}}\Big[\mathbb E_{z\sim\mathrm{enc}(x)}\log\mathrm{dec}(z)(x)-\mathrm{KL}\big(\mathrm{enc}(x)\,\|\,\mathcal N\big)\Big] \\
+\mathrm{ddpm}&=\arg\min\ \mathbb E_{x\sim\mathrm{data},\ t\sim U(1,T),\ n\sim\mathcal N}\ \big\|n-\epsilon\big(\sqrt{a_t}\,x+\sqrt{1-a_t}\,n,\ t\big)\big\|^2
+\end{aligned}
 ```
 
 Continuous draws are reparameterised, so gradients flow through samples.
@@ -464,6 +559,10 @@ An optimizer that lives in the training procedure is a SEL function from
 ```sel
 step(W, g, m) = (W - lr ns(mu m + g), mu m + g)      -- Muon, with ns in SEL
 fit via rule(step) steps 500 batch 1024
+```
+
+```math
+(W,\ m)\ \leftarrow\ \big(W-\mathit{lr}\ \mathrm{ns}(\mu m+g),\ \ \mu m+g\big)\qquad\text{each step, with } g \text{ the gradient at } W
 ```
 
 The runtime keeps everything else: the gradient of the (minibatched)
@@ -759,6 +858,10 @@ v : 0..1 -> R
 D : Data[(R[n], R)]
 ```
 
+```math
+x\in\mathbb R^n,\qquad W\in\mathbb R^{m\times n},\qquad u:\mathbb R\to\mathbb R,\qquad v:[0,1]\to\mathbb R,\qquad D\ \text{a set of pairs in}\ \mathbb R^n\times\mathbb R
+```
+
 ---
 
 ## 12. Built-in functions
@@ -820,6 +923,10 @@ fit   via adam(0.05, 3000) batch 1024
 loss  = E[(x, y) ~ Dte] xent(model x, y)
 ```
 
+```math
+\mathrm{fit}=\arg\min_{W}\ \mathbb E_{(x,y)\sim D_{tr}}\ \mathrm{xent}\big(W_x,\ y\big),\qquad \mathrm{loss}=\mathbb E_{(x,y)\sim D_{te}}\ \mathrm{xent}\big(W_x,\ y\big),\qquad W\in\mathbb R^{V\times V}
+```
+
 **Step up: 8 characters of context**
 
 ```sel
@@ -839,6 +946,13 @@ fit   via adam(0.003, 4000) batch 256
 loss  = E[(x, y) ~ Dte] xent(net x, y[7])
 ```
 
+```math
+\begin{aligned}
+\mathrm{net}(x)&=W_2\tanh\big(W_1\,\mathrm{flat}(E_x)+b_1\big)+b_2,\qquad E\in\mathbb R^{V\times16},\ W_1\in\mathbb R^{256\times128},\ W_2\in\mathbb R^{V\times256} \\
+\mathrm{fit}&=\arg\min\ \mathbb E_{(x,y)\sim D_{tr}}\ \mathrm{xent}\big(\mathrm{net}(x),\ y_7\big),\qquad \mathrm{loss}=\mathbb E_{(x,y)\sim D_{te}}\ \mathrm{xent}\big(\mathrm{net}(x),\ y_7\big)
+\end{aligned}
+```
+
 **Image classifier from a folder**
 
 ```sel
@@ -852,11 +966,22 @@ fit via adam(0.05, 300) batch 16
 acc = E[(x, y) ~ Dte] (top(clf x) = y)
 ```
 
+```math
+\begin{aligned}
+\mathrm{clf}(x)&=W\,\mathrm{flat}(x)+b,\qquad W\in\mathbb R^{2\times64} \\
+\mathrm{fit}&=\arg\min_{W,b}\ \mathbb E_{(x,y)\sim D_{tr}}\ \mathrm{xent}\big(\mathrm{clf}(x),y\big),\qquad \mathrm{acc}=\mathbb E_{(x,y)\sim D_{te}}\big[\mathrm{top}(\mathrm{clf}(x))=y\big]
+\end{aligned}
+```
+
 **k-means with restarts**
 
 ```sel
 km = @[mu: [k, 2]] +[i] _[c] ||xk[i] - mu[c]||^2
 km via lbfgs seeds 0..9
+```
+
+```math
+\mathrm{km}=\arg\min_{\mu\in\mathbb R^{k\times2}}\ \sum_i\ \min_c\ \|x_i-\mu_c\|^2
 ```
 
 **A differential equation, solved for a function**
@@ -865,6 +990,10 @@ km via lbfgs seeds 0..9
 osc = @[u: R -> R] int[t: 0..10] (u''(t) + c u'(t) + kk u(t))^2
         st  u(0) = 1, u'(0) = 0
 osc via lsq disc u: cheb(32)
+```
+
+```math
+\mathrm{osc}=\arg\min_{u}\ \int_0^{10}\big(u''(t)+c\,u'(t)+\mathit{kk}\,u(t)\big)^2\,dt\quad\text{s.t.}\quad u(0)=1,\ u'(0)=0
 ```
 
 **A PDE: Poisson on the unit square** (`dx`/`dy` are partial derivatives;
@@ -877,11 +1006,22 @@ pois = @[v: (R, R) -> R] int[x: 0..1, y: 0..1] (dx(dx(u))(x, y) + dy(dy(u))(x, y
 pois via lsq disc v: cheb(8, 8)
 ```
 
+```math
+\begin{aligned}
+f(x,y)&=2\pi^2\sin(\pi x)\sin(\pi y),\qquad u(x,y)=x(1-x)\,y(1-y)\,v(x,y) \\
+\mathrm{pois}&=\arg\min_{v}\ \int_0^1\!\!\int_0^1\big(u_{xx}+u_{yy}+f\big)^2\,dx\,dy
+\end{aligned}
+```
+
 **Model predictive control**
 
 ```sel
 mpc = @[u: [H, 1]] +[t] (||x[t+1]||^2 + 0.1 ||u[t]||^2)
   where x[t] = Am x[t-1] + Bm u[t-1], x[0] = x0
+```
+
+```math
+\mathrm{mpc}=\arg\min_{u\in\mathbb R^{H\times1}}\ \sum_t\big(\|x_{t+1}\|^2+0.1\,\|u_t\|^2\big),\qquad x_t=A_m x_{t-1}+B_m u_{t-1},\quad x_0=x^0
 ```
 
 **GRPO** (the whole algorithm; `examples/files/grpo/grpo.sel`)
@@ -905,6 +1045,17 @@ th via adam(0.05, 4) iterations 40
 
 score(W)  = E[c ~ prompts] E[a ~ pi(W, c)] r[c, a]
 curve[k]  = score(th[k])
+```
+
+```math
+\begin{aligned}
+\pi(W,c)_a&=\frac{e^{W_{ca}}}{\sum_{a'}e^{W_{ca'}}},\qquad \log p(W,c,a)=\log\pi(W,c)_a \\
+\mathrm{surrogate}(W,W_o,c)&=\sum_g\frac{\min\big(\rho_gA_g,\ \mathrm{clip}(\rho_g,1-e,1+e)\,A_g\big)}{G},\qquad s\sim\pi(W_o,c)^G \\
+R_g&=r_{c,s_g},\qquad A_g=\frac{R_g-\mathrm{mean}(R)}{\mathrm{std}(R)+10^{-6}},\qquad \rho_g=\exp\big(\log p(W,c,s_g)-\log p(W_o,c,s_g)\big) \\
+\mathrm{kl}(W,c)&=\mathbb E_{a\sim\pi(W,c)}\big[\log p(W,c,a)-\log p(W_0,c,a)\big] \\
+\theta_k&=\arg\max_{W\in\mathbb R^{C\times K}}\ \mathbb E_{c}\Big[\mathrm{surrogate}(W,\theta_{k-1},c)-b\,\mathrm{kl}(W,c)\Big],\qquad \theta_0=W_0 \\
+\mathrm{score}(W)&=\mathbb E_{c}\ \mathbb E_{a\sim\pi(W,c)}\ r_{c,a},\qquad \mathrm{curve}_k=\mathrm{score}(\theta_k)
+\end{aligned}
 ```
 
 Variants are one-line edits, e.g. Dr. GRPO: `A[g] = R[g] - mean(R)`;
