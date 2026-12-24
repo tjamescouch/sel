@@ -6,7 +6,7 @@ import re
 import pytest
 
 ROOT = pathlib.Path(__file__).parent.parent
-PAGES = [p for pat in ("*.md", "examples/*.md", "examples/files/*/README.md") for p in ROOT.glob(pat)]
+PAGES = [p for pat in ("*.md", "docs/*.md", "examples/*.md", "examples/files/*/README.md") for p in ROOT.glob(pat)]
 # macros GitHub's math renderer refuses, with an error in place of the formula
 REFUSED = r"\\(operatorname|newcommand|renewcommand|def|let|require|href|includegraphics|style|class|cssId|unicode|bbox)(?![A-Za-z])"
 
