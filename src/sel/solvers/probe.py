@@ -49,17 +49,20 @@ def lower_point(f, residuals, x, *, hessian=None, seed=0, eps=np.finfo(np.float6
 
     # equalities: step inside their tangent space (exact for linear ones)
     null = None
+    J_pinv = None
     if residuals is not None:
         eq0, in0 = (np.atleast_1d(np.asarray(r, dtype=np.float64)) for r in residuals(x))
         eq_slack = float(np.max(np.abs(eq0), initial=0.0))
         in_slack = float(np.max(in0, initial=0.0))
         if eq0.size:
             J = _jacobian(lambda z: np.atleast_1d(np.asarray(residuals(z)[0], dtype=np.float64)), x)
-            _, s, Vt = np.linalg.svd(J)
+            U, s, Vt = np.linalg.svd(J)
             rank = int(np.sum(s > 1e-10 * max(s[0], 1e-300)))
             null = Vt[rank:]
             if null.shape[0] == 0:
                 return None             # the equalities pin the point down
+            if rank > 0:
+                J_pinv = Vt[:rank].T @ ((1.0 / s[:rank])[:, None] * U[:, :rank].T)
 
     def feasible(z):
         if residuals is None:
@@ -95,6 +98,10 @@ def lower_point(f, residuals, x, *, hessian=None, seed=0, eps=np.finfo(np.float6
     for r in RADII:
         for d in D:
             z = x + r * base * d
+            if J_pinv is not None:
+                for _ in range(3):
+                    eq_z = np.atleast_1d(np.asarray(residuals(z)[0], dtype=np.float64))
+                    z = z - J_pinv @ eq_z
             if feasible(z):
                 fz = float(f(z))
                 if np.isfinite(fz):

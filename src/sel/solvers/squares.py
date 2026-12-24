@@ -81,8 +81,7 @@ def sum_of_squares(ev, env, e, unknowns, local=None, depth=0) -> bool:
         if e.op in ("^", "**"):
             return _even(e.right)
         if e.op == "*":
-            return ((go(e.left) and (go(e.right) or const(e.right)))
-                    or (const(e.left) and go(e.right)))
+            return (go(e.left) and const(e.right)) or (const(e.left) and go(e.right))
         if e.op == "/":
             return go(e.left) and const(e.right)
         return False

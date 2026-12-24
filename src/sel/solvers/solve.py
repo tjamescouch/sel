@@ -665,7 +665,7 @@ SQUARES_SOLVED = 1e-6           # residual, as a fraction of its size at the sta
 SQUARES_BEST_FIT = 1e-3         # and more than this is only a best fit
 
 
-def _squares_verdict(ev, node, env, pb, method, info, residuals, fx, Fval, x0):
+def _squares_verdict(ev, node, env, pb, method, info, residuals, fx, Fval, x0, xsize=0.0):
     """For an objective that is a sum of squares, whether the minimum found
     is a solution of its equations: (value, value at the start, verdict,
     sentence), verdict True, False or None. None when the objective is not
@@ -688,7 +688,16 @@ def _squares_verdict(ev, node, env, pb, method, info, residuals, fx, Fval, x0):
         return f, f0, None, lead
     part = float(np.sqrt(f / f0))
     ok = True if part <= SQUARES_SOLVED else False if part > SQUARES_BEST_FIT else None
-    return f, f0, ok, (lead + f", a residual {part:.1g} of its size at the start"
+    said = f", a residual {part:.1g} of its size at the start"
+    if ok:
+        # A start far away makes any minimum a small fraction of it (F283:
+        # (x^2 - 2)^2 + (x - 3)^2 from x = 10,000). The fraction then says
+        # nothing, and the residual is held against the solution's own size.
+        near = float(np.sqrt(f)) / (1.0 + xsize)
+        ok = True if near <= SQUARES_SOLVED else False if near > SQUARES_BEST_FIT else None
+        if ok is not True:
+            said += f" but {near:.1g} of the solution's own"
+    return f, f0, ok, (lead + said
                        + ("" if ok is None else " -- they all do" if ok
                           else " -- a best fit, not a solution of them"))
 
@@ -1005,7 +1014,7 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
     if method == "root":
         k, me, nu = info["rank"]
         size = f"{me} equations, {nu} unknowns"
-        note = (f"a root: {size}" + (f", Jacobian rank {k}, so the root is not isolated" if k < nu else "")
+        note = (f"a root: {size}" + (f", Jacobian rank {k}, so the root is not isolated" if k is not None and k < nu else "")
                 if info["converged"] else
                 f"not a root: the closest point, largest residual {info['violation']:.1e}; {size}"
                 if info["stationary"] else f"not a root: stopped early; {size}")
@@ -1175,7 +1184,8 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
         # huge in the direction being sought is a runaway; huge the other way
         # (a minimisation stopped at 1e282) is a start far up a steep wall
         toward = objective >= 1e12 if rising else objective <= -1e12
-        if xn >= 1e6 or toward:
+        away = objective <= -1e12 if rising else objective >= 1e12
+        if toward or (xn >= 1e6 and not away):
             direction = "above" if rising else "below"
             note += (f"; the objective appears unbounded {direction}: the iterates ran away "
                      f"(|x| ~ {xn:.1g})")
@@ -1221,7 +1231,9 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
                  "make it of size one")
     squares = None
     try:
-        squares = _squares_verdict(ev, node, env3, pb, method, info, residuals, fx, Fval, x0)
+        squares = _squares_verdict(
+            ev, node, env3, pb, method, info, residuals, fx, Fval, x0,
+            float(np.max(np.abs(np.asarray(x, dtype=np.float64)), initial=0.0)))
     except Exception:
         pass
     if squares is not None:
@@ -1384,7 +1396,8 @@ def _solve_differentiable(ev, sel: Selection, plan: Plan, label: str):
             z, k = carry
             return (k < 40) & (jnp.linalg.norm(g(z)) > 1e-11 * (1.0 + jnp.abs(fun(z))))
 
-        return jax.lax.while_loop(keep_going, step, (x, 0))[0]
+        from .._prelude import _escape_saddle
+        return jax.lax.while_loop(keep_going, step, (_escape_saddle(fun, g, x), 0))[0]
 
     def bfgs_solve(g, x):
         # the forward solve for `via lbfgs`: BFGS in JAX (traceable); the

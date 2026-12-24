@@ -230,9 +230,10 @@ def pow_(a, b, ta=None, tb=None):
             whole = False
         elif ra is not None and rb is not None:
             whole = max(abs(ra[0]), abs(ra[1])) ** rb[1] < _FITS
+        elif rb is not None and rb[0] >= 0 and rb[1] <= 1:
+            whole = True
         else:
-            # one side unknown: whole only if the exponent is known and not negative
-            whole = rb is not None and not isinstance(b, jax.core.Tracer)
+            whole = False
         if whole:
             return jnp.power(a, b)
         return jnp.power(a.astype(real), b.astype(real))
@@ -863,6 +864,23 @@ def _descent_direction(h, gz):
     return v @ (jnp.where(keep, 1.0 / jnp.where(keep, a, 1.0), 0.0) * (v.T @ gz))
 
 
+def _escape_saddle(f, g, z):
+    """A start that is already stationary where the curvature is negative (a
+    saddle or a maximum: z = 0 for (z^2 - 1)^2) gives a descent nothing to
+    follow. Step off it along the most negative curvature, to the lower
+    side; any other start is returned as it is (F281)."""
+    gz = g(z)
+    stat = jnp.linalg.norm(gz) <= 1e-11 * (1.0 + jnp.abs(f(z)))
+    h = jax.jacobian(g)(z)
+    e, v = jnp.linalg.eigh(0.5 * (h + h.T))
+    neg = e[0] < -1e-10 * jnp.maximum(1.0, jnp.max(jnp.abs(e)))
+    d = v[:, 0]
+    step_size = 1e-3 * jnp.maximum(1.0, jnp.linalg.norm(z))
+    zp, zm = z + step_size * d, z - step_size * d
+    best = jnp.where(f(zp) <= f(zm), zp, zm)
+    return jnp.where(stat & neg, best, z)
+
+
 def _descent_root(f, g, x0):
     """Damped Newton on f (Armijo backtracking, every curvature taken as
     positive, gradient fallback when no direction is left), so the root is a
@@ -888,7 +906,7 @@ def _descent_root(f, g, x0):
         z, k = carry
         return (k < 40) & (jnp.linalg.norm(g(z)) > 1e-11 * (1.0 + jnp.abs(f(z))))
 
-    return jax.lax.while_loop(keep_going, step, (x0, 0))[0]
+    return jax.lax.while_loop(keep_going, step, (_escape_saddle(f, g, x0), 0))[0]
 
 
 _INNER = []     # while solve() measures its answer: the nested solves met there
