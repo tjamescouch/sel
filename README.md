@@ -13,6 +13,10 @@ fit via lbfgs                     -- optional: how to solve it
 
 Every solve returns evidence rather than a bare number — flagging multi-start disagreement or non-smoothness automatically:
 
+```math
+\hat\mu \;=\; \arg\min_{\mu}\ \sum_i \min_c\ \lVert x_i - \mu_c\rVert^2
+```
+
 ```
 km = @[mu: [k, 2]] +[i] _[c] ||x[i] - mu[c]||^2       -- k-means
 km via lbfgs seeds 0..9
