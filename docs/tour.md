@@ -138,4 +138,8 @@ w["w"]                    # solved parameter array
 p.eval("X w")             # solved names remain readable in the program's scope
 ```
 
+```math
+\mathrm{fit}=\arg\min_{w}\ \|y-Xw\|^2
+```
+
 For every language construct, module combinator (`>>`, `**`, `&`), binder, and `via` solver option, see [`GUIDE.md`](../GUIDE.md) and [`CHEATSHEET.md`](../CHEATSHEET.md).

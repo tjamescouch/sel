@@ -59,6 +59,10 @@ w["w"]                    # the solution
 p.eval("X w")             # solved names remain in scope
 ```
 
+```math
+\mathrm{fit}=\arg\min_{w}\ \|y-Xw\|^2
+```
+
 ## Examples & Benchmark
 
 70+ self-contained programs across physics, imaging, geometry, finance, control, and machine learning — each checked against an independent numerical reference (`numpy.linalg.lstsq`, closed forms, SciPy, RK45, finite differences). Browse the **[example gallery](examples/README.md)** or scrub solved tensors live in the **[interactive viewer](https://tjamescouch.github.io/sellab/examples/viewer/)**.
