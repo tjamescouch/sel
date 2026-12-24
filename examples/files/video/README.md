@@ -64,3 +64,7 @@ makes. The honest limits stay in view: the flow model fails at motion
 boundaries (checked and drawn), rates are ideal-entropy-coder bounds at a
 single quantization step, and nothing here does the spatial transform
 coding a full codec would add on the residual.
+
+The portrait is the official U.S. Navy photograph of Commodore Grace M.
+Hopper by James S. Davis, 20 January 1984 (Naval History and Heritage
+Command, NH 96919-KN), in the public domain, as bundled with matplotlib.
