@@ -1,5 +1,5 @@
 {
- "language": 1,
+ "language": 2,
  "lexer": {
   "keywords": [
    "all",
@@ -493,6 +493,7 @@
  "solving": {
   "solvers": [
    "adam",
+   "diloco",
    "eg",
    "eigen",
    "gda",
@@ -516,7 +517,8 @@
    "seeds",
    "start",
    "steps",
-   "warmup"
+   "warmup",
+   "workers"
   ]
  },
  "config": {

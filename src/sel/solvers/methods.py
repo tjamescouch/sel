@@ -324,7 +324,7 @@ def constrained(method: str, F, RES, Rval, x0, args, keyed: bool = False, seed: 
     are the problem's simple-bound constraints: the inner L-BFGS-B enforces
     them by projection, so their residual rows never activate and the final
     gradient check is the projected one."""
-    inner = inner or {"newton": newton, "lbfgs": lbfgs, "adam": adam, "sgd": sgd}[method]
+    inner = inner or {"newton": newton, "lbfgs": lbfgs, "adam": adam, "sgd": sgd, "diloco": diloco}[method]
     inner_fn = inner
     extra = {"keyed": True, "seed": seed, "warmup": warmup, "decay": decay} if keyed else {}
     if bounds is not None:
@@ -1133,6 +1133,55 @@ def sgd(fun, x0, lr: float = 1e-2, steps: int = 2000, params=(), compiled=None,
     return _first_order("sgd", fun, x0, lr, steps, params, compiled, keyed, seed, warmup, decay)
 
 
+def diloco(fun, x0, inner_rule: str = "adam", lr: float = 1e-2, steps: int = 2000,
+           eta: float = 0.7, mu: float = 0.9, H: int = 100, workers: int = 2,
+           params=(), compiled=None, keyed: bool = False, seed: int = 0,
+           warmup=None, decay=None):
+    """DiLoCo (Douillard et al., 2023): K workers run H local inner steps of
+    `inner_rule` (persisting their own Adam/SGD moments across rounds) before an
+    outer Nesterov momentum step averages displacements `x_shared - x_k`."""
+    step_fn = (compiled[inner_rule] if isinstance(compiled, dict) else compiled) or _prepare_first_order(
+        fun, keyed, inner_rule
+    )
+    K = max(1, int(workers or 2))
+    H_int = max(1, int(H))
+    total = int(steps)
+    theta = jnp.array(x0, dtype=jnp.float64, copy=True)
+    ms = [jnp.zeros_like(theta) for _ in range(K)]
+    vs = [jnp.zeros_like(theta) for _ in range(K)]
+    vel = jnp.zeros_like(theta)
+    wu, cosw = float(warmup or 0), 1.0 if decay == "cosine" else 0.0
+    base = jax.random.PRNGKey(seed)
+    eta_f, mu_f = float(eta), float(mu)
+
+    done = 0
+    while done < total:
+        chunk = min(H_int, total - done)
+        delta_sum = jnp.zeros_like(theta)
+        for k in range(K):
+            xk = jnp.array(theta, dtype=jnp.float64, copy=True)
+            mk, vk = ms[k], vs[k]
+            w_base = base if k == 0 else jax.random.fold_in(base, k * 1000003)
+            for s in range(1, chunk + 1):
+                t = done + s
+                xk, mk, vk = step_fn(xk, mk, vk, float(t), float(lr), wu, cosw, float(total),
+                                     jax.random.fold_in(w_base, t), *params)
+            ms[k], vs[k] = mk, vk
+            delta_sum = delta_sum + (theta - xk)
+        delta_avg = delta_sum / float(K)
+        vel = mu_f * vel + delta_avg
+        theta = theta - eta_f * (mu_f * vel + delta_avg)
+        done += chunk
+
+    del ms, vs, vel
+    if keyed:
+        return theta, {"iterations": total, "converged": False, "grad_norm": None}
+    fx, gr = maybe_jit(jax.value_and_grad(fun))(theta, *params)
+    gn = float(jnp.linalg.norm(gr))
+    return theta, {"iterations": total, "converged": grad_converged(gn, float(fx), PRECISION.loose_tol),
+                   "grad_norm": gn}
+
+
 # ---------------------------------------------------------------- derivative-free
 
 def derivative_free(method: str, Fc, Rc, x0, args, positive: bool = False):
@@ -1198,3 +1247,7 @@ newton.prepare = _prepare_newton
 lbfgs.prepare = _prepare_lbfgs
 adam.prepare = lambda fun, keyed=False: _prepare_first_order(fun, keyed, "adam")
 sgd.prepare = lambda fun, keyed=False: _prepare_first_order(fun, keyed, "sgd")
+diloco.prepare = lambda fun, keyed=False: {
+    "adam": _prepare_first_order(fun, keyed, "adam"),
+    "sgd": _prepare_first_order(fun, keyed, "sgd"),
+}

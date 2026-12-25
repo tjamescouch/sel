@@ -1459,6 +1459,51 @@ def first_order(rule, f, x0, lr, steps, seed=0, warmup=0, decay=None, fm=None):
     return x, {"method": rule, "iterations": int(steps), "converged": None, "grad_norm": gn}
 
 
+def diloco_first_order(inner_rule, f, x0, lr, steps, eta=0.7, mu=0.9, H=100, workers=2,
+                       seed=0, warmup=0, decay=None, fm=None):
+    """Compiled DiLoCo loop: K workers run H inner steps (persisting moments) per outer Nesterov step."""
+    vg = jax.grad(f)
+    b1, b2, eps = 0.9, 0.999, 1e-8
+    base = jax.random.PRNGKey(seed)
+    wu, cosw, total = float(warmup or 0), 1.0 if decay == "cosine" else 0.0, float(steps)
+    K, H_int = max(1, int(workers)), max(1, int(H))
+    eta_f, mu_f = float(eta), float(mu)
+
+    @jax.jit
+    def one_step(x, m, v, tf, w_base):
+        gr = vg(x, jax.random.fold_in(w_base, jnp.asarray(tf, dtype=jnp.int32)))
+        lrt = scheduled_lr(lr, tf, wu, cosw, total)
+        if inner_rule == "sgd":
+            m = 0.9 * m + gr
+            return x - lrt * m, m, v
+        m = b1 * m + (1 - b1) * gr
+        v = b2 * v + (1 - b2) * gr * gr
+        return x - lrt * (m / (1 - b1 ** tf)) / (jnp.sqrt(v / (1 - b2 ** tf)) + eps), m, v
+
+    theta = jnp.array(x0, dtype=jnp.float64, copy=True)
+    ms = [jnp.zeros_like(theta) for _ in range(K)]
+    vs = [jnp.zeros_like(theta) for _ in range(K)]
+    vel = jnp.zeros_like(theta)
+    done = 0
+    while done < int(steps):
+        chunk = min(H_int, int(steps) - done)
+        dsum = jnp.zeros_like(theta)
+        for k in range(K):
+            xk = jnp.array(theta, dtype=jnp.float64, copy=True)
+            mk, vk = ms[k], vs[k]
+            wb = base if k == 0 else jax.random.fold_in(base, k * 1000003)
+            for s in range(1, chunk + 1):
+                xk, mk, vk = one_step(xk, mk, vk, jnp.asarray(done + s, dtype=jnp.float64), wb)
+            ms[k], vs[k] = mk, vk
+            dsum = dsum + (theta - xk)
+        davg = dsum / float(K)
+        vel = mu_f * vel + davg
+        theta = theta - eta_f * (mu_f * vel + davg)
+        done += chunk
+    gn = float(jnp.linalg.norm(jax.jit(jax.grad(fm or (lambda z: f(z, None))))(theta)))
+    return theta, {"method": f"{inner_rule}>>diloco", "iterations": int(steps), "converged": None, "grad_norm": gn}
+
+
 def rule_solve(step, nstate, f, x0, unravel, steps, seed=0, fm=None):
     """A first-order loop whose update is a compiled SEL step function, applied
     to every parameter tensor separately with `nstate` per-tensor state
@@ -1625,6 +1670,20 @@ def _solve(method, objective, x0, unravel, args, seed, batch, sign, cx,
         cxm = cx.measured(measure)
         fm = lambda x: sign * objective(unravel(x), cxm)
         x, info = first_order(method, f, x0, lr, steps, seed, warmup, decay, fm)
+        info["objective"] = float(objective(unravel(x), cxm))
+        return unravel(x), info
+    if method == "diloco":
+        inner_rule = str(args[0]) if args else "adam"
+        lr = float(args[1]) if len(args) > 1 else 1e-2
+        steps = int(args[2]) if len(args) > 2 else 2000
+        eta = float(args[3]) if len(args) > 3 else 0.7
+        mu = float(args[4]) if len(args) > 4 else 0.9
+        H = int(args[5]) if len(args) > 5 else 100
+        workers = int(args[6]) if len(args) > 6 else 2
+        f = lambda x, key: sign * objective(unravel(x), cx if key is None else cx.stochastic(key, batch))
+        cxm = cx.measured(measure)
+        fm = lambda x: sign * objective(unravel(x), cxm)
+        x, info = diloco_first_order(inner_rule, f, x0, lr, steps, eta, mu, H, workers, seed, warmup, decay, fm)
         info["objective"] = float(objective(unravel(x), cxm))
         return unravel(x), info
     if method == "rule":
