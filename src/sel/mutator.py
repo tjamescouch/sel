@@ -396,6 +396,15 @@ class SelMutator:
         cost = sum(s.cost for s in sites)
         return Mutant(src, tuple(sites), cost / total if total else 0.0, cost, self.original, tree)
 
+    def mutate_sites(self, sites: Iterable[Site], seed: Optional[int] = None) -> Mutant:
+        """Build a `Mutant` directly from an explicit sequence of compatible `Site`s."""
+        seed = self.seed if seed is None else seed
+        site_tuple = tuple(sites)
+        if self._ok(site_tuple, seed) is None:
+            raise ValueError(f"Requested sites failed parse/validation: {site_tuple}")
+        total = sum(s.cost for s in self.sites) or 1.0
+        return self._mutant(site_tuple, seed, total)
+
     def mutate(
         self,
         energy: Optional[float] = None,
@@ -480,12 +489,14 @@ class SelMutator:
         sel2metal_bin: str | Path,
         *,
         data_npz: Optional[str | Path] = None,
-        target: Optional[str] = None,
-        subcommand: str = "ir",
+        entry: Optional[str] = None,
+        target: str = "metal",
+        precision: str = "f32",
+        subcommand: Optional[str] = None,
         extra_args: Iterable[str] = (),
         timeout_sec: float = 20.0,
     ) -> Callable[[str], bool]:
-        """A validator: the mutated program must lower/compile cleanly via native `sel2metal`."""
+        """A validator: the mutated program must parse/emit cleanly via native `sel2metal`."""
         exe = str(Path(sel2metal_bin).expanduser())
         extra_tuple = tuple(extra_args)
 
@@ -493,12 +504,25 @@ class SelMutator:
             with tempfile.TemporaryDirectory(prefix="sel_mutate_") as td:
                 sel_p = Path(td) / "mutant.sel"
                 sel_p.write_text(source + "\n", encoding="utf-8")
-                cmd = [exe, subcommand, str(sel_p)]
-                if target:
-                    cmd.append(target)
-                if data_npz is not None:
-                    cmd.extend(["--data", str(data_npz)])
-                cmd.extend(extra_tuple)
+                eff_sub = subcommand or ("parse" if data_npz is None else "emit")
+                if eff_sub == "parse":
+                    cmd = [exe, "parse", str(sel_p), *extra_tuple]
+                elif eff_sub == "emit":
+                    out_p = Path(td) / "mutant.out"
+                    cmd = [exe, "emit", str(sel_p)]
+                    if entry:
+                        cmd.append(entry)
+                    cmd.extend(["-o", str(out_p), "--target", target, "--precision", precision])
+                    if data_npz is not None:
+                        cmd.extend(["--data", str(data_npz)])
+                    cmd.extend(extra_tuple)
+                else:
+                    cmd = [exe, eff_sub, str(sel_p)]
+                    if entry:
+                        cmd.append(entry)
+                    if data_npz is not None:
+                        cmd.extend(["--data", str(data_npz)])
+                    cmd.extend(extra_tuple)
                 proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_sec)
                 return proc.returncode == 0
 
