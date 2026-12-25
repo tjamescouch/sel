@@ -1322,7 +1322,23 @@ class Compiler:
                 codes = [self.expr(a, Scope()) for a in sv.args]
             else:
                 m, codes = sv.id, []
-            out.append(("newton" if m == "lsq" else m, codes))
+            m = "newton" if m == "lsq" else m
+            if m == "diloco":
+                im, ic = out.pop()
+                ilr = ic[0] if ic else "0.01"
+                isteps = ic[1] if len(ic) > 1 else "2000"
+                if len(codes) == 0:
+                    eta_c, mu_c, h_c = "0.7", "0.9", "100"
+                elif len(codes) == 1:
+                    eta_c, mu_c, h_c = "0.7", "0.9", codes[0]
+                elif len(codes) == 2:
+                    eta_c, mu_c, h_c = codes[0], codes[1], "100"
+                else:
+                    eta_c, mu_c, h_c = codes[0], codes[1], codes[2]
+                w_c = str(int(plan.workers or 2))
+                out.append(("diloco", [repr(im), ilr, isteps, eta_c, mu_c, h_c, w_c]))
+            else:
+                out.append((m, codes))
         return out
 
     def via_args_code(self, name: str) -> list | None:
@@ -1523,9 +1539,9 @@ class Compiler:
                 raise CompileError(f"'{name}': via {m} is not compiled yet; run the program "
                                    "with sel, or name a gradient method (newton, lbfgs, adam)")
             extra = ""
-            if plan.warmup and m in ("adam", "sgd"):
+            if plan.warmup and m in ("adam", "sgd", "diloco"):
                 extra += f", warmup={int(plan.warmup)}"
-            if plan.decay and m in ("adam", "sgd"):
+            if plan.decay and m in ("adam", "sgd", "diloco"):
                 extra += f", decay={plan.decay!r}"
             if plan.measure:
                 extra += f", measure={int(plan.measure)}"

@@ -765,8 +765,8 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
     if nested and method in GRADIENT_METHODS:
         raise SelError(f"'{label}' contains an inner selection with inequality constraints, which "
                        "cannot be differentiated yet; use via grid(...) or via nelder")
-    if (plan.warmup or plan.decay) and method not in ("adam", "sgd") \
-            and not any(m in ("adam", "sgd") for m, _ in (plan.stages or [])):
+    if (plan.warmup or plan.decay) and method not in ("adam", "sgd", "diloco") \
+            and not any(m in ("adam", "sgd", "diloco") for m, _ in (plan.stages or [])):
         raise SelError(f"'{label}': warmup and decay schedule the learning rate of adam or sgd; "
                        "a step rule writes its own schedule")
 
@@ -867,10 +867,11 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
             x = xs
             # via a >> b: each stage starts from the previous stage's point
             for m, a in (plan.stages or [(method, solver_args)]):
-                x, info = constrained(m, F, RES, Rval, x, a,
+                stage_args = (*a, plan.workers or 2) if m == "diloco" and len(a) == 6 else a
+                x, info = constrained(m, F, RES, Rval, x, stage_args,
                                       keyed=m in STOCHASTIC, seed=seed or 0,
-                                      warmup=plan.warmup if m in ("adam", "sgd") else None,
-                                      decay=plan.decay if m in ("adam", "sgd") else None,
+                                      warmup=plan.warmup if m in ("adam", "sgd", "diloco") else None,
+                                      decay=plan.decay if m in ("adam", "sgd", "diloco") else None,
                                       inner=rule_inner, bounds=albounds)
             if method in STOCHASTIC:
                 # judge the result with fixed noise on the full data (or on `measure`

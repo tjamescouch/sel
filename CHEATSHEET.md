@@ -75,12 +75,12 @@ Every row here is parsed, run, and compared with the mathematics beside it by
 | `fit via rule(step) steps 500` | an optimizer written in SEL |
 | `fit via root disc u: cheb(16)` | equations, not a minimum: `@[u: 0..1 -> R] 0 st u'(t) = u(t), u(0) = 1` |
 
-- **by gradient**: `adam`, `gda`, `lbfgs`, `lsq`, `newton`, `rule`, `sgd`
+- **by gradient**: `adam`, `diloco`, `gda`, `lbfgs`, `lsq`, `newton`, `rule`, `sgd`
 - **without gradients**: `grid`, `nelder`
 - **games**: `extragradient`, `gda`
 - **ground states**: `eigen`
 - **equations**: `root`
-- **options**: `batch`, `decay`, `disc`, `iterations`, `measure`, `quad`, `samples`, `seeds`, `start`, `steps`, `warmup`
+- **options**: `batch`, `decay`, `disc`, `iterations`, `measure`, `quad`, `samples`, `seeds`, `start`, `steps`, `warmup`, `workers`
 
 ## Easy to misread
 

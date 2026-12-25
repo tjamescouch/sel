@@ -12,6 +12,8 @@
     python -m sel config FILE [--write]
                                       extract a sidecar config (FILE.yaml) scaffold
                                       from the program's via lines
+    python -m sel mutate FILE [--energy E | --ladder E1,E2 | --singles] [--diff]
+                                      ablate a sel program by rewriting its syntax tree
 
 In the REPL a line is submitted when it is complete; end it with an operator
 or keyword (+, >>, st, where, ...) to continue on the next line. Commands:
@@ -245,6 +247,9 @@ def main(argv: list[str] | None = None) -> int:
         return compile_cmd(argv[1:])
     if argv and argv[0] == "config":
         return config_cmd(argv[1:])
+    if argv and argv[0] == "mutate":
+        from .mutator import mutate_cmd
+        return mutate_cmd(argv[1:])
     args = [a for a in argv if not a.startswith("--")]
     flags = {a[2:] for a in argv if a.startswith("--")}
     if not args:
