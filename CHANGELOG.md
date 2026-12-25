@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.5.0 — 2026-12-25
 
 - **Changed: a subscript must be a whole number.** The interpreter cut a real
   subscript to its whole part without a word: `v[u[k]]` with `u = 0.5` read
