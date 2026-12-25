@@ -23,12 +23,22 @@ no correct answer. `curve[k]` is the exact expected reward of iterate k.
 python examples/files/grpo/run.py             # about 30 s; writes grpo.png
 ```
 
-<img src="grpo.png" width="900" alt="Left: GRPO learning curves over 40 policy iterations for three seeds. Right: the final policy heatmap -- bright cells where exploration found the one correct answer, flat rows where no sampled group ever contained it">
+<img src="grpo.png" width="900" alt="Left: GRPO learning curves over 40 policy iterations for three seeds. Right: the final policy heatmap -- a bright cell in most rows, on the one correct answer, and a few rows left flat">
 
-The right panel is the sparse-reward story in one picture: where some group
-happened to contain the correct answer, the policy has locked onto it; the
-flat rows are prompts whose groups never found it, so the clipped surrogate
-had nothing to climb.
+The right panel is the sparse-reward story in one picture: most prompts have
+locked onto their correct answer, and a few rows are still flat.
+
+The flat rows are not prompts whose groups never contained the answer. A
+group of 8 misses with probability about 0.6, so missing 40 times running has
+probability about 1e-9. A flat row found its answer many times. In a round
+whose group holds no reward the surrogate is zero for that prompt, the KL
+penalty is the only term acting, and it pulls the policy back to the
+reference. Near the start a step up is undone before the next one arrives.
+A [sellab course lab](https://github.com/tjamescouch/sellab/blob/main/courses/learning-from-first-principles/lab03-grpo/README.md)
+measures this on this program: one stuck prompt rises in 16 of the 40 rounds
+and returns each time; with the penalty removed no probability ever falls and
+every prompt is learned; with groups of 16 and the penalty kept, none is left
+behind.
 
 The surrogate is checked in `tests/test_runtime.py`: at W = W_old it is 0 and
 its gradient equals the policy-gradient formula (1/G) sum A_g grad log pi(s_g)
