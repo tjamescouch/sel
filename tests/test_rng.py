@@ -3,7 +3,6 @@
 The reference here shares no code with sel: a step is written on lists of 32
 bits, and a jump is that many plain steps."""
 import math
-import pathlib
 
 import numpy as np
 import pytest
