@@ -9,6 +9,9 @@
   core budget goes from 68 builtins to 70: sel has no xor, so `rngstep` cannot
   be written in it, and `rng` jumps tens of millions of steps. `rngunit` can,
   and is a prelude definition. sel2metal and sel2rtl do not have them yet.
+- **Fixed: a compiled `where` block may list its definitions in any order.**
+  `sel compile` emitted them as listed, so a recurrence that read a later one
+  failed with `'y' cannot be used as a value here`. The interpreter was right.
 
 ## v1.5.0 — 2026-12-25
 

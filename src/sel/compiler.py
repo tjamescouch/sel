@@ -642,14 +642,26 @@ class Compiler:
         inner = sc.child()
         groups = group_defs(e.defs)
         coupled = {n: scc for scc in recurrence_sccs(groups) for n in scc}
-        emitted = set()
-        for name, d in groups.items():
+        begun = set()
+
+        def emit(name):
+            """The definition of `name`, after those it reads: a where block may
+            list them in any order, and the emitted statements run top to bottom."""
+            if name in begun:
+                return
+            names = coupled.get(name, (name,))
+            begun.update(names)
+            defs = [d for n in names for d in (groups[n] if isinstance(groups[n], tuple) else (groups[n],))]
+            for n in [n for d in defs for n in walk(push_where(d.body, d.where))]:
+                if isinstance(n, N.Name) and n.id in groups:
+                    emit(n.id)
             if name in coupled:
-                if name not in emitted:
-                    self.coupled_recurrence(coupled[name], groups, inner)
-                    emitted.update(coupled[name])
-                continue
-            self.local_def(name, d, inner)
+                self.coupled_recurrence(names, groups, inner)
+            else:
+                self.local_def(name, groups[name], inner)
+
+        for name in groups:
+            emit(name)
         return self.expr(e.body, inner)
 
     # a function: a lambda when the body is one expression, otherwise a hoisted def
