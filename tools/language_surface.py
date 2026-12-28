@@ -31,7 +31,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 # Raised by hand, by one, whenever anything below changes.
-LANGUAGE = 2
+LANGUAGE = 3
 
 
 def _prelude_definitions(text: str) -> dict:

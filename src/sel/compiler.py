@@ -45,6 +45,7 @@ BUILTINS = {
     "cos": ("jnp.cos", "tensor"), "sign": ("jnp.sign", "tensor"),
     "sg": ("jax.lax.stop_gradient", "tensor"), "select": ("jnp.where", "tensor"), "min": ("vmin", "tensor"),
     "max": ("vmax", "tensor"), "clip": ("jnp.clip", "tensor"), "sum": ("jnp.sum", "tensor"),
+    "rng": ("rng", "tensor"), "rngstep": ("rngstep", "tensor"),
     "mod": ("jnp.mod", "tensor"), "floor": ("floor_", "tensor"), "reshape": ("reshape_", "tensor"),
     "len": ("length", "tensor"), "logdet": ("logdet", "tensor"), "atan2": ("jnp.arctan2", "tensor"),
     "erf": ("jax.scipy.special.erf", "tensor"), "log1p": ("jnp.log1p", "tensor"),
@@ -64,7 +65,7 @@ SPECIAL_CALLS = {"par", "zeros", "ones", "logspace", "linspace", "windows", "voc
                  "corpus"}
 PRELUDE_NAMES = {"jax", "jnp", "np", "math", "itertools", "contextlib", "ravel_pytree", "Ctx", "ap",
                  "contract", "pow_", "div_", "sub_", "is_whole_", "norm2", "xent", "layer_norm", "entropy", "topk", "concat",
-                 "grid", "reduce_over", "vmin", "vmax", "floor_", "reshape_", "length", "logdet",
+                 "grid", "reduce_over", "vmin", "vmax", "floor_", "rng", "rngstep", "_rng_word", "carry_", "next_", "reshape_", "length", "logdet",
                  "lift", "par", "solve_implicit", "solve_kkt", "solve_eq", "rule_solve",
                  "rule_unrolled", "grad_converged",
                  "cheb_fn", "clenshaw", "integrate_box", "gda_scan", "solve_al",
@@ -1116,7 +1117,7 @@ class Compiler:
                                    + ", ".join(f"{m}[{k}]" for k in range(Kk)))
             codes = [self.expr(push_where(d.body, d.where), sc) for d in bases[:Kk]]
             c = self.tmp("carry")
-            self.emit(f"{c} = jnp.stack([{', '.join(f'jnp.asarray({x}, dtype=jnp.float64)' for x in codes)}])")
+            self.emit(f"{c} = carry_([{', '.join(codes)}])")
             carry0[m] = c
 
         his = []
@@ -1147,7 +1148,7 @@ class Compiler:
                 syms[mm] = Sym(f"carry[{i}]", "rec", extra={"t": t, "K": Kk})
             code = self.expr(body, sc.child(syms))
             v = self.tmp("v")
-            self.emit(f"{v} = jnp.asarray({code}, dtype=jnp.float64)")
+            self.emit(f"{v} = next_({code}, carry[{names.index(m)}])")
             vs[m] = v
         new = ", ".join(f"jnp.concatenate([carry[{i}][1:], {vs[m]}[None]])"
                         for i, m in enumerate(names))
@@ -1176,7 +1177,7 @@ class Compiler:
                 if isinstance(n, N.Index) and n.base == N.Name(name))
         carry0 = self.tmp("carry")
         base_codes = [self.expr(push_where(d.body, d.where), sc) for d in bases[:K]]
-        self.emit(f"{carry0} = jnp.stack([{', '.join(f'jnp.asarray({c}, dtype=jnp.float64)' for c in base_codes)}])")
+        self.emit(f"{carry0} = carry_([{', '.join(base_codes)}])")
         if isinstance(gi, N.BindIn):
             lo, hi = self.bindin_range(gi, sc)
         else:
@@ -1191,7 +1192,7 @@ class Compiler:
         fb = self.block
         self.block = outer
         self.block.lines.extend(fb.lines)
-        self.emit(f"    v = jnp.asarray({code}, dtype=jnp.float64)")
+        self.emit(f"    v = next_({code}, {carry})")
         self.emit(f"    return jnp.concatenate([{carry}[1:], v[None]]), v")
         self.emit(f"_, {py}_rest = jax.lax.scan({step}, {carry0}, jnp.arange({K}, {hi}))")
         self.emit(f"{py} = jnp.concatenate([{carry0}, {py}_rest])")

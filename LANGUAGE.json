@@ -1,5 +1,5 @@
 {
- "language": 2,
+ "language": 3,
  "lexer": {
   "keywords": [
    "all",
@@ -441,6 +441,8 @@
    "prod",
    "relu",
    "reshape",
+   "rng",
+   "rngstep",
    "rows",
    "select",
    "sg",
@@ -483,6 +485,7 @@
    "lap": "lap(f) = \\x y. ('[x] '[x] f(x, y)) + '[y] '[y] f(x, y)",
    "lap3": "lap3(f) = \\x y z. ('[x] '[x] f(x, y, z)) + ('[y] '[y] f(x, y, z)) + '[z] '[z] f(x, y, z)",
    "outer": "outer(p, q)[i, j] = p[i] q[j]",
+   "rngunit": "rngunit(x) = (x - mod(x, 65536)) / 65536 / 65536",
    "roll": "roll(a, k)[i: 0..len(a) - 1] = a[mod(i - k, len(a))]",
    "sinh": "sinh(x) = (exp(x) - exp(-x)) / 2",
    "tan": "tan(x) = sin(x) / cos(x)",

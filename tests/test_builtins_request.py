@@ -239,6 +239,8 @@ SAMPLES = {
     # distributions
     "N": "y = E[z ~ N(0, 1)] z^2", "U": "y = E[z ~ U(0, 1)] z",
     "KL": "y = KL(N(0, 1), N(1, 2))", "draw": "P = %[a; 1.0] p[a]\ny = draw(P, 4)",
+    # random streams
+    "rng": "y = rng(7, 3)", "rngstep": "y = rngstep(rng(7, 3))", "rngunit": "y = rngunit(rng(7, 3))",
     # constants
     "inf": "y = 1.0 / inf", "pi": "y = cos(pi)",
 }

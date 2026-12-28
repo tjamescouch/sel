@@ -32,6 +32,7 @@ from ._prelude import (EAGER_SCAN_FAILS, _INT32_LIMIT, _fold_ctx, _sample_rows, 
                        div_, pow_, _noting_index,
                        holds_trace, outside_any_trace)
 from .printer import to_ascii
+from . import _prelude
 from .values import (UNKNOWN, Builtin, ChebFn, Closure, Compose, DataSet, DerivFn, Discrete,
                      Distribution, DrawFn, Env, FanOut, Fn, LogDensity, ModuleCtor, ModuleInstance,
                      Normal, NormalFamily, Probe, ProbeOffset, Range, RecView, Scaled, SelError,
@@ -215,6 +216,14 @@ def one_definition(name: str, defs, error=SelError):
             if k in seen:
                 raise error(f"'{name}[{k}]' is defined twice")
             seen.add(k)
+
+
+def _whole_or_real(f, *args):
+    """carry_ and next_, shared with compiled programs, refusing as sel does."""
+    try:
+        return f(*args)
+    except ValueError as e:
+        raise SelError(str(e)) from None
 
 
 def recurrence_sccs(groups: dict) -> list:
@@ -758,9 +767,11 @@ class Evaluator:
             raise SelError(f"'{name}': recurrences over function values are not supported yet; "
                            "iterate over a coefficient vector instead (@[v: [n]]), or run the "
                            "continuation from Python, one Program per step")
-        carry0 = jnp.stack([jnp.asarray(base_vals[k], dtype=jnp.float64) for k in range(K)])
+        carry0 = _whole_or_real(_prelude.carry_, [base_vals[k] for k in range(K)])
 
         if any(isinstance(n, N.Binder) and n.kind in N.SELECTION_KINDS for n in walk(body)):
+            if carry0.dtype == jnp.uint32:
+                raise SelError(f"'{name}': an iterated selection cannot start from an rng state")
             return self.selection_recurrence(name, t, body, env, carry0, K, explicit,
                                              origin=defs)
 
@@ -779,8 +790,8 @@ class Evaluator:
             return UNKNOWN if poison(rep) else jnp.broadcast_to(jnp.asarray(rep), (T,) + jnp.shape(rep))
 
         def step(carry, ti):
-            v = jnp.asarray(self.value(self.eval(body, env.child({t: ti, name: RecView(name, carry, K)}))),
-                            dtype=jnp.float64)
+            v = _whole_or_real(_prelude.next_, self.value(self.eval(
+                body, env.child({t: ti, name: RecView(name, carry, K)}))), carry)
             return jnp.concatenate([carry[1:], v[None]]), v
 
         _, rest = jax.lax.scan(step, carry0, jnp.arange(K, T))
@@ -839,7 +850,7 @@ class Evaluator:
             base_vals[m] = vals
         if any(poison(base_vals[m][k]) for m in names for k in range(Kk)):
             return {m: UNKNOWN for m in names}
-        carry0 = {m: jnp.stack([jnp.asarray(base_vals[m][k], dtype=jnp.float64) for k in range(Kk)])
+        carry0 = {m: _whole_or_real(_prelude.carry_, [base_vals[m][k] for k in range(Kk)])
                   for m in names}
 
         def views(carry):
@@ -870,9 +881,9 @@ class Evaluator:
             outs = {}
             for m in names:
                 t, body, _ = info[m]
-                outs[m] = jnp.asarray(
-                    self.value(self.eval(body, env.child({t: ti, **views(carry)}))),
-                    dtype=jnp.float64)
+                outs[m] = _whole_or_real(
+                    _prelude.next_, self.value(self.eval(body, env.child({t: ti, **views(carry)}))),
+                    carry[m])
             new = {m: jnp.concatenate([carry[m][1:], outs[m][None]]) for m in names}
             return new, outs
 

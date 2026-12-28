@@ -32,8 +32,11 @@ from sel.builtins import make_builtins  # noqa: E402
 # static length, slogdet and the special functions all need primitives), and
 # everything that was expressible (eye, diag, trace, outer, cumsum, roll,
 # tan, sinh, cosh) went to prelude.sel instead.
+# Language 3: +2 builtins (rng, rngstep), the random stream a program carries
+# itself: neither is expressible in SEL (there is no xor, and rng's starting
+# states are tens of millions of steps apart). rngunit went to prelude.sel.
 SYNTAX_FORMS = 34
-BUILTINS = 68
+BUILTINS = 70
 
 
 def test_syntax_form_count():

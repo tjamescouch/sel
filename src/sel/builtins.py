@@ -5,7 +5,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from ._prelude import linspace, logspace
+from ._prelude import linspace, logspace, rng, rngstep
 from .values import (Builtin, DataSet, DrawFn, Env, MappedFn, Normal, NormalFamily,
                      PathBuiltin, Probe, ProbeOffset, SelError, UniformFamily)
 
@@ -109,6 +109,18 @@ def _concat(*xs):
     return jnp.concatenate([jnp.atleast_1d(jnp.asarray(x)) for x in xs], axis=-1)
 
 
+def _rng(f):
+    """The compiled program's function, with its refusals as sel's own error."""
+    def g(*args):
+        if _probing(*args):
+            return 0
+        try:
+            return f(*args)
+        except ValueError as e:
+            raise SelError(str(e)) from None
+    return g
+
+
 FUNCTIONS = {
     # elementwise
     "relu": jax.nn.relu, "tanh": jnp.tanh, "exp": jnp.exp, "log": jnp.log,
@@ -136,6 +148,8 @@ FUNCTIONS = {
     # (transpose is not a builtin: it is a SEL definition in prelude.sel)
     "topk": _topk, "sort": lambda v: jnp.sort(jnp.asarray(v), axis=-1),
     "concat": _concat, "reshape": _reshape, "len": _length, "logdet": _logdet,
+    # a random stream the program carries: x[t] = rngstep(x[t-1]), x[0] = rng(seed, n)
+    "rng": _rng(rng), "rngstep": _rng(rngstep),
     # construction
     "logspace": logspace,
     "linspace": linspace,
