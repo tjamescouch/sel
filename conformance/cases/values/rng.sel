@@ -1,0 +1,16 @@
+-- tags: rng, rngstep, rngunit, recurrence
+-- expect one = 270369 within 0
+-- expect top = 253983 within 0
+-- expect x = [1091855116, 3464591863, 3084536693, 1673868150, 758392479] within 0
+-- expect u = [0.0, 1.52587890625e-05, 0.9999847412109375, 0.17657470703125] within 0
+-- expect heads = 724 within 0
+-- The stream is xorshift32, the same bits in every implementation. The numbers
+-- are stated from an independent bit-by-bit computation (tests/test_rng.py).
+T = 1000
+one = rngstep(1)
+top = rngstep(4294967295)
+walk[t: 0..T] = rngstep(walk[t-1])
+walk[0] = rng(2026, 3)
+x = [walk[0, 0], walk[0, 1], walk[0, 2], walk[1, 0], walk[1000, 2]]
+u = [rngunit(65535), rngunit(65536), rngunit(4294967295), rngunit(walk[1000, 2])]
+heads = +[t: 0..T, i: 0..2] (rngunit(walk[t, i]) < 0.25)

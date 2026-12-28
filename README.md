@@ -115,7 +115,7 @@ Full details live in **[Compilation Targets](docs/compilers.md)**:
 | **[GUIDE.md](GUIDE.md)** | Complete language reference, `via` solver strategies, cookbook, and common pitfalls |
 | **[docs/compilers.md](docs/compilers.md)** | Standalone JAX/StableHLO, `sel2rtl` Verilog synthesis, and `sel2metal` Metal/CUDA shaders |
 | **[docs/guarantees.md](docs/guarantees.md)** | Parser round-trip fuzzing, witness certification, bounded memory, and frozen [`LANGUAGE.json`](LANGUAGE.json) |
-| **[conformance/](conformance/README.md) & [adversarial/](adversarial/README.md)** | 107 shared language-conformance cases and 34 solver stress traps |
+| **[conformance/](conformance/README.md) & [adversarial/](adversarial/README.md)** | 108 shared language-conformance cases and 34 solver stress traps |
 | **[NOTES.md](NOTES.md) & [CHANGELOG.md](CHANGELOG.md)** | Design notes, runtime internals, and release history since 1.0 |
 
 ## License

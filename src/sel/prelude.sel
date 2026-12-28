@@ -42,3 +42,7 @@ asin(x) = atan2(x, sqrt((1 - x) (1 + x)))
 -- Range limiting (requested twice from circuit work: diode laws and
 -- gate models want a one-word clamp)
 clamp(x, lo, hi) = min(max(x, lo), hi)
+
+-- a number in [0, 1) from an rng state: its top 16 bits over 2^16. Written on
+-- whole numbers first, so it is exact in f32 programs too.
+rngunit(x) = (x - mod(x, 65536)) / 65536 / 65536

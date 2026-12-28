@@ -728,6 +728,90 @@ def floor_(x):
     return x if jnp.issubdtype(x.dtype, jnp.integer) else jnp.floor(x)
 
 
+# The random stream a program carries itself: xorshift32, bit for bit the same
+# in every implementation (GUIDE.md, section 12). A state is a whole number
+# from 1 to 2^32 - 1, held as uint32 so that f32 programs keep every bit.
+
+def _rng_word(x):
+    x = jnp.asarray(x)
+    if not jnp.issubdtype(x.dtype, jnp.integer):
+        raise ValueError("rngstep takes a state from rng(seed, n), a whole number; got a real")
+    return x.astype(jnp.uint32)
+
+
+def rngstep(x):
+    """The next state, elementwise."""
+    x = _rng_word(x)
+    x = x ^ (x << 13)
+    x = x ^ (x >> 17)
+    return x ^ (x << 5)
+
+
+def rng(seed, n):
+    """n starting states: xorshift32's cycle has 2^32 - 1 states, and state k
+    is (k + 1) J steps after the seed, where J is the largest number up to
+    (2^32 - 1) / (n + 1) with no factor in common with 2^32 - 1. So the n
+    streams do not meet for J steps, and no xor of up to 32 neighbouring ones
+    is zero: with J a divisor of the cycle, three streams can be a xor b = c."""
+    try:
+        s, count = int(seed), int(n)
+        whole = s == seed and count == n
+    except (TypeError, jax.errors.ConcretizationTypeError):
+        raise ValueError("rng(seed, n): the seed and n must be constants") from None
+    if not (whole and 1 <= s < 2**32):
+        raise ValueError(f"rng(seed, n): the seed is a whole number from 1 to 2^32 - 1, got {seed}")
+    if not 1 <= count <= 2**20:
+        raise ValueError(f"rng(seed, n): n is from 1 to 2^20, got {n}")
+
+    def step(v):
+        v ^= (v << 13) & 0xFFFFFFFF
+        v ^= v >> 17
+        return v ^ ((v << 5) & 0xFFFFFFFF)
+
+    def times(cols, v):         # a step is linear over bits: a matrix, by columns
+        out = 0
+        for c in cols:
+            if v & 1:
+                out ^= c
+            v >>= 1
+        return out
+
+    e = (2**32 - 1) // (count + 1)
+    while math.gcd(e, 2**32 - 1) != 1:
+        e -= 1
+    power, jump = [step(1 << b) for b in range(32)], [1 << b for b in range(32)]
+    while e:
+        if e & 1:
+            jump = [times(power, c) for c in jump]
+        power = [times(power, c) for c in power]
+        e >>= 1
+    out = []
+    for _ in range(count):
+        s = times(jump, s)
+        out.append(s)
+    return jnp.asarray(np.array(out, dtype=np.uint32))
+
+
+def carry_(values):
+    """A recurrence's base values, stacked: real, except that rng states stay whole."""
+    xs = [jnp.asarray(v) for v in values]
+    states = [x.dtype == jnp.uint32 for x in xs]
+    if any(states) and not all(states):
+        raise ValueError("a recurrence's base values are all rng states, or none is")
+    return jnp.stack(xs if any(states) else [jnp.asarray(x, dtype=jnp.float64) for x in xs])
+
+
+def next_(value, carry):
+    """A recurrence's next value, of its base values' kind."""
+    if carry.dtype != jnp.uint32:
+        return jnp.asarray(value, dtype=jnp.float64)
+    value = jnp.asarray(value)
+    if value.dtype != jnp.uint32:
+        raise ValueError("a recurrence that starts from rng(seed, n) must stay an rng state: "
+                         "x[t] = rngstep(x[t-1]); read numbers from it with rngunit(x[t])")
+    return value
+
+
 def reshape_(x, *shape):
     x = jnp.asarray(x)
     dims = tuple(int(d) for d in shape)

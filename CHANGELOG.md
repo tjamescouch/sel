@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Language 3: a random stream the program carries itself.** `rng(seed, n)`,
+  `rngstep(x)` and `rngunit(x)` are xorshift32 with specified bits, so a
+  simulation gives the same numbers in sel, sel2metal and sel2rtl. A recurrence
+  whose base is an rng state keeps it whole instead of turning it real. The
+  core budget goes from 68 builtins to 70: sel has no xor, so `rngstep` cannot
+  be written in it, and `rng` jumps tens of millions of steps. `rngunit` can,
+  and is a prelude definition. sel2metal and sel2rtl do not have them yet.
+
 ## v1.5.0 — 2026-12-25
 
 - **Changed: a subscript must be a whole number.** The interpreter cut a real

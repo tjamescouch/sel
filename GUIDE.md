@@ -873,12 +873,45 @@ x\in\mathbb R^n,\qquad W\in\mathbb R^{m\times n},\qquad u:\mathbb R\to\mathbb R,
 | Learning | `softmax xent` (cross-entropy from logits and a label), `norm` (layer norm), `onehot(i, k)`, `flat`, `standard(X)`, `H` (entropy), `sg(x)` (stop-gradient: evaluates to x, contributes no gradient -- MeanFlow / consistency / EMA targets, detach between supervision cycles) |
 | Tensors | `topk(v, k)` (0/1 mask over the last axis marking the k largest; block-sparse attention is `softmax(s + log(topk(s, k)))`), `sort(v)` (last axis), `concat(a, b, ...)` (last axis, scalars allowed), `reshape(x, n1, n2, ...)` (row-major, one size may be -1, a size mismatch raises), `len(v)` (static size of the leading axis, usable in ranges and shapes), `logdet(S)` (log det via slogdet; NaN when the determinant is not positive); `transpose(X)` is a prelude definition (`transpose(X)[i, j] = X[j, i]`) |
 | Distributions | `N U draw KL` |
+| Random streams | `rng(seed, n)` (n starting states), `rngstep(x)` (the next state, elementwise), `rngunit(x)` (reads a number in [0, 1) from a state; a prelude definition): a stream the program carries itself, below |
 | Prelude | `eye(k) diag(a) trace(A) outer(p, q) cumsum(a) roll(a, k) tan sinh cosh acos asin` -- not builtins: one-line SEL definitions in `prelude.sel` (`roll(a, k)[i: 0..len(a)-1] = a[mod(i - k, len(a))]`), shadowed by a program's own names like everything else there |
 | Calculus | `dx dy lap lap3 div div3 curl` -- not builtins: SEL definitions in `prelude.sel`, written with the gradient binder (`dx(f) = \\x y. '[x] f(x, y)`); the canonical partial derivative of any arity is `'[x] u(x, y, z)` |
 | Combinators | `map(f)` (apply f to every row), `par(n, f)` (n fresh copies, outputs concatenated) |
 | Arrays | `zeros ones linspace logspace` |
 | Data | `corpus text csv npz images data windows vocab train test inputs targets rows classes column` |
 | Constants | `inf pi` (a program definition of `pi` shadows the constant) |
+
+
+### A random stream the program carries
+
+`E[x ~ D]` and `draw` sample inside a solve, and their numbers belong to the
+implementation. A simulation wants a stream it can carry through its own
+recurrence, the same on every machine:
+
+```sel
+T = 1000
+coin(p) = s
+  where x[t: 0..T] = rngstep(x[t-1])
+        x[0] = rng(7, 1)
+        s[t: 0..T] = s[t-1] + (rngunit(x[t-1])[0] < p)
+        s[0] = 0
+```
+
+The bits are part of the language, so every implementation must give these:
+
+- **State**: a whole number from 1 to 2^32 - 1, kept whole in f32 programs too.
+- **`rngstep(x)`** is xorshift32: `x ^= x << 13`, `x ^= x >> 17`, `x ^= x << 5`,
+  on 32 bits. It visits every state once in 2^32 - 1 steps.
+- **`rngunit(x)`** is `floor(x / 2^16) / 2^16`: a multiple of 1/65536, exact in f32.
+- **`rng(seed, n)`**: state k (from 0) is the seed after (k + 1) J steps, where J
+  is the largest number up to (2^32 - 1) / (n + 1) with no factor in common with
+  2^32 - 1. The n streams do not meet for J steps: 33 million for n = 128. Streams
+  from two different seeds carry no such promise.
+
+A recurrence that starts from `rng` must stay a state; `rngstep` refuses a
+real number. The generator is small enough for hardware
+and good enough for simulation; its bits are linear, so it is not for
+cryptography or for tests of randomness.
 
 ---
 

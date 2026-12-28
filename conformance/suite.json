@@ -1,5 +1,5 @@
 {
- "language": 1,
+ "language": 3,
  "tolerance": "absolute: |got - value| <= atol, element by element",
  "cases": [
   {
@@ -3293,6 +3293,79 @@
      "atol": 1e-13,
      "value": [
       1.0144027755025642
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/rng",
+   "tags": [
+    "rng",
+    "rngstep",
+    "rngunit",
+    "recurrence"
+   ],
+   "source": "-- tags: rng, rngstep, rngunit, recurrence\n-- expect one = 270369 within 0\n-- expect top = 253983 within 0\n-- expect x = [1091855116, 3464591863, 3084536693, 1673868150, 758392479] within 0\n-- expect u = [0.0, 1.52587890625e-05, 0.9999847412109375, 0.17657470703125] within 0\n-- expect heads = 724 within 0\n-- The stream is xorshift32, the same bits in every implementation. The numbers\n-- are stated from an independent bit-by-bit computation (tests/test_rng.py).\nT = 1000\none = rngstep(1)\ntop = rngstep(4294967295)\nwalk[t: 0..T] = rngstep(walk[t-1])\nwalk[0] = rng(2026, 3)\nx = [walk[0, 0], walk[0, 1], walk[0, 2], walk[1, 0], walk[1000, 2]]\nu = [rngunit(65535), rngunit(65536), rngunit(4294967295), rngunit(walk[1000, 2])]\nheads = +[t: 0..T, i: 0..2] (rngunit(walk[t, i]) < 0.25)\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "one",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      270369.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "top",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      253983.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "x",
+     "shape": [
+      5
+     ],
+     "atol": 0.0,
+     "value": [
+      1091855116.0,
+      3464591863.0,
+      3084536693.0,
+      1673868150.0,
+      758392479.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "u",
+     "shape": [
+      4
+     ],
+     "atol": 0.0,
+     "value": [
+      0.0,
+      1.52587890625e-05,
+      0.9999847412109375,
+      0.17657470703125
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "heads",
+     "shape": [],
+     "atol": 0.0,
+     "value": [
+      724.0
      ],
      "from": "stated"
     }
