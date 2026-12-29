@@ -1,28 +1,28 @@
 # compiler
 
-lowers `.sel` programs to standalone, dependency-free executable python modules that reproduce interpreter execution without importing `sel` at runtime.
+lowers `.sel` programs to standalone python modules that execute without importing `sel` at runtime and match interpreter results to machine precision.
 
 ## state
 
-- compile-time `Program` instance used once to discover implicit `?w` parameter shapes, noise draw shapes, and strategy plans against representative data
-- symbol table (`Scope` / `Sym`) mapping `.sel` definitions, modules, recurrences, and selections to generated python identifiers
-- `skipped` dictionary recording definitions that could not be compiled when `--strict` is off
+- compile-time `Program` session run once against representative sample data to discover `?param` shapes, noise shapes, Chebyshev domains, and solver plans
+- lexical symbol map translating `.sel` definitions, modules, order-independent `where` bindings, recurrences, and selections to generated functions
+- skipped-definition ledger recording constructs not lowered when `strict=False`
 
 ## capabilities
 
-- emit a single standalone file embedding the runtime helper prelude (`_prelude.py`) and `program(*, ..., seed=0, samples=64, base_dir='.')` returning a `SimpleNamespace` of compiled definitions
-- emit `<name>`, `<name>_objective`, `<name>_init`, and `<name>_solve` for each compiled selection, keeping data-dependent bounds (`st x <= cap`), start values (`start x: a`), and solver arguments (`via sgd(lr, 5)`) live as expressions over runtime `program(...)` inputs rather than baking compile-time values
-- lower function-space unknowns to Clenshaw evaluation over Chebyshev coefficient tensors, Gauss-Legendre integrals to `integrate` / `integrate_box`, single recurrences and `where`-scoped coupled recurrences to `lax.scan`, and iterated selections (`via adam(...) iterations N` or `via rule(step) steps N`) to `lax.scan`
-- lower smooth nested bilevel selections (one typed tensor variable, unconstrained or equality-constrained) to implicit-function-theorem Newton/KKT solves (`solve_implicit` / `solve_kkt`) [partial: bare `@` inside expressions, variable bounds or inequalities on inner selections, multiple variables, and function unknowns in inner selections are not compiled]
-- lower unconstrained two-player min-max games (`@[x: [...]] ^[y: [...]]`) via `gda` to `gda_scan` [partial: constraints in min-max games and inner min-max games inside expressions are not compiled]
-- compile `via root`, `via eigen`, derivative-free `via grid` / `via nelder`, function-unknown `start` values, top-level coupled recurrences, and continuous `U(a, b)` draws [not-implemented: emits `NotImplementedError` stubs naming the reason by default, or raises `CompileError` when `--strict` is set]
+- emit a single standalone `.py` module embedding the runtime helper prelude and `program(*, ..., seed=0, samples=64, base_dir='.')` returning a namespace of evaluated definitions and witnesses
+- emit `<name>`, `<name>_objective`, `<name>_init`, and `<name>_solve` for each compiled selection while keeping data-dependent bounds (`st x <= cap`), start values (`start x: a`), and solver arguments (`via sgd(lr, 5)`) live as runtime expressions
+- lower Chebyshev function unknowns to Clenshaw evaluation, integrals to Gauss-Legendre quadrature, single and `where`-scoped coupled recurrences (regardless of definition order inside `where`) to `lax.scan`, and iterated selections (`iterations N` / `steps N`) to `lax.scan`
+- lower smooth single-tensor unconstrained or equality-constrained inner bilevel selections to implicit-function-theorem Newton/KKT solves [partial: bare `@` inside expressions, variable bounds or inequalities on inner selections, multi-tensor inner unknowns, and inner function unknowns are not compiled]
+- lower unconstrained two-player min-max games (`@[x: [...]] ^[y: [...]]`) via `gda` [partial: constrained min-max games and inner min-max games inside expressions are not compiled]
+- compile `via root`, `via eigen`, derivative-free `via grid` / `via nelder`, function-unknown `start` expressions, top-level coupled recurrences, and continuous `U(a, b)` draws [not-implemented: emits `NotImplementedError` stubs naming the construct when `strict=False`, or raises `CompileError` when `strict=True`]
 - export compiled functions cleanly to StableHLO
 
 ## interfaces
 
 exposes:
-- `compile_source(source, data, base_dir, name, seed, samples, strict, config)` -> standalone source string
-- `compile_file(path, data, out, samples, strict, config)` -> standalone source string (and writes `out` when provided)
+- `compile_source(source, data, base_dir, name, seed, samples, strict, config)` -> standalone Python source string
+- `compile_file(path, data, out, samples, strict, config)` -> standalone Python source string (writing `out` when supplied)
 
 depends on:
 - [frontend](frontend.md)
@@ -31,6 +31,6 @@ depends on:
 
 ## invariants
 
-- compiled modules never import `sel` at runtime
-- parameter initialization, minibatch draws, and reparameterized Gaussian draws derive deterministic keys from identical CRC-tagged context paths so compiled runs match interpreted `Program.run` to machine precision (`~1e-12` to `1e-15`), including stochastic training
-- under `strict=True`, any uncompilable definition raises `CompileError` at compile time; under `strict=False`, uncompilable definitions emit explicit `NotImplementedError` stubs documented in the module docstring
+- generated modules never import `sel` at runtime
+- parameter initialization, minibatch sampling, and Gaussian draws derive deterministic RNG keys from identical CRC-tagged context paths so compiled outputs match `Program.run` within `1e-12` to `1e-15`, including stochastic training
+- `strict=True` raises `CompileError` on any uncompilable definition before writing output; `strict=False` emits explicit `NotImplementedError` stubs listed in the module docstring
