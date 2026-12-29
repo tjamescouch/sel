@@ -96,15 +96,17 @@ p.eval("X w")             # solved names remain in scope
 
 How fast is it? **SEL costs about 1.8 s to start a program, then 1.3x hand-written JAX on heavy work; on small problems a purpose-built solver is a median 79x faster.** Details and methodology live in **[the benchmark](examples/files/benchmark/README.md)**.
 
-## One `.sel` File, Three Compilers
+## One `.sel` File, Every Target
 
 Full details live in **[Compilation Targets](docs/compilers.md)**:
 
-| Target | Compiler | Summary |
+| Target | Compiler / Bridge | Summary |
 | --- | --- | --- |
 | **Standalone JAX & StableHLO** | `sel compile` | Emits a dependency-free JAX Python file matching the interpreter bit-for-bit (stochastic runs included) and exporting via `jax.export`. |
+| **Apple Metal, NVIDIA CUDA, WebGPU & WASM** | [`sel2metal`](https://github.com/tjamescouch/sel2metal) | Closed C++20 compiler & runtime emitting `.metal` (`f32`/`df64`), `.cu` (`f64`/`df64`/`f32`/`cuda-tc`), WebGPU `.wgsl` (`--target wgsl --plan`, `webgpu-f32`), Linux `OpenBLAS` (`PORTABLE=1`), and in-browser WebAssembly (`WASM=1`) with zero Python or JAX. |
+| **WebGL2 / GLSL & Zero-Backend Browser Apps** | [`sel2metal`](https://github.com/tjamescouch/sel2metal) | Symbolic SEL Jacobians, PDEs, and solvers lowered into live WebGL2/GLSL & WebGPU instruments: [`ospice`](https://github.com/tjamescouch/ospice), [`owavefront`](https://github.com/tjamescouch/owavefront), [`owaveform`](https://github.com/tjamescouch/owaveform), and [`hair-trigger`](https://github.com/tjamescouch/hair-trigger). |
 | **Fixed-Point Verilog RTL** | [`sel2rtl`](https://github.com/tjamescouch/sel2rtl) | Lowers recurrences, constrained controllers, on-chip learners, and attention maps to synthesizable Verilog, verified in Icarus, [`owaveform`](https://github.com/tjamescouch/owaveform), `yosys`, and `z3`. |
-| **Apple Metal & NVIDIA CUDA** | [`sel2metal`](https://github.com/tjamescouch/sel2metal) | Closed C++20 compiler & GPU runtime emitting `.metal` (`f32` / `df64`) and `.cu` (`f64` / `df64` / `f32`) shaders with zero Python or JAX. |
+| **Hugging Face `safetensors` → `.sel`** | [`hf2sel`](https://github.com/tjamescouch/hf2sel) | Lowers pre-trained Hugging Face LLMs & multimodal VLMs AST-to-AST into compact `.sel` + `tensors.npz` programs for GPU/WebGPU/CPU execution. |
 
 ## Documentation
 
@@ -113,7 +115,7 @@ Full details live in **[Compilation Targets](docs/compilers.md)**:
 | **[docs/tour.md](docs/tour.md)** | One-line mathematical tour, `shakespeare.sel` walkthrough, and Python `Program` API |
 | **[CHEATSHEET.md](CHEATSHEET.md)** | One-page generated table of SEL forms beside their mathematical notation |
 | **[GUIDE.md](GUIDE.md)** | Complete language reference, `via` solver strategies, cookbook, and common pitfalls |
-| **[docs/compilers.md](docs/compilers.md)** | Standalone JAX/StableHLO, `sel2rtl` Verilog synthesis, and `sel2metal` Metal/CUDA shaders |
+| **[docs/compilers.md](docs/compilers.md)** | Standalone JAX/StableHLO, `sel2metal` Metal/CUDA/WebGPU/WASM/WebGL2 targets, `sel2rtl` Verilog synthesis, and `hf2sel` model ingest |
 | **[docs/guarantees.md](docs/guarantees.md)** | Parser round-trip fuzzing, witness certification, bounded memory, and frozen [`LANGUAGE.json`](LANGUAGE.json) |
 | **[conformance/](conformance/README.md) & [adversarial/](adversarial/README.md)** | 108 shared language-conformance cases and 34 solver stress traps |
 | **[NOTES.md](NOTES.md) & [CHANGELOG.md](CHANGELOG.md)** | Design notes, runtime internals, and release history since 1.0 |
