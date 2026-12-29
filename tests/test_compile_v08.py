@@ -118,3 +118,18 @@ mpc via newton
     params, info = ns.mpc_solve()
     assert info["violation"] <= 1e-8
     np.testing.assert_allclose(np.asarray(params["u"]), np.asarray(w["u"]), atol=1e-6)
+
+
+@pytest.mark.parametrize("where", [
+    "x[t: 0..4] = x[t-1] + y\n  x[0] = 1.0\n  y = 2 a",
+    "x[t: 0..4] = x[t-1] + y\n  x[0] = w\n  y = 2 w\n  w = a + 1",
+    "x[t: 0..4] = g(x[t-1])\n  x[0] = a\n  g(u) = u + k\n  k = 3 a",
+    "x = y + 1\n  y = 2 a",
+    "x[t: 0..4] = z[t-1] + y\n  x[0] = a\n  z[t: 0..4] = x[t-1]\n  z[0] = y\n  y = 2 a",
+], ids=["recurrence", "chain", "function", "plain", "coupled"])
+def test_a_where_block_compiles_in_any_order(tmp_path, where):
+    # the interpreter looks a name up when it is read; the compiler emitted the
+    # definitions as listed: "'y' cannot be used as a value here"
+    src = f"f(a) = x where {where}\nv = f(3.0)\n"
+    got = build(src, tmp_path, "where_order").f(3.0)
+    np.testing.assert_allclose(np.asarray(got), np.asarray(Program(src)["v"]))
