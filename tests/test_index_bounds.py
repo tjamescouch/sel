@@ -144,5 +144,5 @@ def test_a_solve_through_a_recurrence(run):
 
 @pytest.mark.parametrize("run,error", [(interpreted, SelError), (compiled, IndexError)])
 def test_a_solve_through_a_recurrence_that_overruns(run, error):
-    with pytest.raises(error, match=re.escape("u[t]")):
-        run(LOOP.format("t"))
+    with pytest.raises(error, match=re.escape("u[2 (t - 1)]")):
+        run(LOOP.format("2 (t - 1)"))
