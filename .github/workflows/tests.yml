@@ -1,9 +1,10 @@
 name: tests
 
 # The gate: what a pull request waits for. It runs every test file that is
-# not named in tests/nightly.txt, in three jobs of a few minutes. The rest,
-# the long solves, run every night in nightly.yml, with both Pythons and the
-# oldest JAX. `python tools/test_split.py gate` prints the gate's files.
+# not named in tests/nightly.txt, in three jobs of a few minutes, and a fourth
+# runs the conformance suite and the subscript checks on the oldest Python and
+# JAX. The rest, the long solves, run every night in nightly.yml, with both
+# Pythons and more on the oldest JAX. `python tools/test_split.py gate` prints the gate's files.
 on:
   push:
     branches: [main]
@@ -34,3 +35,17 @@ jobs:
       - run: pip install -e ".[test]"
       - name: pytest (gate, shard ${{ matrix.shard }} of 3)
         run: pytest -m "not network and not slow" -q --durations=15 $(python tools/test_split.py gate ${{ matrix.shard }} 3)
+
+  # Subscripts are checked through JAX's own machinery (checkify, checkpoint),
+  # which differs most between versions.
+  oldest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+      - run: pip install -e ".[test]" "jax==0.6.0" "jaxlib==0.6.0"
+      - run: pytest -q --durations=10 tests/test_index_bounds.py tests/test_conformance.py

@@ -204,3 +204,24 @@ def test_in_range_they_are_what_they_were(line, want):
     for run in (interpreted, compiled):
         np.testing.assert_allclose(run(HEAD + "T = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]\n" + line + "\n"), want,
                                    rtol=1e-14)
+
+
+@pytest.mark.parametrize("last,says", [(0, None), (3, "z[i]: index 3 is out of bounds for axis 0, which has 3 entries")])
+def test_a_least_squares_over_more_rows_than_one_chunk(last, says):
+    """Rows past CHUNK_ROWS are averaged a chunk at a time and differentiated
+    through jax.checkpoint, which JAX 0.6 refuses with a check inside."""
+    n = sel.evaluator.CHUNK_ROWS + 3
+    i = np.arange(n) % 3
+    i[-1] = last          # 0 as it was, or past the end
+    data = {"I": i, "Y": np.array([1.0, 2.0, 3.0])[np.arange(n) % 3]}
+    src = "D = data(I, Y)\na = @[z: [3]] E[(i, y) ~ D] (z[i] - y)^2\n"
+    scope = {"__name__": "compiled"}
+    exec(compile_source(src, data=data, strict=True), scope)
+    for run, error in ((lambda: sel.Program(src, data=data).run("a")["z"], SelError),
+                       (lambda: scope["program"](**data).a_solve()[0], IndexError)):
+        if says:
+            with pytest.raises(error, match=re.escape(says)):
+                run()
+        else:
+            got = run()
+            np.testing.assert_allclose(np.asarray(got["z"] if isinstance(got, dict) else got), [1, 2, 3], atol=1e-9)
