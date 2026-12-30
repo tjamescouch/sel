@@ -6,7 +6,10 @@ collapse in finite time, and near the singularity they take the self-similar
 form
 
 ```math
-\min_{U}\ \int_0^{L}y^2\,\Big|U''+\tfrac{2}{y}U'-U+|U|^2U+i\,b\,(U+y\,U')\Big|^2dy\ +\ \text{tail conditions at }y=L,\qquad U=u+iw
+\begin{aligned}
+\min_{f,\,g,\,A,\,b}\ &\int_{0.05}^{L}y^2\,\Big|U''+\tfrac{2}{y}U'-U+|U|^2U+i\,b\,(U+y\,U')\Big|^2dy+10\,\Big[\big(L\,u'+u-\tfrac wb\big)^2+\big(L\,w'+w+\tfrac ub\big)^2\Big]_{y=L} \\
+&U=u+iw,\qquad u=\frac{A}{1+y^2/4}+\frac{y^2}{L^2}f(y),\qquad w=\frac{y^2}{L^2}g(y)
+\end{aligned}
 ```
 
     psi(r, t) = (2b(T - t))^(-1/2 - i/(2b)) Q(r / sqrt(2b(T - t)))

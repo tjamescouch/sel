@@ -9,7 +9,7 @@ neutron flux through a mirror–absorber slit switch on near 15 µm, the
 size of the ground state.
 
 ```math
-E_n=\min_u \int_0^{Z_m}\Big(\tfrac12u'(z)^2+z\,u(z)^2\Big)dz\quad\text{s.t.}\quad\int u^2=1\ \big(\perp\text{ the states below}\big),\qquad E_n=\frac{-a_n}{2^{1/3}}
+\min_{a_n} \int_0^{Z_m}\Big(\tfrac12u_n'(z)^2+z\,u_n(z)^2\Big)dz\quad\text{s.t.}\quad\int_0^{Z_m} u_n^2=1,\ \int_0^{Z_m}u_n\,u_j=0\ (j\lt n),\qquad u_n(z)=\frac{z\,(Z_m-z)\,a_n(z)}{49},\quad n=1,2,3
 ```
 
 where $a_n$ are the zeros of the Airy function — the linear-potential

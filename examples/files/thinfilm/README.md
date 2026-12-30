@@ -10,7 +10,7 @@ the order a real film shows, and the strip on the right is the same colours
 against thickness.
 
 ```math
-R(\lambda, d) = \frac{F \sin^2\delta}{1 + F \sin^2\delta},\qquad \delta = \frac{2\pi\, n\, d}{\lambda},\qquad F = \frac{4 r_0}{(1 - r_0)^2},\quad r_0 = \left(\frac{n-1}{n+1}\right)^2
+R(\lambda, d) = \frac{F \sin^2\delta}{1 + F \sin^2\delta},\qquad \delta = \frac{2\pi\, n_f\, d}{\lambda},\qquad F = \frac{4 r_0}{(1 - r_0)^2},\quad r_0 = \left(\frac{n_f-1}{n_f+1}\right)^2
 ```
 
 There is no selection in this program: it is the physics, evaluated at 36

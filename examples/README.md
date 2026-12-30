@@ -161,7 +161,12 @@ Jump to:
 </p>
 
 ```math
-\min_{u}\ \int_{[-4,4]^3}\Big(\tfrac12|\nabla u|^2+\tfrac12 r^2u^2\Big)\quad\text{s.t.}\quad\int u^2=1\ \ \big(\text{and }\textstyle\int u\,u_j=0\text{ against the states below}\big)
+\begin{aligned}
+\min_{u}\ &\int_{[-4,4]^3}\Big(\tfrac12|\nabla u|^2+\tfrac12 r^2u^2\Big)\quad\text{s.t.}\quad\int u^2=1,\quad\int u\,\varphi=0\ \text{ for every }\varphi\text{ listed} \\
+u_s&:\ \text{none} \\
+u_p&:\ u_s,\ x\,u_s,\ y\,u_s \\
+u_d&:\ u_s,\ x\,u_s,\ y\,u_s,\ x^2u_s,\ y^2u_s,\ u_p,\ x\,u_p,\ y\,u_p,\ z\,u_p
+\end{aligned}
 ```
 
 ```sel
@@ -181,7 +186,10 @@ s1 via newton disc us: cheb(16, 16, 16) quad 20
 </p>
 
 ```math
-\min_{\Gamma}\ \int_{r}\Big(\tfrac{\gamma}{2}\,r\,\Gamma'(r)+\nu\big(\Gamma''(r)-\tfrac{\Gamma'(r)}{r}\big)\Big)^2dr\qquad\text{(Burgers--Rott: strain against diffusion)}
+\begin{aligned}
+\min_{v}\ &\int_{0.02}^{1}\Big(\tfrac{\gamma}{2}\,r\,\Gamma'(r)+\nu\big(\Gamma''(r)-\tfrac{\Gamma'(r)}{r}\big)\Big)^2dr\qquad\text{(Burgers--Rott: strain against diffusion)} \\
+&\Gamma(r)=r^2+r(1-r)\,v(r),\quad\text{so}\quad\Gamma(0)=0,\ \Gamma(1)=1
+\end{aligned}
 ```
 
 ```sel
@@ -202,7 +210,11 @@ stretched via newton disc v: cheb(16) quad 32
 </p>
 
 ```math
-u_t=D_u\Delta u-uv^2+f(1-u),\quad v_t=D_v\Delta v+uv^2-(f{+}k)v;\qquad\min_{f,k\ge0}\ \sum_{ij}\big(u^{f,k}-u\big)^2+\big(v^{f,k}-v\big)^2\ \ \text{at }t=T_0{+}W
+\begin{aligned}
+U_t&=U_{t-1}+dt\,\big(D_u\,\Delta U_{t-1}-U_{t-1}V_{t-1}^2+f\,(1-U_{t-1})\big),\qquad\Delta U=A\,U+U A \\
+V_t&=V_{t-1}+dt\,\big(D_v\,\Delta V_{t-1}+U_{t-1}V_{t-1}^2-(f+k)\,V_{t-1}\big) \\
+\mathrm{fit}&=\arg\min_{f,k\ge0}\ \sum_{ij}\Big(\big(U^{f,k}_{W}-U_{T_0+W}\big)_{ij}^2+\big(V^{f,k}_{W}-V_{T_0+W}\big)_{ij}^2\Big),\qquad U^{f,k}_0=U_{T_0},\ \ V^{f,k}_0=V_{T_0}
+\end{aligned}
 ```
 
 ```sel
@@ -251,7 +263,7 @@ rigid via eigen disc p1: cheb(16), q1: cheb(16) quad 40
 </p>
 
 ```math
-\min_{n\ge0}\ \sum_i n_i\Big(\frac{\mu_i(T)}{RT}+\ln\frac{P\,n_i}{\sum_j n_j}\Big)\quad\text{s.t.}\quad A\,n=b
+\min_{n}\ \sum_i n_i\Big(\mu_i+\ln\frac{P\,n_i}{\sum_j n_j}\Big)\quad\text{s.t.}\quad A\,n=b,\ \ n\ge10^{-12}
 ```
 
 ```sel
@@ -284,7 +296,10 @@ ground via eigen
 </p>
 
 ```math
-\min_{A_\mu}\ \int_0^{T}  \int_{[0,1]^2}\Big[\big(\nabla \cdot E-\rho\big)^2+\big(\partial_tE-\nabla \times B+j\big)^2+\big(\partial_tB+\nabla \times E\big)^2\Big]\,dA\,dt
+\begin{aligned}
+\min_{E,\,B}\ &\int_0^{T}\int_{[0,1]^2}\Big[\big(\nabla \cdot E-\rho\big)^2+\big(\partial_tE-\nabla \times B+j\big)^2+\big(\partial_tB+\nabla \times E\big)^2\Big]\,dA\,dt \\
+&E=B=0\ \text{at }t=0,\qquad E_x=0\ \text{at }y=0,1,\qquad E_y=0\ \text{at }x=0,1
+\end{aligned}
 ```
 
 ```sel
@@ -303,7 +318,7 @@ em via newton disc p: cheb(12, 16, 16) disc q: cheb(12, 16, 16) disc r: cheb(12,
 </p>
 
 ```math
-\min_{A,B}\ \tfrac{n}{2}\,\overline{|\dot q|^2}+\tfrac{n}{2}\sum_{d=1}^{n-1}\overline{\big\|q(t)-q(t+\tfrac{2\pi d}{n})\big\|^{-1}},\qquad q(t)=\Big(\sum_k A_k\cos\,(k{+}1)t,\ \sum_k B_k\sin\,(k{+}1)t\Big)
+\min_{A,B}\ \tfrac{n}{2}\,\overline{|\dot q|^2}+\tfrac{n}{2}\sum_{d=1}^{n-1}\overline{\Big(\big\|q(t)-q(t+\tfrac{2\pi d}{n})\big\|^2+\mathrm{soft}\Big)^{-1/2}},\qquad q(t)=\Big(\sum_k A_k\cos\,(k{+}1)t,\ \sum_k B_k\sin\,(k{+}1)t\Big)
 ```
 
 ```sel
@@ -339,7 +354,7 @@ area via lbfgs(100) >> newton disc v: cheb(14, 12)
 </p>
 
 ```math
-\min_{u_0}\ \int_{-6}^{6}\Big(\tfrac12\,u_0'(x)^2 + \tfrac12 x^2\,u_0(x)^2\Big)\,dx\quad\text{s.t.}\quad \int_{-6}^{6} u_0^2 = 1
+\min_{u_n}\ \int_{-6}^{6}\Big(\tfrac12\,u_n'(x)^2+\tfrac12x^2\,u_n(x)^2\Big)\,dx\quad\text{s.t.}\quad\int_{-6}^{6}u_n^2=1,\quad\int_{-6}^{6}u_n\,u_j=0\ \ (j\lt n),\qquad n=0,1,2
 ```
 
 ```sel
@@ -374,7 +389,7 @@ split = v0(0.0) * dpsi(v1)(0.0) / (2 * int[x: 0.0..6.0] v0(x) v1(x))
 </p>
 
 ```math
-E_{1s}=\min_u \int_0^{R_m}\Big(\tfrac12 u'(r)^2-\frac{u(r)^2}{r}\Big)dr\quad\text{s.t.}\quad\int_0^{R_m}u^2=1,\qquad u(r)=r\,R(r)
+\mathrm{h1s}:\quad\min_{w_1} \int_0^{R_m}\Big(\tfrac12 u'(r)^2-\frac{u(r)^2}{r}\Big)dr\quad\text{s.t.}\quad\int_0^{R_m}u^2=1,\qquad u(r)=\frac{r\,(R_m-r)\,w_1(r)}{225}
 ```
 
 ```sel
@@ -391,7 +406,10 @@ h1s via newton disc w1: cheb(56) quad 96 start w1: sk1
 </p>
 
 ```math
-E_{nl}=\min_u\int_0^{R_m}\Big(\tfrac12u'^2+\frac{l(l+1)}{2r^2}u^2-\frac{Z(r)}{r}u^2\Big)dr\quad\text{s.t.}\quad\int u^2=1,\ u\perp\text{same-}l\text{ states below}
+\begin{aligned}
+\min_{w}\ &\int_0^{R_m}\Big(\tfrac12u'^2+\frac{l(l+1)}{2r^2}u^2-\frac{Z(r)}{r}u^2\Big)dr\quad\text{s.t.}\quad\int_0^{R_m} u^2=1,\ u\perp\text{same-}l\text{ states below} \\
+&u(r)=\frac{r^{l+1}\,(R_m-r)\,w(r)}{n_l},\qquad n_l=\Big(\frac{(l+1)R_m}{l+2}\Big)^{l+1}\frac{R_m}{l+2}
+\end{aligned}
 ```
 
 ```sel
@@ -408,7 +426,12 @@ z3d via newton disc x3: cheb(88) quad 150 start x3: y3d
 </p>
 
 ```math
-E=\min_\psi\int\Big(\tfrac12\big[r_1r_2r_{12}(\Psi_1^2+\Psi_2^2+2\Psi_u^2)+r_2(r_1^2-r_2^2+r_{12}^2)\Psi_1\Psi_u+r_1(r_2^2-r_1^2+r_{12}^2)\Psi_2\Psi_u\big]+\big(r_1r_2-Z\,r_{12}(r_1+r_2)\big)\psi^2\Big)\ \ \text{st}\ \int r_1r_2r_{12}\,\psi^2=1
+\begin{aligned}
+\min_v\ \int_{[0,L]^3}\Big(&\tfrac12\big[r_1r_2r_{12}(\Psi_1^2+\Psi_2^2+2\Psi_u^2)+r_2(r_1^2-r_2^2+r_{12}^2)\Psi_1\Psi_u+r_1(r_2^2-r_1^2+r_{12}^2)\Psi_2\Psi_u\big] \\
+&+\big(r_1r_2-Z\,r_{12}(r_1+r_2)\big)\psi^2\Big)\,dx\,dy\,dz\quad\text{s.t.}\quad\int_{[0,L]^3} r_1r_2r_{12}\,\psi^2=1 \\
+\psi=e^{-\alpha(x+y+2z)/2}\,v(x,y,z),\ \ &r_1=\tfrac{y+z}{2},\ \ r_2=\tfrac{x+z}{2},\ \ r_{12}=\tfrac{x+y}{2} \\
+&\Psi_1=\psi_y+\psi_z-\psi_x,\ \ \Psi_2=\psi_x+\psi_z-\psi_y,\ \ \Psi_u=\psi_x+\psi_y-\psi_z
+\end{aligned}
 ```
 
 ```sel
@@ -431,7 +454,10 @@ anion via lbfgs >> newton disc va: cheb(6, 6, 6) quad 24 start va: one
 </p>
 
 ```math
-\min_{v,\,R}\ \frac{2}{R^2}\!\int\!\big((x^2{-}1)\psi_x^2+(1{-}e^2)\psi_e^2\big)-\frac{4}{R}\!\int\! x\,\psi^2+\frac1R\quad\text{s.t.}\quad\int(x^2{-}e^2)\,\psi^2=1
+\begin{aligned}
+\min_{v,\,R}\ &\frac{2}{R^2}\int_1^{12}\!\int_{-1}^{1}\big((x^2{-}1)\psi_x^2+(1{-}e^2)\psi_e^2\big)\,de\,dx-\frac{4}{R}\int_1^{12}\!\int_{-1}^{1} x\,\psi^2\,de\,dx+\frac1R \\
+\text{s.t.}\ &\int_1^{12}\!\int_{-1}^{1}(x^2{-}e^2)\,\psi^2\,de\,dx=1,\qquad\psi(x,e)=e^{-(0.9+0.26R)(x-1)}\,v(x,e)
+\end{aligned}
 ```
 
 ```sel
@@ -448,7 +474,7 @@ bond via newton disc v: cheb(14, 10) quad 40 start v: one start Rb: 2.5
 </p>
 
 ```math
-E_n=\min_u \int_0^{Z_m}\Big(\tfrac12u'(z)^2+z\,u(z)^2\Big)dz\quad\text{s.t.}\quad\int u^2=1\ \big(\perp\text{ the states below}\big),\qquad E_n=\frac{-a_n}{2^{1/3}}
+\min_{a_n} \int_0^{Z_m}\Big(\tfrac12u_n'(z)^2+z\,u_n(z)^2\Big)dz\quad\text{s.t.}\quad\int_0^{Z_m} u_n^2=1,\ \int_0^{Z_m}u_n\,u_j=0\ (j\lt n),\qquad u_n(z)=\frac{z\,(Z_m-z)\,a_n(z)}{49},\quad n=1,2,3
 ```
 
 ```sel
@@ -466,7 +492,10 @@ n2 via newton disc a2: cheb(48) quad 80 start a2: b2s
 </p>
 
 ```math
-E_{\text{vortex}}=\min_{f,a}\;2\pi\int_0^{\infty}\Big(\tfrac{a'^2}{2r^2}+\tfrac12f'^2+\tfrac{f^2(1-a)^2}{2r^2}+\tfrac18(f^2-1)^2\Big)\,r\,dr=\pi
+\begin{aligned}
+\mathrm{vortex}:\quad\min_{g,\,h}\ &2\pi\int_0^{X_v}\Big(\tfrac{a'^2}{2r^2}+\tfrac12f'^2+\tfrac{f^2(1-a)^2}{2r^2}+\tfrac18(f^2-1)^2\Big)\,r\,dr,\qquad X_v=14 \\
+&f=\tfrac{r}{X_v}+r\,(X_v-r)\,g(r),\qquad a=\big(\tfrac{r}{X_v}\big)^2+r^2\,(X_v-r)\,h(r)
+\end{aligned}
 ```
 
 ```sel
@@ -486,7 +515,7 @@ vortex via lbfgs(400) >> newton disc g: cheb(48), h: cheb(48) quad 160
 </p>
 
 ```math
-\min_{u_k}\ \int_0^1\tfrac12\,u_k'(x)^2\,dx\quad\text{s.t.}\quad\int_0^1\rho\,u_k^2=1,\ \ \int_0^1\rho\,u_k u_j=0\ (j<k),\qquad\rho(x)=1-\beta\cos 2\pi x,\ \ u_k(0)=u_k(1)=0
+\min_{v_k}\ \int_0^1\tfrac12\,u_k'(x)^2\,dx\quad\text{s.t.}\quad\int_0^1\rho\,u_k^2=1,\ \ \int_0^1\rho\,u_k u_j=0\ (j\lt k),\qquad\rho(x)=1-\beta\cos 2\pi x,\ \ u_k(x)=x(1-x)\,v_k(x),\qquad k=1,2,3
 ```
 
 ```sel
@@ -504,7 +533,10 @@ m2 via newton disc v2: cheb(28) quad 40
 </p>
 
 ```math
-\min_{F,\,\lambda}\ \int_0^{L}\big(F''(y)-\tfrac{y}{2}F'(y)-\lambda F(y)+F(y)^3\big)^2\,dy\qquad\text{(three branches, selected by constraints on }\lambda\text{ and }F\text{)}
+\begin{aligned}
+\min_{v,\,\lambda}\ &\int_0^{L}\big(F''(y)-\tfrac{y}{2}F'(y)-\lambda F(y)+F(y)^3\big)^2\,dy,\qquad F(y)=\big(1-\tfrac{y^2}{L^2}\big)\big(1.2+y^2v(y)\big),\ \text{so }F(0)=1.2,\ F(L)=0 \\
+&\text{three branches:}\quad F(2.5)\le-0.5,\qquad0.2\le\lambda\le1.6,\qquad\lambda\ge1.8
+\end{aligned}
 ```
 
 ```sel
@@ -525,7 +557,10 @@ mode0 via newton disc v: cheb(20) quad 40 start lam: -0.4
 </p>
 
 ```math
-\min_{U}\ \int_0^{L}y^2\,\Big|U''+\tfrac{2}{y}U'-U+|U|^2U+i\,b\,(U+y\,U')\Big|^2dy\ +\ \text{tail conditions at }y=L,\qquad U=u+iw
+\begin{aligned}
+\min_{f,\,g,\,A,\,b}\ &\int_{0.05}^{L}y^2\,\Big|U''+\tfrac{2}{y}U'-U+|U|^2U+i\,b\,(U+y\,U')\Big|^2dy+10\,\Big[\big(L\,u'+u-\tfrac wb\big)^2+\big(L\,w'+w+\tfrac ub\big)^2\Big]_{y=L} \\
+&U=u+iw,\qquad u=\frac{A}{1+y^2/4}+\frac{y^2}{L^2}f(y),\qquad w=\frac{y^2}{L^2}g(y)
+\end{aligned}
 ```
 
 ```sel
@@ -544,7 +579,10 @@ nls3d_far via lbfgs >> newton disc f: cheb(22) disc g: cheb(22) quad 48 start A:
 </p>
 
 ```math
-\min_{u}\ \int_0^1\int_0^1\Big(\tfrac12\,\lVert\nabla u\rVert^2 - f\cdot u\Big)\,dx\,dy\quad\text{s.t.}\quad \nabla\cdot u = 0
+\begin{aligned}
+\min_{v}\ &\int_0^1\int_0^1\Big(\tfrac12\,\lVert\nabla u\rVert^2 - f\cdot u\Big)\,dx\,dy\quad\text{s.t.}\quad \nabla\cdot u = 0 \\
+&u(x,y)=x(1-x)\,y(1-y)\,v(x,y),\quad\text{so}\quad u=0\text{ on the walls}
+\end{aligned}
 ```
 
 ```sel
@@ -601,7 +639,7 @@ swing via lsq disc th: cheb(48)
 </p>
 
 ```math
-\min_{c,\,r,\,a}\ \sum_{\text{pixels}}\big\lVert \mathrm{picture} - \mathrm{shade}(c, r, a)\big\rVert^2
+\min_{c,\,r,\,a}\ \sum_{k\in\{\mathrm{red},\,\mathrm{green},\,\mathrm{blue}\}}\big\lVert k-\mathrm{shade}(c,\,r,\,a_k,\,\mathrm{sky}_k)\big\rVert^2\quad\text{s.t.}\quad0.15\le r\le1.5,\quad0\le a_k\le1
 ```
 
 ```sel
@@ -635,7 +673,7 @@ X[t: 0..T]  = X[t-1] + dt (VX[t-1] + dt fx(X[t-1], Y[t-1], VX[t-1]))
 </p>
 
 ```math
-R(\lambda, d) = \frac{F \sin^2\delta}{1 + F \sin^2\delta},\qquad \delta = \frac{2\pi\, n\, d}{\lambda}
+R(\lambda, d) = \frac{F \sin^2\delta}{1 + F \sin^2\delta},\qquad \delta = \frac{2\pi\, n_f\, d}{\lambda},\qquad F = \frac{4 r_0}{(1 - r_0)^2},\quad r_0 = \left(\frac{n_f-1}{n_f+1}\right)^2
 ```
 
 ```sel
@@ -683,7 +721,7 @@ tvct  via lbfgs
 </p>
 
 ```math
-\min_{p,\,b}\ \frac{1}{M}\Big[\sum_m\frac{\big(\hat T_m(S)-T_m\big)^2}{\sigma^2}+\lambda\,\|D_2\,p\|^2\Big]\quad\text{s.t.}\quad\textstyle\sum_k E_k S_k=C,\qquad S_k=\mathrm{kram}_k\,p_k^2+b^2\,\mathrm{lines}_k
+\min_{p,\,b}\ \frac1{23}\Big[\frac{1}{\sigma^2}\sum_m\big(\hat T_m(S)-T_m\big)^2+\lambda\,\|D_2\,p\|^2\Big]\quad\text{s.t.}\quad\textstyle\sum_k E_k S_k/2000=1,\qquad S_k=\mathrm{kram}_k\,p_k^2+b^2\,\mathrm{lines}_k
 ```
 
 ```sel
@@ -704,7 +742,10 @@ fit = @[p: [K], b: R]
 </p>
 
 ```math
-\min_{u}\ \tfrac12\|u-y\|^2+\lambda\,R(u),\quad R\in\big\{\|\nabla u\|^2,\ \|\Delta u\|^2,\ \textstyle\sum|\nabla u|,\ \sum h_\delta(|\nabla u|)\big\};\qquad\min_u\ \|u-y\|_1+\lambda\textstyle\sum|\nabla u|
+\begin{aligned}
+\min_{u}\ &\tfrac12\|u-y\|^2+\lambda\,R(u),\qquad R\in\big\{\|\nabla u\|^2,\ \|\Delta u\|^2,\ \textstyle\sum|\nabla u|_\epsilon,\ \sum h_\delta(|\nabla u|_\epsilon)\big\};\qquad\min_u\ \textstyle\sum|u-y|_\epsilon+\lambda\sum|\nabla u|_\epsilon \\
+&|a|_\epsilon=\sqrt{|a|^2+\epsilon},\qquad h_\delta(s)=\tfrac{s^2}{2\delta}\ \text{ if }s\le\delta,\ \text{ else }s-\tfrac\delta2\qquad\text{(}\lambda\text{ is set for each)}
+\end{aligned}
 ```
 
 ```sel
@@ -760,7 +801,7 @@ T[k: 0..200] = T[k-1] + 0.9 * scene(o[0] + T[k-1] * dx, o[1] + T[k-1] * dy, o[2]
 </p>
 
 ```math
-S(u,v) = \frac{\sum_{i,j} N_{i,3}(u)\,N_{j,3}(v)\,W_{i,j}\,P_{i,j}}{\sum_{i,j} N_{i,3}(u)\,N_{j,3}(v)\,W_{i,j}},\qquad \min_{P,\,\ell}\ \frac{1}{M^2}\sum_{k,l}\|S(u_k,v_l)-T(u_k,v_l)\|^2 + 10^{-4}\sum_{i,j}\ell_{i,j}^2
+S(u,v) = \frac{\sum_{i,j} N_{i,3}(u)\,N_{j,3}(v)\,W_{i,j}\,P_{i,j}}{\sum_{i,j} N_{i,3}(u)\,N_{j,3}(v)\,W_{i,j}},\qquad \min_{P,\,\ell}\ \frac{1}{M^2}\sum_{k,l}\|S(u_k,v_l)-T(u_k,v_l)\|^2 + 10^{-4}\sum_{i,j}\ell_{i,j}^2,\quad W_{i,j}=e^{\ell_{i,j}}
 ```
 
 ```sel
@@ -919,7 +960,7 @@ ac via lbfgs(500) >> newton disc v: cheb(18, 18) quad 28
 </p>
 
 ```math
-\min_{h}\ \int_0^1\big(w_\ell + V(x, y(x))\big)\sqrt{1 + y'(x)^2}\,dx,\qquad y = (\text{seed}(x) + h(x))\,x(1-x)
+\min_{h}\ \int_0^1\big(w_\ell + V(x, y(x))\big)\sqrt{1 + y'(x)^2}\,dx,\qquad y = (\text{seed}(x) + h(x))\,x(1-x),\qquad\text{seed}\in\{2.2,\ -2,\ 2.6\sin3\pi x,\ -2.4\sin3\pi x\}
 ```
 
 ```sel
@@ -938,7 +979,10 @@ north via lbfgs(400) >> newton disc h: cheb(28) quad 240
 </p>
 
 ```math
-\min_{p}\ \sum_{k,t}v_{k,t}^{ \top}\,g(\bar p_{k,t})\,v_{k,t},\qquad v_{k,t}=p_{k,t+1}-p_{k,t},\quad g=I+\nabla h\,\nabla h^{ \top}\ \ \text{(the metric of the surface }z=h(x,y)\text{)}
+\begin{aligned}
+\min_{p}\ &\sum_{k,t}v_{k,t}^{ \top}\,g(\bar p_{k,t})\,v_{k,t}\quad\text{s.t.}\quad p_{k,0}=\mathit{Pa}_k,\ \ p_{k,T}=\mathit{Pb}_k \\
+&v_{k,t}=p_{k,t+1}-p_{k,t},\quad\bar p_{k,t}=\tfrac12(p_{k,t}+p_{k,t+1}),\quad g=I+\nabla h\,\nabla h^{ \top}\ \ \text{(the metric of the surface }z=h(x,y)\text{)}
+\end{aligned}
 ```
 
 ```sel
@@ -957,7 +1001,7 @@ geo via lbfgs
 </p>
 
 ```math
-V_k=\min\big(V_{k-1},\ c+\min_{\mathrm{nbrs}}V_{k-1}\big)\qquad\qquad\max_{v}\ \bar v\quad\text{s.t.}\quad v_i-v_j\le c\ \ (j\sim i)
+V_k(i)=\min\big(V_{k-1}(i),\ c_i+\min_{j\sim i}V_{k-1}(j)\big)\qquad\qquad\max_{v}\ \bar v\quad\text{s.t.}\quad v_i-v_j\le c_i\ \ (j\sim i),\quad v_{\mathrm{goal}}=0
 ```
 
 ```sel
@@ -974,7 +1018,7 @@ field = @+[u: [n, n]] mean(u - u[gi, gj])
 </p>
 
 ```math
-\min_{y}\ \beta\,\overline{\|y_{j+1}-y_j\|^2}-\alpha\,\overline{\mathrm{lse}_j\big(-\|C_i-y_j\|^2/2\kappa^2\big)}\qquad\text{(an elastic net pulled onto the cities)}
+\min_{y}\ \beta\,\overline{\|y_{j+1}-y_j\|^2}-\alpha\,\overline{\mathrm{lse}_j\big(-\|C_i-y_j\|^2/2\kappa^2\big)},\quad y_M=y_0\qquad\text{(an elastic net pulled onto the cities)}
 ```
 
 ```sel
@@ -1017,7 +1061,10 @@ time via newton disc v: cheb(12) quad 64
 </p>
 
 ```math
-\min_{y,\,r_0}\ r_0^2+\int_0^1\frac{2\,r(s)\,(1-r_0)}{1+\big(y'(s)/(1-r_0)\big)^2}\,ds,\qquad r(s)=r_0+(1-r_0)\,s\quad\text{(Newton's least-resistance nose)}
+\begin{aligned}
+\min_{q,\,c}\ &r_0^2+\int_0^1\frac{2\,r(s)\,(1-r_0)}{1+\big(y'(s)/(1-r_0)\big)^2}\,ds,\qquad r(s)=r_0+(1-r_0)\,s\quad\text{(Newton's least-resistance nose)} \\
+&r_0=\tfrac12(1+\tanh c),\qquad y(s)=H\,(1-s)+s\,(1-s)\,q(s),\quad\text{so}\quad y(0)=H,\ y(1)=0
+\end{aligned}
 ```
 
 ```sel
@@ -1039,7 +1086,7 @@ cone via lbfgs(800) >> newton disc q: cheb(64) quad 200
 </p>
 
 ```math
-\min_{p}\ \tfrac1N\sum_{t,i}\Big(\|p_{t+1,i}-p_{t,i}\|^2+\lambda\,\|p_{t+1,i}-2p_{t,i}+p_{t-1,i}\|^2\Big)\ \ \text{s.t.}\ \ p_0=P_0,\ p_T=P_1,\ \|p_{t,i}-p_{t,j}\|^2\ge d_{\min}^2
+\min_{p}\ \tfrac1N\sum_{t,i}\Big(\|p_{t+1,i}-p_{t,i}\|^2+\lambda\,\|p_{t+1,i}-2p_{t,i}+p_{t-1,i}\|^2\Big)\ \ \text{s.t.}\ \ p_0=P_0,\ p_T=P_1,\ \|p_{t,i}-p_{t,j}\|^2\ge d_{\min,ij}^2\ \ (d_{\min,ii}=0)
 ```
 
 ```sel
@@ -1058,7 +1105,12 @@ traj = @[p: [T1, N, 2]] ((+[t] +[i] +[d] (p[t+1, i, d] - p[t, i, d])^2)
 </p>
 
 ```math
-\min_{h,p,q}\ \int_0^1\int_{-0.7}^{0.7}\Big(R_{\mathrm{HJB}}^2 + R_{\mathrm{FOC}}^2 + R_{\mathrm{env}}^2\Big)\,dx\,dt \;+\; 10\int_{-0.7}^{0.7}\big(h(1,x) - e^{-\rho}\big)^2\,dx
+\begin{aligned}
+\min_{h,p,q}\ &\int_0^1\int_{-0.7}^{0.7}\Big(R_{\mathrm{HJB}}^2 + R_{\mathrm{FOC}}^2 + R_{\mathrm{env}}^2\Big)\,dx\,dt + 10\int_{-0.7}^{0.7}\big(h(1,x) - e^{-\rho}\big)^2\,dx \\
+R_{\mathrm{HJB}}&=-h_t+\big(r+p\,(\mu-r)-e^{q}\big)\,g+\tfrac12\sigma^2p^2d_2-e^{-\rho t-q} \\
+R_{\mathrm{FOC}}&=(\mu-r)\,g+p\,\sigma^2d_2,\qquad R_{\mathrm{env}}=g-e^{-\rho t-2q} \\
+g&=h-h_x,\qquad d_2=-2h+3h_x-h_{xx}
+\end{aligned}
 ```
 
 ```sel
@@ -1080,7 +1132,7 @@ hjb via adam(0.003, 20000) disc h: cheb(6, 6) disc pc: cheb(4, 4) disc qc: cheb(
 </p>
 
 ```math
-\min_{h,\,c}\ \mathbb E\Big[\big((S_T-K)^+-\,c-\textstyle\sum_t h(t,S_t)\,(S_{t+1}-S_t)\big)^2\Big],\qquad S_{t+1}=S_t\,(1+\sigma\sqrt{\Delta t}\,z_t)
+\min_{h,\,c}\ \mathbb E_{z\sim\mathcal N(0,1)}\Big[\big((S_T-K)^+-\,c-\textstyle\sum_t h(t\,\Delta t,\,m(S_t))\,(S_{t+1}-S_t)\big)^2\Big],\qquad S_{t+1}=S_t\,(1+\sigma\sqrt{\Delta t}\,z_t),\ S_0=1,\quad m(s)=\tfrac{\ln s+1}{2}
 ```
 
 ```sel
@@ -1163,7 +1215,7 @@ fit via adam(0.003, 2000) batch 128
 </p>
 
 ```math
-\min_{\theta}\ \mathbb E_{x}\ \tfrac1L\sum_t\mathrm{xent}\big(p_\theta(\cdot\mid x_{\le t}),\ x_{t+1}\big),\qquad\text{attention}=\mathrm{softmax}\Big(\tfrac{q\,k^{ \top}}{\sqrt{d_k}}+M\Big)v\ \ \text{with causal mask }M
+\min_{\theta}\ \mathbb E_{x}\ \tfrac1L\sum_t\mathrm{xent}\big(p_\theta(\cdot\mid x_{\le t}),\ x_{t+1}\big),\qquad\text{attention}=\mathrm{softmax}\Big(\tfrac{q\,k^{ \top}-M}{\sqrt{d_k}}\Big)v,\quad M=10^9\text{ on future positions, }0\text{ elsewhere}
 ```
 
 ```sel
@@ -1182,7 +1234,10 @@ fit via adam(0.001, 350) batch 64 measure 1024
 </p>
 
 ```math
-\min_{\Theta}\ \mathbb{E}_{(x,y)\sim D_{\mathrm{tr}}}\ \mathrm{xent}\big(\mathrm{model}_\Theta(x),\,y\big)
+\begin{aligned}
+\mathrm{fit}&=\arg\min\ \mathbb E_{(x,y)\sim D_{\mathrm{tr}}}\ \frac1L\sum_i\mathrm{xent}\big(\mathrm{net}(x)_i,\,y_i\big) \\
+a_i&=e_i+\sum_{g,r}W_{o,gr}\sum_j\mathrm{softmax}_j\Big(\frac{\mathit{qa}_{gri}\cdot\mathit{ka}_{gj}+\mathit{qb}_{gri}\cdot\mathit{kb}_{gj}-M_{ij}}{\sqrt{d_k}}\Big)\,w_{gj},\qquad M_{ij}=10^9\,[\,j\gt i\,]
+\end{aligned}
 ```
 
 ```sel
@@ -1239,6 +1294,10 @@ bridge = @[v: [nf]] 0.5 * sum(gr * (Br v + sr)^2)
 \min_{f}\ \int_a^b\pi\,r\,f'(r)^2\,dr\quad\text{s.t.}\quad f(a)=1,\ f(b)=0\qquad\text{(the coax potential; }C\text{ and }L\text{ fall out of the minimum)}
 ```
 
+```math
+\mathrm{match}=\arg\min_{d,\,\mathit{ls}}\ \frac{(1-y_r)^2+y_t^2}{(1+y_r)^2+y_t^2},\qquad\mathit{gr2}+i\,\mathit{gi2}=(\mathit{gr}+i\,\mathit{gi})\,e^{-2id}
+```
+
 ```sel
 match = @[d: R, ls: R]
   ((1 - yr)^2 + yt^2) / ((1 + yr)^2 + yt^2)
@@ -1281,7 +1340,7 @@ overdrive via lbfgs(600) >> newton disc u: cheb(128) quad 320
 </p>
 
 ```math
-\min_{v}\ \int_0^1\big(\tau\,\dot v+v-V_{dd}\,\sigma(G\,(v_+-v_{\mathrm{in}}))\big)^2\,dt,\qquad v_+=(1-\beta)V_{\mathrm{ref}}+\beta v,\quad\sigma(x)=\tfrac12(1+\tanh x)
+\min_{h}\ \int_0^1\big(\tau\,\dot v+v-V_{dd}\,\sigma(G\,(v_+-v_{\mathrm{in}}))\big)^2\,dt,\qquad v(t)=V_{dd}+t\,h(t),\quad v_+=(1-\beta)V_{\mathrm{ref}}+\beta v,\quad\sigma(x)=\tfrac12(1+\tanh x)
 ```
 
 ```sel
@@ -1304,7 +1363,7 @@ schmitt = @[h: R -> R] gate_res(h, beta_s)
 </p>
 
 ```math
-\min_{c,\,q}\ \frac{1}{(T{+}1)M}\sum_{t,m}\big(1-\cos(\theta_{t,m}-\phi_{t,m})\big),\quad\phi_{t+1}=\phi_t+\omega_t+d_c(y_t-\phi_t),\ \omega_{t+1}=\omega_t+q\,d_c(y_t-\phi_t),\quad d_c(x)=\textstyle\sum_{k=1}^{4}c_k\sin kx
+\mathrm{best}=\arg\min_{c,\,q}\ \frac{1}{(T{+}1)M}\sum_{t,m}\big(1-\cos(\theta_{t,m}-\phi_{t,m})\big),\quad\phi_{t+1}=\phi_t+\omega_t+d_c(y_t-\phi_t),\ \omega_{t+1}=\omega_t+q\,d_c(y_t-\phi_t),\ \phi_0=\omega_0=0,\quad d_c(x)=\textstyle\sum_{k=1}^{4}c_k\sin kx
 ```
 
 ```sel
@@ -1387,7 +1446,10 @@ elbo = @ E[(x, e) ~ Dtr] (sum((g(z) - x)^2) / (2 s2) + +[i: 0..K-1] KL(N(mu[i], 
 </p>
 
 ```math
-\min_{\Theta}\ \mathbb{E}_{(x,y)\sim D_{\mathrm{tr}}}\ \mathrm{xent}\big(\mathrm{model}_\Theta(x),\,y\big)
+\begin{aligned}
+\mathrm{fit}&=\arg\min\ \mathbb E_{(x,y)\sim D_{\mathrm{tr}}}\ \frac1L\sum_i\mathrm{xent}\big(\mathrm{net}(x)_i,\,y_i\big) \\
+\mathrm{net}&=\mathrm{out}(16,V)\circ\mathrm{ffn}(16,32)\circ\mathrm{attn}(16,8)\circ\mathrm{posenc}(L,16)\circ\mathrm{embed}(V,16)
+\end{aligned}
 ```
 
 ```sel
@@ -1405,7 +1467,10 @@ fit via adam(0.01, 500) batch 32
 </p>
 
 ```math
-y_i = x_i + \mathrm{attn}_{j \in (i-W,\,i]}(x_i, x_j) + \sum_b \pi_b(i)\,\mathrm{attn}_{j \in \mathrm{block}\,b}(x_i, x_j),\qquad \pi(i)=\mathrm{softmax}_b\ q_r(x_i)\cdot k_r(\bar x_b)/\tau_c
+\begin{aligned}
+y_i &= x_i + \mathrm{attn}_{j \in (i-W,\,i]}(x_i, x_j) + [\,i\ge B\,]\sum_{b\ \text{finished}} \pi_b(i)\,\mathrm{attn}_{j \in \mathrm{block}\,b}(x_i, x_j) \\
+\pi(i)&=\mathrm{softmax}_{b\ \text{finished}}\ q_r(x_i)\cdot k_r(\bar x_b)/\tau_c\qquad\text{(}b\text{ is finished when its last position is before }i\text{)}
+\end{aligned}
 ```
 
 ```sel
@@ -1425,6 +1490,10 @@ y[i] = xs[i] + yf[i] + yc[i]
 \theta_{k+1}=\theta_k+\eta\,\frac1G\sum_{g,i}\min\big(\rho\,A_g,\ \mathrm{clip}(\rho,1\pm\epsilon)A_g\big)\nabla_\theta\log\pi_\theta(b_{g,i}\,|\,i),\qquad R_g=-\mathrm{loss}(\text{predictor}\,|\,\text{routing}_g)
 ```
 
+```math
+y_i=\mathit{xs}_i+\mathit{yf}_i+\mathit{yc}_i,\qquad\mathit{yc}_i=\mathrm{has\_c}_i\sum_b\mathit{PI}_{ib}\,\mathrm{pick}(i,b)
+```
+
 ```sel
 yc[i] = has_c[i] * (+[b] PI[i, b] pick(i, b)),
 y[i] = xs[i] + yf[i] + yc[i]
@@ -1438,7 +1507,7 @@ y[i] = xs[i] + yf[i] + yc[i]
 </p>
 
 ```math
-\theta_k=\arg\max_{W}\ \mathbb E_c\Big[\tfrac1G\sum_g\min\big(\rho_gA_g,\ \mathrm{clip}(\rho_g,1 \pm \epsilon)\,A_g\big)\Big]-\beta\,\mathrm{KL}\big(\pi_W\|\pi_{W_0}\big),\quad\rho_g=\tfrac{\pi_W(s_g|c)}{\pi_{\theta_{k-1}}(s_g|c)},\ A_g=\tfrac{R_g-\bar R}{\mathrm{std}(R)}
+\theta_k=\arg\max_{W}\ \mathbb E_c\Big[\tfrac1G\sum_g\min\big(\rho_gA_g,\ \mathrm{clip}(\rho_g,1 \pm \epsilon)\,A_g\big)-\beta\,\mathrm{KL}\big(\pi_W(\cdot|c)\,\|\,\pi_{W_0}(\cdot|c)\big)\Big],\quad\rho_g=\tfrac{\pi_W(s_g|c)}{\pi_{\theta_{k-1}}(s_g|c)},\ A_g=\tfrac{R_g-\bar R}{\mathrm{std}(R)+10^{-6}}
 ```
 
 ```sel
@@ -1458,7 +1527,7 @@ curve[k]  = score(th[k])
 </p>
 
 ```math
-\theta_k=\arg\max_{W}\ \mathbb E_c\,\mathrm{sur}(W,\theta_{k-1},c)-\beta\,\mathrm{KL}\big(\pi_W\,\|\,\pi_{W_0}\big),\qquad\mathrm{sur}\in\{\text{REINFORCE},\ \text{PPO-clip},\ \text{GRPO},\ \dots\}
+\theta_k=\arg\max_{W}\ \mathbb E_c\Big[\mathrm{sur}(W,\theta_{k-1},c)-\beta\,\mathrm{KL}\big(\pi_W(\cdot|c)\,\|\,\pi_{W_0}(\cdot|c)\big)\Big],\qquad\mathrm{sur}\in\{\mathrm{surRF},\ \mathrm{surLO},\ \mathrm{surGR},\ \mathrm{surDR}\}
 ```
 
 ```sel
@@ -1496,7 +1565,10 @@ fit   via adam(0.003, 4000) batch 256
 </p>
 
 ```math
-\min_{x,y}\ V(x,y)
+\begin{aligned}
+\min_{x,y}\ V(x,y),\qquad V&=0.08\,(x^2+y^2)+0.45\sin2.1x\,\cos2.1y+0.55\cos\big(1.7\sqrt{x^2+y^2+0.2}\big) \\
+&\quad-1.6\,e^{-(x-1.2)^2-(y-0.9)^2}-1.4\,e^{-(x+1.3)^2-(y-1)^2}-1.3\,e^{-(x-0.2)^2-(y+1.4)^2}
+\end{aligned}
 ```
 
 ```sel
@@ -1528,7 +1600,7 @@ one via lbfgs >> newton start a: 1.0, b: 0.0, d: 0.15, w: 2.5
 </p>
 
 ```math
-\min_{p}\ (1-p_1)^2+100\,(p_2-p_1^2)^2,\qquad x_{k+1}=x_k-\eta\,(\beta\,m_k+\nabla f(x_k)),\ \ m_{k+1}=\beta\,m_k+\nabla f(x_k)
+\min_{p}\ f(p)=(1-p_0)^2+100\,(p_1-p_0^2)^2,\qquad x_{k+1}=x_k-\eta\,(\beta\,m_k+\nabla f(x_k)),\ \ m_{k+1}=\beta\,m_k+\nabla f(x_k)
 ```
 
 ```sel

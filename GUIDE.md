@@ -412,6 +412,8 @@ does not depend on how the body happens to read them.
 \begin{aligned}
 \mathrm{lin}(n,m)&:\ x\mapsto Wx+b,\quad W\in\mathbb R^{m\times n},\ b\in\mathbb R^m\qquad \mathrm{embed}(v,d):\ x\mapsto E_x,\quad E\in\mathbb R^{v\times d} \\
 \mathrm{mlp}(n,h,m)&=\mathrm{lin}(h,m)\circ\tanh\circ\mathrm{lin}(n,h),\qquad \mathrm{res}(f):\ x\mapsto x+f(x) \\
+\mathrm{net}&=\mathrm{lin}(256,65)\circ\tanh\circ\mathrm{lin}(128,256)\circ\mathrm{flat}\circ\mathrm{embed}(65,16) \\
+\mathrm{tower}&=f_{12}\circ\cdots\circ f_1,\qquad f_i=\mathrm{res}\big(\mathrm{mlp}(d,4d,d)\circ\mathrm{norm}\big)\ \text{, each with its own parameters} \\
 \mathrm{clf}&=\arg\min\ \mathbb E_{(x,y)\sim D}\ \mathrm{xent}\big(\mathrm{net}(x),y\big)
 \end{aligned}
 ```

@@ -6,7 +6,7 @@ energy. That is a selection: state the species and the atoms they hold, and
 minimise.
 
 ```math
-\min_{n\ge0}\ \sum_i n_i\Big(\frac{\mu_i(T)}{RT}+\ln\frac{P\,n_i}{\sum_j n_j}\Big)\quad\text{s.t.}\quad A\,n=b
+\min_{n}\ \sum_i n_i\Big(\mu_i+\ln\frac{P\,n_i}{\sum_j n_j}\Big)\quad\text{s.t.}\quad A\,n=b,\ \ n\ge10^{-12}
 ```
 
 $A$ counts the C, H and O atoms in each species and $b$ counts them in the

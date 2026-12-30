@@ -82,12 +82,19 @@ dpo = @+[W: [C, K]] E[(c, w, l) ~ P]                         -- DPO; IPO, SimPO 
 ### Variational PDEs (Minimal Surface / Soap Film)
 
 ```math
-\min_{u}\ \int_0^1\!\!\int_0^1 \sqrt{1 + u_x^2 + u_y^2}\;dx\,dy
+\begin{aligned}
+\min_{v}\ &\int_0^1\!\!\int_0^1 \sqrt{1 + u_x^2 + u_y^2}\;dx\,dy \\
+&u(x,y)=g(x,y)+x(1-x)\,y(1-y)\,v(x,y),\qquad g(x,y)=a\sin(2\pi x)\,(1-y),\quad a=0.4
+\end{aligned}
 ```
 
 ```
+a = 0.4
+g(x, y) = a sin(2 pi x) (1 - y)                              -- the height of the wire frame
+
 area = @[v: (R, R) -> R] int[x: 0..1, y: 0..1]               -- a soap film: the minimal-
          sqrt(1 + dx(u)(x, y)^2 + dy(u)(x, y)^2)             -- surface PDE as an argmin
+  where u(x, y) = g(x, y) + x (1 - x) y (1 - y) v(x, y)
 ```
 
 ---
