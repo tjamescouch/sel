@@ -13,7 +13,7 @@ evaluates `.sel` expressions, discovers implicit tensor shapes and index bounds,
 
 - infer implicit index bounds from tensor dimensions and index shifts (`x[t+1]`, `s[t-1]`), raising `SelError` when unshifted extents disagree
 - refuse a constant index, a slice, or an index shifted by a constant that runs outside its axis, and any subscript that is not a whole number
-- raise an error naming the axis when a computed index (`v[2 i]`, `v[idx[i]]`) falls outside it, in every backend; never return the nearest entry in its place [partial: `sel` and `sel compile` raise; `sel2rtl` refuses every such subscript in the conformance suite; `sel2metal` is unchecked]
+- raise an error naming the axis when a computed index (`v[2 i]`, `v[idx[i]]`) falls outside it, in every backend; never return the nearest entry in its place [partial: `sel` and `sel compile` raise, but `sel` misses some where the objective holds a derivative of an average over more rows than one chunk; `sel2metal run` raises on every backend, before running where the values are known and at the answer where they depend on an unknown; `sel2metal emit` refuses a program whose subscripts it cannot prove in range; `sel2rtl` refuses every such subscript in the conformance suite]
 - sum implicitly over free indices appearing only on the right-hand side of an indexed definition (Einstein summation)
 - evaluate single and mutually coupled lag-$K$ recurrences (`s[t] = ... s[t-k]` with base cases `s[0] = ...`), plus deterministic integer random streams (`rng`, `rngstep`, `rngunit`)
 - evaluate recurrences whose state values are continuous functions [not-implemented: raises `SelError` instructing the caller to discretize or index a grid]

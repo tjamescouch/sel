@@ -9,6 +9,14 @@
   expectations and solves. A program that relied on the old behaviour must say
   so: `v[clip(k, 0, len(v) - 1)]`. The two sides of `select(c, a, b)` are both
   evaluated, so guarding a subscript with `select` is not enough.
+- **Fixed: solves over more than 65,536 rows on JAX 0.6.** With a subscript
+  read from data they stopped with `NotImplementedError: Effects not supported
+  in partial-eval of checkpoint/remat`, because of the check above. It is now
+  made outside the part JAX recomputes. Known gap, on JAX 0.6 and 0.10: where
+  the objective of an interpreted solve itself holds a derivative of such an
+  average, as in `f(x) = E[(i, y) ~ D] (x v[i] - y)^2` and
+  `@[x: R] (f'(x) - 1)^2`, a subscript out of range may go unnoticed. The
+  compiled program refuses it.
 - **Fixed: compiled subscripts.** `v[-3..-1]` compiled to an empty array, and
   an explicit range that a shifted subscript overran (`a[i: 0..2] = v[i+1]` on
   three entries) repeated the last entry; both now do what `sel` does. A
