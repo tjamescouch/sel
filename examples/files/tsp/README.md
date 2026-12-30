@@ -8,7 +8,7 @@ temperature over 25 warm-started solves of the one selection in `tsp.sel`
 (Durbin & Willshaw, 1987), then reads the tour off the hardened ring.
 
 ```math
-\min_{y}\ \beta\,\overline{\|y_{j+1}-y_j\|^2}-\alpha\,\overline{\mathrm{lse}_j\big(-\|C_i-y_j\|^2/2\kappa^2\big)}\qquad\text{(an elastic net pulled onto the cities)}
+\min_{y}\ \beta\,\overline{\|y_{j+1}-y_j\|^2}-\alpha\,\overline{\mathrm{lse}_j\big(-\|C_i-y_j\|^2/2\kappa^2\big)},\quad y_M=y_0\qquad\text{(an elastic net pulled onto the cities)}
 ```
 
 ```
@@ -16,6 +16,14 @@ python examples/files/tsp/run.py            # about a minute; writes tsp.png
 ```
 
 <img src="tsp.png" width="800" alt="The elastic ring annealing onto 40 cities, the tour it reads off beside 2-opt's, and a small instance where it misses the brute-force optimum">
+
+```math
+\begin{aligned}
+\mathrm{net}&=\arg\min_{y\in\mathbb R^{M\times2}}\ b\ \mathrm{mean}(\mathrm{seg})-a\ \mathrm{mean}(\mathrm{att}) \\
+D_{ij}&=(C_{i0}-y_{j0})^2+(C_{i1}-y_{j1})^2,\qquad \mathrm{att}_i=\log\sum_j e^{-D_{ij}/(2k^2)} \\
+\mathrm{seg}_j&=\big(y_{(j+1)\bmod M,\,0}-y_{j0}\big)^2+\big(y_{(j+1)\bmod M,\,1}-y_{j1}\big)^2
+\end{aligned}
+```
 
 ```sel
 net = @[y: [M, 2]] b * mean(seg) - a * mean(att)

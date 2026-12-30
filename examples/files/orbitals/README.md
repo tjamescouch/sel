@@ -6,7 +6,12 @@ orbital is a selection over a function of **three** variables: the
 lowest-energy normalised wavefunction orthogonal to the states below it.
 
 ```math
-\min_{u}\ \int_{[-4,4]^3}\Big(\tfrac12|\nabla u|^2+\tfrac12 r^2u^2\Big)\quad\text{s.t.}\quad\int u^2=1\ \ \big(\text{and }\textstyle\int u\,u_j=0\text{ against the states below}\big)
+\begin{aligned}
+\min_{u}\ &\int_{[-4,4]^3}\Big(\tfrac12|\nabla u|^2+\tfrac12 r^2u^2\Big)\quad\text{s.t.}\quad\int u^2=1,\quad\int u\,\varphi=0\ \text{ for every }\varphi\text{ listed} \\
+u_s&:\ \text{none} \\
+u_p&:\ u_s,\ x\,u_s,\ y\,u_s \\
+u_d&:\ u_s,\ x\,u_s,\ y\,u_s,\ x^2u_s,\ y^2u_s,\ u_p,\ x\,u_p,\ y\,u_p,\ z\,u_p
+\end{aligned}
 ```
 
 ```

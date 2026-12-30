@@ -9,13 +9,20 @@ the Bohr radius, the mass ratio, the g-factors); none of the measured
 values appear anywhere in the program.
 
 ```math
-E_{1s}=\min_u \int_0^{R_m}\Big(\tfrac12 u'(r)^2-\frac{u(r)^2}{r}\Big)dr\quad\text{s.t.}\quad\int_0^{R_m}u^2=1,\qquad u(r)=r\,R(r)
+\mathrm{h1s}:\quad\min_{w_1} \int_0^{R_m}\Big(\tfrac12 u'(r)^2-\frac{u(r)^2}{r}\Big)dr\quad\text{s.t.}\quad\int_0^{R_m}u^2=1,\qquad u(r)=\frac{r\,(R_m-r)\,w_1(r)}{225}
 ```
 
 The 2s state is the same functional orthogonal to the solved 1s. The
 polarizability needs no perturbation ladder: the second-order energy in a
 unit field is itself a minimum (Dalgarno–Lewis), one more selection
 chained on the solved ground state, and $\alpha=-2E^{(2)}=9/2$ exactly.
+
+```math
+\begin{aligned}
+\mathrm{h1s}=\arg\min_{w_1}\ &\int_0^{R_m}\Big(\tfrac12\,\mathrm{drad}(w_1)(r)^2-\frac{r\,(R_m-r)^2}{50625}\,w_1(r)^2\Big)\,dr \\
+\text{s.t.}\quad&\int_0^{R_m}\mathrm{rad}(w_1)(r)^2\,dr=1
+\end{aligned}
+```
 
 ```sel
 h1s = @[w1: R -> R] int[r: 0.0..Rm] (0.5 * drad(w1)(r)^2 - (r * (Rm - r)^2 / 50625.0) * w1(r)^2)

@@ -6,7 +6,10 @@ residual feed-forward block, layer norm, and a softmax head, trained with
 minibatched Adam on next-character prediction.
 
 ```math
-\min_{\Theta}\ \mathbb{E}_{(x,y)\sim D_{\mathrm{tr}}}\ \mathrm{xent}\big(\mathrm{model}_\Theta(x),\,y\big)
+\begin{aligned}
+\mathrm{fit}&=\arg\min\ \mathbb E_{(x,y)\sim D_{\mathrm{tr}}}\ \frac1L\sum_i\mathrm{xent}\big(\mathrm{net}(x)_i,\,y_i\big) \\
+\mathrm{net}&=\mathrm{out}(16,V)\circ\mathrm{ffn}(16,32)\circ\mathrm{attn}(16,8)\circ\mathrm{posenc}(L,16)\circ\mathrm{embed}(V,16)
+\end{aligned}
 ```
 
 ```
@@ -25,6 +28,10 @@ does not merely discourage it.
 
 Attention in SEL is an expectation under a soft selection:
 
+```math
+y_i=\mathit{xs}_i+\sum_j\frac{e^{(W_q\mathit{xs}_i\,\cdot\,W_k\mathit{xs}_j-M_{ij})/\sqrt{d_k}}}{\sum_{j'}e^{(W_q\mathit{xs}_i\,\cdot\,W_k\mathit{xs}_{j'}-M_{ij'})/\sqrt{d_k}}}\,W_v\mathit{xs}_j
+```
+
 ```
 attn(dm, dk) ? Wq[dk, dm], Wk[dk, dm], Wv[dm, dm] = \xs. y
   where y[i] = xs[i] + E[j ~ %[j; sqrt(dk)] M[i, j] - (Wq xs[i]) . (Wk xs[j])] (Wv xs[j])
@@ -32,6 +39,10 @@ attn(dm, dk) ? Wq[dk, dm], Wk[dk, dm], Wv[dm, dm] = \xs. y
 
 `%[j; t] score` weights outcome j by `exp(-score / t)`, so masking the future
 needs no feature at all -- a huge score removes a position exactly:
+
+```math
+M_{ij}=10^9\,\big[\,\mathrm{pos}_j-\mathrm{pos}_i\gt0\,\big]
+```
 
 ```
 M[i, j] = 1e9 ((pos[j] - pos[i]) > 0)

@@ -25,6 +25,10 @@ python examples/files/circuit/run.py        # ~10 s; writes circuit.png
   solve to `0.0` and with the continued-fraction closed form to `1e-10`,
   on its way to the infinite ladder's $(\sqrt{5}-1)/2$.
 
+```math
+\mathrm{op}=\arg\min_{v\in\mathbb R^{n_f}}\ \tfrac12\sum_e g_e\,(Bv)_e^2-\sum_i I_i\,v_i
+```
+
 ```sel
 op = @[v: [nf]] 0.5 * sum(g * (B v)^2) - sum(I * v)
 ```

@@ -57,6 +57,13 @@ W' &= g^2W + \tfrac{dt}{6}\left(g^2k_1 + 2g(k_2+k_3) + k_4\right)
   and finds the viscosity that takes one to the other. SEL differentiates
   through the 50 steps:
 
+```math
+\begin{aligned}
+\mathrm{fit}&=\arg\min_{z\ge0}\ \sum_a\sum_b\big(X_{L,a,b}-W_{T_0+L,a,b}\big)^2 \\
+X_t&=\mathrm{step}\big(X_{t-1},\,G(z)\big),\quad t=0,\dots,L,\qquad X_0=W_{T_0}
+\end{aligned}
+```
+
 ```
 fit = @[z: R >= 0] +[a] +[b] (X[L, a, b] - W[T0 + L, a, b])^2
   where X[t: 0..L] = step(X[t-1], G(z))

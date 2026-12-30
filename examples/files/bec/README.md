@@ -26,6 +26,14 @@ python examples/files/bec/run.py            # ~3 min; writes bec.png
 
 <img src="bec.png" width="900" alt="Condensate density with eight vortex cores, superfluid current streamlines circulating around each, and the phase field's 2-pi pinwheels">
 
+```math
+\begin{aligned}
+\mathrm{bec}=\arg\min_{u,\,v}\ &\int_{-6}^{6}\!\int_{-6}^{6}\Big(\tfrac12\big(u_x^2+u_y^2+v_x^2+v_y^2\big)+\tfrac12(x^2+y^2)(u^2+v^2)+\tfrac12\,g\,(u^2+v^2)^2 \\
+&\qquad\qquad-\omega\big(u\,(x\,v_y-y\,v_x)-v\,(x\,u_y-y\,u_x)\big)\Big)\,dx\,dy \\
+\text{s.t.}\quad&\int_{-6}^{6}\!\int_{-6}^{6}(u^2+v^2)\,dx\,dy=1
+\end{aligned}
+```
+
 ```sel
 bec = @[u: (R, R) -> R, v: (R, R) -> R]
   int[x: -6..6, y: -6..6] (

@@ -6,7 +6,10 @@ collapse in finite time, and near the singularity they take the self-similar
 form
 
 ```math
-\min_{U}\ \int_0^{L}y^2\,\Big|U''+\tfrac{2}{y}U'-U+|U|^2U+i\,b\,(U+y\,U')\Big|^2dy\ +\ \text{tail conditions at }y=L,\qquad U=u+iw
+\begin{aligned}
+\min_{f,\,g,\,A,\,b}\ &\int_{0.05}^{L}y^2\,\Big|U''+\tfrac{2}{y}U'-U+|U|^2U+i\,b\,(U+y\,U')\Big|^2dy+10\,\Big[\big(L\,u'+u-\tfrac wb\big)^2+\big(L\,w'+w+\tfrac ub\big)^2\Big]_{y=L} \\
+&U=u+iw,\qquad u=\frac{A}{1+y^2/4}+\frac{y^2}{L^2}f(y),\qquad w=\frac{y^2}{L^2}g(y)
+\end{aligned}
 ```
 
     psi(r, t) = (2b(T - t))^(-1/2 - i/(2b)) Q(r / sqrt(2b(T - t)))
@@ -22,8 +25,8 @@ eigenvalues, fixed only by the boundary behaviour.
 
 `nls3d.sel` is one selection over four unknowns — two real Chebyshev
 functions `(f, g)` carrying the profile with its origin behaviour built in
-(`u = A + (y/L)^2 f`, `w = (y/L)^2 g`), and the two scalars `(A, b)` —
-minimising the squared ODE residual plus the radiation penalty. Different
+(`u = A / (1 + y^2/4) + (y/L)^2 f`, `w = (y/L)^2 g`), and the two scalars
+`(A, b)` — minimising the squared ODE residual plus the radiation penalty. Different
 starting points discover different branches:
 
 | branch | L | start (A0, b0) | found (A, b) | shooting agreement |
