@@ -206,22 +206,73 @@ def test_in_range_they_are_what_they_were(line, want):
                                    rtol=1e-14)
 
 
-@pytest.mark.parametrize("last,says", [(0, None), (3, "z[i]: index 3 is out of bounds for axis 0, which has 3 entries")])
-def test_a_least_squares_over_more_rows_than_one_chunk(last, says):
-    """Rows past CHUNK_ROWS are averaged a chunk at a time and differentiated
-    through jax.checkpoint, which JAX 0.6 refuses with a check inside."""
-    n = sel.evaluator.CHUNK_ROWS + 3
-    i = np.arange(n) % 3
-    i[-1] = last          # 0 as it was, or past the end
-    data = {"I": i, "Y": np.array([1.0, 2.0, 3.0])[np.arange(n) % 3]}
-    src = "D = data(I, Y)\na = @[z: [3]] E[(i, y) ~ D] (z[i] - y)^2\n"
-    scope = {"__name__": "compiled"}
-    exec(compile_source(src, data=data, strict=True), scope)
-    for run, error in ((lambda: sel.Program(src, data=data).run("a")["z"], SelError),
-                       (lambda: scope["program"](**data).a_solve()[0], IndexError)):
-        if says:
-            with pytest.raises(error, match=re.escape(says)):
-                run()
-        else:
-            got = run()
-            np.testing.assert_allclose(np.asarray(got["z"] if isinstance(got, dict) else got), [1, 2, 3], atol=1e-9)
+ROWS = sel.evaluator.CHUNK_ROWS + 3       # past this many, a chunk at a time
+SQUARES = "a = @[z: [3]] E[(i, y) ~ D] (z[i] - y)^2"
+
+
+def over_rows(line, bad=None, rows=ROWS, **sizes):
+    """The answer both ways of running, row `bad` holding a 3, which is past the end of v.
+    `sizes` are given to the compiled program in place of its own CHUNK_ROWS and CHUNK."""
+    i = np.arange(rows) % 3
+    data = {"I": i.copy(), "Y": np.array([1.0, 2.0, 3.0])[i]}
+    if bad is not None:
+        data["I"][bad] = 3
+    src = "D = data(I, Y)\nv = [1.0, 2.0, 3.0]\n" + line + "\n"
+
+    def by_sel():
+        p = sel.Program(src, data=data)
+        return next(iter(p.run("a").values.values())) if "a" in p.selections() else p.eval("a")
+
+    def by_compiler():
+        scope = {"__name__": "compiled"}
+        exec(compile_source(src, data=data, strict=True), scope)
+        scope.update(sizes)
+        p = scope["program"](**data)
+        if not hasattr(p, "a_solve"):
+            return p.a() if callable(p.a) else p.a
+        got = p.a_solve()[0]
+        return next(iter(got.values())) if isinstance(got, dict) else got
+
+    return (by_sel, SelError), (by_compiler, (IndexError, CompileError))
+
+
+CHUNK = sel.evaluator.CHUNK
+IN_ROWS = {
+    "value": "a = E[(i, y) ~ D] v[i]",
+    "solve": SQUARES,
+    "recurrence": "f(i) = s[2]\n  where s[0] = 0.0, s[t: 0..2] = s[t-1] + v[i]\na = E[(i, y) ~ D] f(i)",
+    "nested": "a = E[(i, y) ~ D] E[p ~ data([0.0, 1.0])] p v[i]",
+    "times zero": "a = E[(i, y) ~ D] (y + 0 v[i])",
+}
+
+
+@pytest.mark.parametrize("kind,bad", [(k, b) for k in ("value", "solve")
+                                      for b in (0, CHUNK // 2, CHUNK - 1, CHUNK, ROWS - 1)]
+                         + [(k, CHUNK // 2) for k in ("recurrence", "nested", "times zero")])
+def test_one_bad_row_among_many_is_refused(kind, bad):
+    """More rows than CHUNK_ROWS are averaged a chunk at a time. Wherever the
+    bad one is: in the first chunk, on its edge, in the last incomplete one.
+    The compiler reads row 0 of a solve itself, and refuses that one."""
+    where = "z[i]" if kind == "solve" else "v[i]"
+    for run, error in over_rows(IN_ROWS[kind], bad):
+        with pytest.raises(error, match=re.escape(f"{where}: index 3 is out of bounds for axis 0, which has 3 entries")):
+            run()
+
+
+@pytest.mark.parametrize("kind,want", [("value", 2), ("solve", [1, 2, 3]), ("recurrence", 4), ("nested", 1),
+                                       ("times zero", 2)])
+def test_many_rows_in_range(kind, want):
+    """The solve differentiates a jax.checkpoint, which JAX 0.6 refuses with a check inside."""
+    for run, _ in over_rows(IN_ROWS[kind]):
+        np.testing.assert_allclose(np.asarray(run()), want, rtol=1e-4 if kind != "solve" else 1e-9)
+
+
+def test_many_rows_with_a_selection_in_each_and_no_subscript(monkeypatch):
+    """checkify, which the checks need, cannot run such a row on JAX 0.10.
+    Smaller chunks, because the row is slow on JAX 0.6."""
+    sizes = {"CHUNK_ROWS": 100, "CHUNK": 40}
+    for name, size in sizes.items():
+        monkeypatch.setattr(sel.evaluator, name, size)
+    line = "g(c) = @[z: R] (z - c)^2 + 0.1 z^4\na = @[x: R] E[(i, y) ~ D] (g(x y) - y)^2"
+    for run, _ in over_rows(line, rows=102, **sizes):
+        np.testing.assert_allclose(np.asarray(run()), 2.0023, atol=1e-3)
