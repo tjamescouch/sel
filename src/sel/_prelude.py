@@ -282,20 +282,20 @@ def scan_(step, carry, start, stop, error=IndexError):
 
 def in_chunks(per_row, idx, chunk, error=IndexError):
     """per_row over idx, `chunk` rows at a time, recomputed in the backward pass.
-    JAX 0.6 cannot differentiate a jax.checkpoint with a check inside, so
-    the checks are taken out of it and made by a pass of their own, which has
-    no result and so costs nothing except in `all_within`."""
-    def quiet(k):
-        return checkify.checkify(per_row, errors=checkify.user_checks)(k)[1]
-
-    def checks(k):
-        per_row(k)
-
+    JAX 0.6 cannot differentiate a jax.checkpoint with a check inside, so the
+    checks are taken out of it and made by a pass of their own. That pass has no
+    result, so a jit drops it; only the rerun in `all_within` pays for it."""
     def run(idx):
-        mark = _LOOSE[0]
-        out = jax.lax.map(jax.checkpoint(quiet), idx, batch_size=chunk)
-        if _LOOSE[0] != mark:
-            jax.lax.map(checks, idx, batch_size=chunk)
+        # New functions on each run, and the trace itself asked for its checks:
+        # JAX keeps traces by function, and a kept one does not move _LOOSE.
+        # Rows without a check stay clear of checkify, which not all JAX code
+        # passes through (a batched while loop does not).
+        if not jax.make_jaxpr(lambda k: per_row(k))(idx[0]).effects:
+            return jax.lax.map(jax.checkpoint(lambda k: per_row(k)), idx, batch_size=chunk)
+        _LOOSE[0] += 1
+        quiet = checkify.checkify(lambda k: per_row(k), errors=checkify.user_checks)
+        out = jax.lax.map(jax.checkpoint(lambda k: quiet(k)[1]), idx, batch_size=chunk)
+        jax.lax.map(lambda k: (per_row(k), None)[1], idx, batch_size=chunk)
         return out
 
     return judged_(run, error, (idx,))
