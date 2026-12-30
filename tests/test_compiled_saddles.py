@@ -111,6 +111,18 @@ def test_an_inflection_is_not_a_minimum():
         assert "a lower point nearby" in info["caveats"]
 
 
+@pytest.mark.parametrize("x", ["x: R", "x >= 0"])
+@pytest.mark.parametrize("body, start", [("exp(-x)", 20.0), ("1 + exp(-x)", 14.0), ("1 / (1 + x)", 3e5)])
+def test_a_flat_tail_is_not_an_inflection(body, start, x):
+    """It falls for ever, so there is always a lower point further out: the
+    solve is done, and its x is not a determined value."""
+    src = f"f = @[{x}] {body}\nf via lbfgs start x: {start}\n"
+    w, (_, info) = sel.Program(src).run("f"), compiled(src)
+    for converged, caveats in ((w.converged, w.caveats), (info["converged"], info["caveats"])):
+        assert converged and "a lower point nearby" in caveats and "unlocalized" in caveats
+    assert not w.certified and "flat tail" in info["note"]
+
+
 def test_a_small_gradient_far_from_the_minimum():
     """An objective in small units passes the gradient test at its start."""
     _, info = compiled("f = @[x: [1]] 1e-20 (x[0] - 3)^2\n")

@@ -1240,6 +1240,8 @@ ONE_SIDED_NOTE = ("a search for a saddle found none, but too many constraints ar
                   "with no force on them to rule one out")
 FAR_NOTE = ("stopped early: the Newton step from here is still {:.2g} of the solution's size "
             "-- rescale the objective")
+TAIL_NOTE = ("the objective falls or stays level out to ten times this value, so {:.5g} is where the "
+             "gradient fell under the tolerance on a flat tail, not a determined value")
 LOWER_NOTE = ("a feasible point next to this one has objective {:.9g} against {:.9g} here, "
               "so this is not a local optimum -- try another start, or rescale the objective")
 KINK_NOTE = ("the objective is not smooth ({}), so the tests for convergence and for a saddle "
@@ -1548,6 +1550,45 @@ DROP_REL = 1e-5                    # a drop under this share of the local
                                    # variation is solver precision, not a refutation
 ROUNDING = 450                     # units of machine epsilon, relative to |f|: a
                                    # smaller drop is the objective's own rounding
+
+
+def flat_tail(F, R, x, fx, viol_tol=1e-6):
+    """Is a converged scalar unknown resting on a flat tail rather than at a
+    minimum? (largest move, objective one decade out) if so, else None.
+
+    The gradient test is local: an objective that descends forever toward
+    an asymptote passes it wherever its slope drops under the tolerance.
+    The missing fact is nonlocal, so look outward, at points up to one
+    decade away. The unknown is unlocalized if the objective rises at none
+    of them and moves by no more than 1e-3 (1 + |F|).
+
+    Not rising is the test that matters. Every minimum rises beyond
+    itself, however shallow it is or however small the objective's units;
+    several unevenly spaced points keep a periodic objective from looking
+    level. The inward side is no evidence either way: exp(-x) stopped at
+    23 is far below its value at 2.3, and 23 is still not its minimizer.
+
+    Where a constraint or a non-finite value excludes a point there is no
+    claim. |x| < 1 is not probed: a decade can stay inside the bowl."""
+    z = np.asarray(x, dtype=np.float64)
+    if not abs(float(z.ravel()[0])) >= 1.0:
+        return None
+    move, v = 0.0, fx
+    try:
+        for k in (1.37, 2.6, 5.3, 10.0):
+            p = jnp.asarray(z * k)
+            if R is not None:
+                eq, ineq = R(p)
+                if float(max(jnp.max(jnp.abs(eq), initial=0.0),
+                             jnp.max(ineq, initial=0.0))) > viol_tol:
+                    return None
+            v = float(F(p))
+            if not np.isfinite(v) or v - fx > 1e-12 * (1.0 + abs(fx)):
+                return None
+            move = max(move, abs(v - fx))
+    except Exception:
+        return None                 # an unprobeable point earns no claim
+    return (move, v) if move <= 1e-3 * (1.0 + abs(fx)) else None
 
 
 def lower_point(f, residuals, x, *, hessian=None, seed=0, eps=np.finfo(np.float64).eps):
@@ -2052,6 +2093,9 @@ def _solve(method, objective, x0, unravel, args, seed, batch, sign, cx,
         if able:
             fv = jax.jit(f)
             rv = jax.jit(residuals) if residuals else None
+            tail = flat_tail(fv, rv, x, float(fv(x))) if x.size == 1 else None
+            if tail is not None and verdict == "far":
+                verdict, note = "flat", ""      # it has no minimum to step to
             try:
                 hit = lower_point(lambda z: float(fv(jnp.asarray(z))),
                                   (lambda z: rv(jnp.asarray(z))) if rv else None, np.asarray(x))
@@ -2061,9 +2105,14 @@ def _solve(method, objective, x0, unravel, args, seed, batch, sign, cx,
                 # with curvature upward everywhere the tests passed on a
                 # tolerance; with none, this is no minimum at any tolerance
                 low = LOWER_NOTE.format(sign * hit[1], sign * hit[2])
-                note = low if verdict == "flat" or not note else note + "; " + low
-                verdict = "saddle" if verdict == "flat" else verdict
+                if verdict == "flat" and tail is None:
+                    note, verdict = low, "saddle"
+                else:
+                    note = note + "; " + low if note else low
                 caveats.append("a lower point nearby")
+            if tail is not None:
+                note = (note + "; " if note else "") + TAIL_NOTE.format(float(x.ravel()[0]))
+                caveats.append("unlocalized")
         if verdict in ("saddle", "far"):
             info["converged"] = False
         elif verdict in (None, "searched"):
