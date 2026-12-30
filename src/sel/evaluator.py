@@ -35,7 +35,7 @@ from .printer import to_ascii
 from . import _prelude
 from .values import (UNKNOWN, Builtin, ChebFn, Closure, Compose, DataSet, DerivFn, Discrete,
                      Distribution, DrawFn, Env, FanOut, Fn, LogDensity, ModuleCtor, ModuleInstance,
-                     Normal, NormalFamily, Probe, ProbeOffset, Range, RecView, Scaled, SelError,
+                     Normal, NormalFamily, Probe, ProbeOffset, Range, RecView, Scaled, SelError, SubscriptError,
                      Selection, Slot, SlotRef, Store, Thunk, Uniform, Uninit, _unique)
 
 
@@ -794,7 +794,7 @@ class Evaluator:
                 body, env.child({t: ti, name: RecView(name, carry, K)}))), carry)
             return jnp.concatenate([carry[1:], v[None]]), v
 
-        _, rest = jax.lax.scan(step, carry0, jnp.arange(K, T))
+        _, rest = _prelude.scan_(step, carry0, K, T, SubscriptError)
         return jnp.concatenate([carry0, rest])
 
     def mutual_recurrence(self, names: tuple, groups: dict, env: Env) -> dict:
@@ -887,7 +887,7 @@ class Evaluator:
             new = {m: jnp.concatenate([carry[m][1:], outs[m][None]]) for m in names}
             return new, outs
 
-        _, rest = jax.lax.scan(step, carry0, jnp.arange(Kk, T))
+        _, rest = _prelude.scan_(step, carry0, Kk, T, SubscriptError)
         return {m: jnp.concatenate([carry0[m], rest[m]]) for m in names}
 
     def selection_recurrence(self, name, t, body, env, carry0, K, explicit=None,
@@ -946,7 +946,7 @@ class Evaluator:
                 v = jnp.asarray(self.value(v), dtype=jnp.float64)
             return jnp.concatenate([carry[1:], v[None]]), v
 
-        _, rest = jax.lax.scan(step, carry0, jnp.arange(K, T))
+        _, rest = _prelude.scan_(step, carry0, K, T, SubscriptError)
         return jnp.concatenate([carry0, rest])
 
     def draw_key(self, site: int = 0):
@@ -1449,20 +1449,8 @@ class Evaluator:
             if poison(v):
                 return UNKNOWN
             if isinstance(v, Range):                 # A[0..3]: rows 0 to 3 inclusive
-                lo_i, hi_i = int(np.asarray(v.lo)), int(np.asarray(v.hi))
-                if lo_i < -b.shape[k] or hi_i >= b.shape[k]:
-                    raise SelError(f"{src(node)}: the slice {lo_i}..{hi_i} runs past "
-                                   f"axis {k}, which has {b.shape[k]} entries")
-                # normalise negative bounds first: v[-3..-1] is the last three
-                # entries, and slice(-3, -1 + 1) would be empty (SEL-14)
-                if lo_i < 0:
-                    lo_i += b.shape[k]
-                if hi_i < 0:
-                    hi_i += b.shape[k]
-                if hi_i < lo_i:
-                    raise SelError(f"{src(node)}: the slice runs backwards -- it covers "
-                                   f"rows {lo_i} to {hi_i} of axis {k}")
-                out.append(slice(lo_i, hi_i + 1))
+                out.append(_prelude.Span(np.asarray(v.lo), np.asarray(v.hi))
+                           .cut(b.shape[k], k, src(node), SubscriptError))
                 continue
             # a subscript is a whole number. A real one used to be cut to its
             # whole part without a word (v[u[k]] with u = 0.5 read v[0], and
@@ -1474,13 +1462,8 @@ class Evaluator:
                     raise SelError(f"{src(node)}: a subscript must be a whole number, and "
                                    f"{src(arg)} is real; write floor({src(arg)}) to round it down")
                 v = int(v) if is_number(v) else jnp.asarray(v).astype(jnp.int32)
-            # a concrete index past the end would silently clamp (JAX gather
-            # semantics); raise instead. Traced indices stay unchecked.
-            if is_number(v) or (not isinstance(v, jax.core.Tracer) and jnp.ndim(v) == 0):
-                vi = int(np.asarray(v))
-                if vi >= b.shape[k] or vi < -b.shape[k]:
-                    raise SelError(f"{src(node)}: index {vi} is out of bounds for "
-                                   f"axis {k}, which has {b.shape[k]} entries")
+            # an index past the end would silently clamp (JAX gather semantics)
+            _prelude.within(v, b.shape[k], k, src(node), self.whole_tree(node.args[k], env), SubscriptError)
             out.append(v if is_number(v) else jnp.asarray(v).astype(jnp.int32))
         return b[tuple(out)]
 
@@ -1583,7 +1566,7 @@ class Evaluator:
                 raise SelError(f"{src(body)} must be a tensor for every index")
             return jnp.asarray(v)
 
-        return rep, sizes, grid_vmap(f, sizes)
+        return rep, sizes, _prelude.judged_(lambda: grid_vmap(f, sizes), SubscriptError)
 
     def free_indices(self, expr, env: Env) -> tuple:
         """Names used only as indices and bound nowhere: the 'for all' indices of a constraint."""
@@ -1698,8 +1681,8 @@ class Evaluator:
                 key = jax.random.fold_in(self.noise_key(f"batch|{src(body)}"), 1217)
                 idx = _sample_rows(dist, key, int(self.measure))
                 if int(self.measure) > self.chunk:
-                    return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: per_row(k, *_take_rows(dist, k))), idx,
-                                                batch_size=self.chunk), axis=0)
+                    return jnp.mean(_prelude.in_chunks(lambda k: per_row(k, *_take_rows(dist, k)),
+                                                       idx, self.chunk, SubscriptError), axis=0)
             else:
                 if dist.n >= _INT32_LIMIT:
                     raise SelError(f"data set has {dist.n:,} rows (>= 2^31): "
@@ -1708,8 +1691,8 @@ class Evaluator:
                                    "many rows each training step reads")
                 idx = jnp.arange(dist.n)
                 if dist.n > CHUNK_ROWS:      # bound memory: chunks, recomputed in the backward pass
-                    return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: per_row(k, *_take_rows(dist, k))), idx,
-                                                batch_size=self.chunk), axis=0)
+                    return jnp.mean(_prelude.in_chunks(lambda k: per_row(k, *_take_rows(dist, k)),
+                                                       idx, self.chunk, SubscriptError), axis=0)
             return jnp.mean(jax.vmap(per_row)(idx, *_take_rows(dist, idx)), axis=0)
 
         if isinstance(dist, Discrete):

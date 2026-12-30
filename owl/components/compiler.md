@@ -33,7 +33,7 @@ depends on:
 
 - generated modules never import `sel` at runtime
 - parameter initialization, minibatch sampling, and Gaussian draws derive deterministic RNG keys from identical CRC-tagged context paths so compiled outputs match `Program.run` within `1e-12` to `1e-15`, including stochastic training
-- plain definitions evaluate bit for bit as in the interpreter, as all but one of those that compile and run in `conformance/suite.json` do [partial: a slice with a negative end compiles to an empty array, as `c = v[-3..-1]` in `values/indexing` does, and an explicit range that a shifted index overruns (`a[i: 0..2] = v[i+1]` on 3 entries) repeats the last entry instead of raising]
+- plain definitions evaluate bit for bit as in the interpreter, as all but one of those that compile and run in `conformance/suite.json` do
 - unconstrained solves by the same method take the interpreter's steps
 - a compiled solve by a deterministic method reports `converged: True` only where the gradient test passed, the constraints hold and a saddle was ruled out; `False` where a test failed; and `None`, with a note saying why, where a saddle could not be ruled out: a non-smooth objective, `float32`, more than 2,048 unknowns, or a curvature that could not be computed
 - a tight constraint or bound with no multiplier blocks one side only: the search for a way down covers the cone it leaves, exactly while there are few such constraints, and a compiled constrained solve goes on from a saddle as the interpreter does

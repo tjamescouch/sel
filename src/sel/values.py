@@ -93,6 +93,11 @@ class SelError(Exception):
     """A runtime error in a Selection Calculus program."""
 
 
+class SubscriptError(SelError):
+    """A subscript outside its axis: never swallowed where other errors in a
+    look around an answer are."""
+
+
 # ---------------------------------------------------------------- discovery markers
 
 class _Unknown:

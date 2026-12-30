@@ -65,7 +65,7 @@ SPECIAL_CALLS = {"par", "zeros", "ones", "logspace", "linspace", "windows", "voc
                  "corpus"}
 PRELUDE_NAMES = {"jax", "jnp", "np", "math", "itertools", "contextlib", "ravel_pytree", "Ctx", "ap",
                  "contract", "pow_", "div_", "sub_", "is_whole_", "norm2", "xent", "layer_norm", "entropy", "topk", "concat",
-                 "grid", "reduce_over", "vmin", "vmax", "floor_", "rng", "rngstep", "_rng_word", "carry_", "next_", "reshape_", "length", "logdet",
+                 "grid", "reduce_over", "ck", "scan_", "Span", "ranged", "judged_", "within", "vmin", "vmax", "floor_", "rng", "rngstep", "_rng_word", "carry_", "next_", "reshape_", "length", "logdet",
                  "lift", "par", "solve_implicit", "solve_kkt", "solve_eq", "rule_solve",
                  "rule_unrolled", "grad_converged",
                  "cheb_fn", "clenshaw", "integrate_box", "gda_scan", "solve_al",
@@ -609,7 +609,7 @@ class Compiler:
                 if vi is not None and (vi >= shp[axis] or vi < -shp[axis]):
                     raise CompileError(f"{src(e)}: index {vi} is out of bounds for axis "
                                        f"{axis}, which has {shp[axis]} entries")
-        parts, items = [], []
+        parts, items, trees = [], [], []
         for a in e.args:
             if isinstance(a, N.All):
                 parts.append(":")
@@ -617,18 +617,22 @@ class Compiler:
             elif isinstance(a, N.BinOp) and a.op == "..":
                 lo, hi = self.expr(a.left, sc), self.expr(a.right, sc)
                 parts.append(f"{lo}:{hi} + 1")
-                items.append(f"slice({lo}, {hi} + 1)")
+                items.append(f"Span({lo}, {hi})")
             else:
                 py = self.expr(a, sc)
                 if not (isinstance(a, N.Num) and a.text.isdigit()):
                     py = f"sub_({py}, {self.whole_by_floor(a, sc)}, {src(a)!r}, {src(e)!r})"
                 parts.append(py)
                 items.append(parts[-1])
+            tree = "None" if isinstance(a, N.All) or ".." in getattr(a, "op", "") \
+                else self.whole_tree(a, sc)
+            trees.append(tree)
         if self.kind(e.base, sc) in ("corpus", "data", "windows"):
             return f"{self.paren(e.base, base)}[{', '.join(parts)}]"
         # checked at trace time, where shapes are static and a concrete index
         # can be refused exactly as the interpreter refuses it (SEL-22)
-        return f"ck({self.paren(e.base, base)}, ({', '.join(items)},), {src(e)!r})"
+        known = "" if all(t == "None" or t.isdigit() for t in trees) else f", ({', '.join(trees)},)"
+        return f"ck({self.paren(e.base, base)}, ({', '.join(items)},), {src(e)!r}{known})"
 
     def x_Deriv(self, e, sc):
         return f"deriv({self.expr(e.expr, sc)})"
@@ -701,10 +705,7 @@ class Compiler:
                 bound_inside |= {d.name for d in n.defs}
         out = []
         for var in names:
-            if fixed and var in fixed:
-                out.append(fixed[var])
-                continue
-            lo, his = 0, []
+            lo, his, reads = 0, [], []
             for n in walk(body):
                 if not isinstance(n, N.Index) or not isinstance(n.base, N.Name):
                     continue
@@ -720,9 +721,21 @@ class Compiler:
                     if off is None:
                         continue
                     base = self.expr(n.base, sc)
+                    reads.append(f"({base}.shape[{axis}], {off})")
                     lo = max(lo, -off)
                     his.append((off, f"{base}.shape[{axis}]" + (f" - {off}" if off > 0 else
                                                                 f" + {-off}" if off < 0 else "")))
+            if fixed and var in fixed:
+                # its own range, checked against what it indexes, as the
+                # interpreter's Probe does: v[i+1] over i: 0..len(v)-1 overruns
+                flo, fhi = fixed[var]
+                if reads:
+                    both = self.tmp("range")
+                    self.emit(f"{both} = ranged({var!r}, {flo}, {fhi}, "
+                              f"[{', '.join(dict.fromkeys(reads))}], {src(body)!r})")
+                    flo, fhi = 0 if flo == 0 else f"{both}[0]", f"{both}[1]"
+                out.append((flo, fhi))
+                continue
             if not his:
                 raise CompileError(f"cannot tell the range of index '{var}' in {src(body)}")
             # the interpreter's rule (Probe.check): unequal plain lengths are
@@ -1170,8 +1183,8 @@ class Compiler:
         self.block.lines.extend(fb.lines)
 
         rest = {m: self.tmp("rest") for m in names}
-        self.emit(f"_, ({', '.join(rest[m] for m in names)}) = jax.lax.scan({step}, "
-                  f"({', '.join(carry0[m] for m in names)}), jnp.arange({Kk}, {T}))")
+        self.emit(f"_, ({', '.join(rest[m] for m in names)}) = scan_({step}, "
+                  f"({', '.join(carry0[m] for m in names)}), {Kk}, {T})")
         for m in names:
             py = self.py(m)
             self.emit(f"{py} = jnp.concatenate([{carry0[m]}, {rest[m]}])")
@@ -1204,9 +1217,10 @@ class Compiler:
         fb = self.block
         self.block = outer
         self.block.lines.extend(fb.lines)
-        self.emit(f"    v = next_({code}, {carry})")
-        self.emit(f"    return jnp.concatenate([{carry}[1:], v[None]]), v")
-        self.emit(f"_, {py}_rest = jax.lax.scan({step}, {carry0}, jnp.arange({K}, {hi}))")
+        v = self.tmp("v")                   # not `v`: the equation may read a tensor of that name
+        self.emit(f"    {v} = next_({code}, {carry})")
+        self.emit(f"    return jnp.concatenate([{carry}[1:], {v}[None]]), {v}")
+        self.emit(f"_, {py}_rest = scan_({step}, {carry0}, {K}, {hi})")
         self.emit(f"{py} = jnp.concatenate([{carry0}, {py}_rest])")
 
     # ------------------------------------------------------------------ selections
@@ -1662,7 +1676,7 @@ class Compiler:
         self.emit(f"    v = x.reshape(shape)")
         self.emit(f"    return jnp.concatenate([carry[1:], v[None]]), v")
         T = self.bindin_range(gi, sc)[1] if isinstance(gi, N.BindIn) else K + int(plan.iterations)
-        self.emit(f"_, rest = jax.lax.scan({step_py}, carry0, jnp.arange({K}, {T}))")
+        self.emit(f"_, rest = scan_({step_py}, carry0, {K}, {T})")
         self.emit(f"return jnp.concatenate([carry0, rest])")
         fb = self.block
         self.block = outer

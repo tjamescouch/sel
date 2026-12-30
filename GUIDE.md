@@ -169,12 +169,12 @@ rnn(n, h) ? Wh[h, h], Wx[h, n] = \xs. s
 
 Offsets (`x[t+1]`, `s[t-1]`) narrow an index's range to where they are defined.
 
-A constant index past the end is an error, and so is a slice that runs past
-either wall (`v[-3..-1]` means the last three entries). A *computed* index --
-`v[idx[i]]`, or anything only known under `vmap` -- is not checked: out of
-range it clamps to the nearest valid entry (JAX gather semantics). Keep
-computed indices in range yourself, e.g. with `clip`. The language is meant to
-raise an error here instead; see [the evaluator spec](owl/components/evaluator.md).
+An index past the end is an error, and so is a slice that runs past either
+wall (`v[-3..-1]` means the last three entries). This holds for a *computed*
+index too (`v[2 i]`, `v[idx[i]]`), compiled or not. It holds inside
+`select(c, a, b)`, which evaluates both sides: to stop at the end, say so in
+the subscript, `v[clip(i + 1, 0, len(v) - 1)]`. A solve checks the subscripts
+at its answer, because the ones that depend on an unknown move on the way.
 
 A recurrence (or pointwise definition) that indexes no tensor gives its range
 explicitly, the same `i: a..b` form reductions use -- no dummy tensor of zeros:

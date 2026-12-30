@@ -466,6 +466,54 @@
    ]
   },
   {
+   "id": "refusal/computed-index-out-of-range",
+   "tags": [
+    "refusal",
+    "computed indices",
+    "index arrays",
+    "recurrences"
+   ],
+   "source": "-- tags: refusal, computed indices, index arrays, recurrences\n-- expect a refused\n-- expect b refused\n-- expect c refused\n-- expect d refused\n-- expect e refused\n-- expect f refused\n-- expect g refused\n-- expect s refused\n-- expect r refused\nv = [1.0, 2.0, 3.0]\nidx = [0, 1, 5]\nlow = [0, -4]\na[i: 0..2] = v[2 i]\nb[i: 0..2] = v[idx[i]]\nc = v[low]\nd[i: 0..2] = v[i + 1]\ne[i: 0..1] = v[i - 1]\nf[i: 0..2] = +[j: 0..2] v[i + j]\ng[i] = v[i] v[3 - i]\ns[0] = 0.0\ns[t: 0..3] = s[t - 1] + v[2 t]\nr = @[x: R] (x - 1)^2 + +[i: 0..2] v[2 i]\n",
+   "checks": [
+    {
+     "kind": "refused",
+     "name": "a"
+    },
+    {
+     "kind": "refused",
+     "name": "b"
+    },
+    {
+     "kind": "refused",
+     "name": "c"
+    },
+    {
+     "kind": "refused",
+     "name": "d"
+    },
+    {
+     "kind": "refused",
+     "name": "e"
+    },
+    {
+     "kind": "refused",
+     "name": "f"
+    },
+    {
+     "kind": "refused",
+     "name": "g"
+    },
+    {
+     "kind": "refused",
+     "name": "s"
+    },
+    {
+     "kind": "refused",
+     "name": "r"
+    }
+   ]
+  },
+  {
    "id": "refusal/cyclic-definition",
    "tags": [
     "refusal",
@@ -1901,6 +1949,129 @@
       1.0,
       0.0,
       0.0
+     ],
+     "from": "stated"
+    }
+   ]
+  },
+  {
+   "id": "values/computed-indices",
+   "tags": [
+    "computed indices",
+    "index arrays",
+    "negative indices",
+    "slices",
+    "recurrences"
+   ],
+   "source": "-- tags: computed indices, index arrays, negative indices, slices, recurrences\n-- expect a = [1.0, 3.0] within 0\n-- expect b = [3.0, 1.0, 3.0] within 0\n-- expect c = [3.0, 1.0] within 0\n-- expect d = [3.0, 5.0] within 0\n-- expect e = [3.0, 2.0, 1.0] within 0\n-- expect s = [0.0, 3.0, 5.0] within 0\n-- expect g = [2.0, 3.0] within 0\n-- expect H = [[2.0, 3.0], [5.0, 6.0]] within 0\nv = [1.0, 2.0, 3.0]\nidx = [2, 0, -1]\nA = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]\na[i: 0..1] = v[2 i]\nb[i: 0..2] = v[idx[i]]\nc = v[[-1, 0]]\nd[i: 0..1] = +[j: 0..1] v[i + j]\ne[i: 0..2] = v[2 - i]\ns[0] = 0.0\ns[t: 0..2] = s[t - 1] + v[mod(2 t, 3)]\ng = v[1..-1]\nH = A[:, -2..-1]\n",
+   "checks": [
+    {
+     "kind": "value",
+     "name": "a",
+     "shape": [
+      2
+     ],
+     "atol": 0.0,
+     "value": [
+      1.0,
+      3.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "b",
+     "shape": [
+      3
+     ],
+     "atol": 0.0,
+     "value": [
+      3.0,
+      1.0,
+      3.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "c",
+     "shape": [
+      2
+     ],
+     "atol": 0.0,
+     "value": [
+      3.0,
+      1.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "d",
+     "shape": [
+      2
+     ],
+     "atol": 0.0,
+     "value": [
+      3.0,
+      5.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "e",
+     "shape": [
+      3
+     ],
+     "atol": 0.0,
+     "value": [
+      3.0,
+      2.0,
+      1.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "s",
+     "shape": [
+      3
+     ],
+     "atol": 0.0,
+     "value": [
+      0.0,
+      3.0,
+      5.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "g",
+     "shape": [
+      2
+     ],
+     "atol": 0.0,
+     "value": [
+      2.0,
+      3.0
+     ],
+     "from": "stated"
+    },
+    {
+     "kind": "value",
+     "name": "H",
+     "shape": [
+      2,
+      2
+     ],
+     "atol": 0.0,
+     "value": [
+      2.0,
+      3.0,
+      5.0,
+      6.0
      ],
      "from": "stated"
     }
