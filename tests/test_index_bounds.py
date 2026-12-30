@@ -146,3 +146,12 @@ def test_a_solve_through_a_recurrence(run):
 def test_a_solve_through_a_recurrence_that_overruns(run, error):
     with pytest.raises(error, match=re.escape("u[2 (t - 1)]")):
         run(LOOP.format("2 (t - 1)"))
+
+
+def test_a_subscript_in_an_inner_objective_nobody_reads_the_value_of():
+    """The outer objective uses where the inner minimum is, not its value, so
+    nothing it computes depends on v[2 i]; some versions of JAX drop it."""
+    src = HEAD + "g(x) = @[z: R] (z - x)^2 + +[i: 0..2] v[2 i]\na = @[x: R] (g(x) - 1)^2\n"
+    for via in ("newton", "lbfgs", "adam(0.1, 20)"):
+        with pytest.raises(SelError, match=re.escape("v[2 i]")):
+            interpreted(src + f"a via {via}\n")

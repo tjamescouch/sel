@@ -12,7 +12,7 @@ from .. import _maps, _prelude
 from .. import nodes as N
 from .._prelude import SADDLE_DENSE_MAX, SEARCHED_NOTE, UNCHECKED_NOTE, flat_tail, gradient_and_hessian, second_order  # single-sourced: the compiler inlines the same code
 from ..evaluator import Let, group_defs, poison, push_where, src, walk
-from ..values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, Fn, Range, SelError,
+from ..values import (PRECISION, UNKNOWN, ChebConst, ChebFn, ChebNFn, Closure, Fn, Range, SelError, SubscriptError,
                      Selection, Slot, SlotRef, Thunk, Uninit, Witness, precision_scope)
 from .eigen import eigen_note, eigen_solve
 from .plan import EIGEN_METHODS, FREE_METHODS, GRADIENT_METHODS, Plan, SADDLE_METHODS, STOCHASTIC, describe, strategy_plan
@@ -180,7 +180,7 @@ def solve_saddle(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         x, y, mx, vx, my, vy = step(x, y, mx, vx, my, vy, float(t), jax.random.fold_in(base, t))
     gnx, gny = float(jnp.linalg.norm(gx(x, y))), float(jnp.linalg.norm(gy(x, y)))
     fx = float(jax.jit(f)(x, y))
-    _prelude.all_within(mark, lambda: f(x, y), SelError)
+    _prelude.all_within(mark, lambda: f(x, y), SubscriptError)
     for s, v in zip(xs, ux(x)):
         ev.store.values[s.id] = v
     for s, v in zip(ys, uy(y)):
@@ -874,7 +874,7 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
     # answer, before it is stored
     with ev.mode(measure=plan.measure if method in STOCHASTIC else None):
         at = jnp.asarray(x, dtype=jnp.float64)
-        _prelude.all_within(mark, lambda: (F(at), RES(at)), SelError)
+        _prelude.all_within(mark, lambda: (F(at), RES(at)), SubscriptError)
 
     # 5. commit and report
     for s, v in zip(decision, unravel(jnp.asarray(x))):
@@ -888,6 +888,8 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
         try:
             with ev.mode(inner_log=log):
                 F(jnp.asarray(x), tracing=False)
+        except SubscriptError:
+            raise       # an inner objective nobody reads the value of can hide one
         except Exception:
             pass        # best-effort: e.g. an inner selection under a vmapped expectation
         seen = set()
@@ -948,6 +950,8 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
             and method not in STOCHASTIC and np.isfinite(fx)):
         try:
             fe = float(F(jnp.asarray(x), tracing=False))
+        except SubscriptError:
+            raise
         except Exception:
             fe = fx
         if abs(fe - fx) > PRECISION.grad_tol * (1.0 + abs(fe)):
