@@ -1006,8 +1006,9 @@ V_k(i)=\min\big(V_{k-1}(i),\ c_i+\min_{j\sim i}V_{k-1}(j)\big)\qquad\qquad\max_{
 
 ```sel
 V[k: 0..K] = min(V[k-1], c + near(V[k-1]))
-field = @+[u: [n, n]] mean(u - u[gi, gj])
-  st u - up(u) <= c, u - dn(u) <= c, u - lf(u) <= c, u - rt(u) <= c
+field = @+[u: [n, n]] mean(v)
+  st v - up(v) <= c, v - dn(v) <= c, v - lf(v) <= c, v - rt(v) <= c
+  where v = u * M
 ```
 
 ---
