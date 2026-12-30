@@ -124,3 +124,25 @@ def test_a_recurrence_may_read_a_tensor_called_v():
     """The generated step had a local of that name."""
     src = HEAD + "a[0] = 1.0\na[t: 0..2] = a[t-1] + v[t]\n"
     assert np.array_equal(compiled(src), [1, 3, 6]) and np.array_equal(interpreted(src), [1, 3, 6])
+
+
+LOOP = """cost(u) = x[3]^2 + 0.1 (u . u)
+  where x[t: 0..3] = 0.9 x[t-1] + u[{}]
+        x[0] = 1
+a = @[u: [3]] cost(u)
+"""
+
+
+@pytest.mark.parametrize("run", [interpreted, compiled])
+def test_a_solve_through_a_recurrence(run):
+    got = run(LOOP.format("t - 1"))
+    u = got["u"] if run is interpreted else got[0]["u"]
+    # linear-quadratic: u = -g (0.729 + g.u) / 0.1, with g the weight of each step
+    g = np.array([0.81, 0.9, 1.0])
+    np.testing.assert_allclose(u, -0.729 * g / (0.1 + g @ g), atol=1e-9)
+
+
+@pytest.mark.parametrize("run,error", [(interpreted, SelError), (compiled, IndexError)])
+def test_a_solve_through_a_recurrence_that_overruns(run, error):
+    with pytest.raises(error, match=re.escape("u[t]")):
+        run(LOOP.format("t"))

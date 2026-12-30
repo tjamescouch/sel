@@ -271,8 +271,9 @@ def judged_(run, error=IndexError, args=()):
     return out
 
 
-def scan_(step, carry, ts, error=IndexError):
-    """jax.lax.scan over the whole numbers ts, which subscripts are judged by."""
+def scan_(step, carry, start, stop, error=IndexError):
+    """jax.lax.scan over start..stop-1, which subscripts are judged by."""
+    ts = np.arange(start, stop)         # numpy: under a jit, jnp.arange is a tracer
     lo, hi = (int(ts[0]), int(ts[-1]) + 1) if len(ts) else (0, 0)
     noted = _noting_index(lambda t, c: step(c, t), lo, hi)
     return judged_(lambda c0, ts: jax.lax.scan(lambda c, t: noted(t, c), c0, ts), error,

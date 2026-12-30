@@ -1184,7 +1184,7 @@ class Compiler:
 
         rest = {m: self.tmp("rest") for m in names}
         self.emit(f"_, ({', '.join(rest[m] for m in names)}) = scan_({step}, "
-                  f"({', '.join(carry0[m] for m in names)}), jnp.arange({Kk}, {T}))")
+                  f"({', '.join(carry0[m] for m in names)}), {Kk}, {T})")
         for m in names:
             py = self.py(m)
             self.emit(f"{py} = jnp.concatenate([{carry0[m]}, {rest[m]}])")
@@ -1220,7 +1220,7 @@ class Compiler:
         v = self.tmp("v")                   # not `v`: the equation may read a tensor of that name
         self.emit(f"    {v} = next_({code}, {carry})")
         self.emit(f"    return jnp.concatenate([{carry}[1:], {v}[None]]), {v}")
-        self.emit(f"_, {py}_rest = scan_({step}, {carry0}, jnp.arange({K}, {hi}))")
+        self.emit(f"_, {py}_rest = scan_({step}, {carry0}, {K}, {hi})")
         self.emit(f"{py} = jnp.concatenate([{carry0}, {py}_rest])")
 
     # ------------------------------------------------------------------ selections
@@ -1676,7 +1676,7 @@ class Compiler:
         self.emit(f"    v = x.reshape(shape)")
         self.emit(f"    return jnp.concatenate([carry[1:], v[None]]), v")
         T = self.bindin_range(gi, sc)[1] if isinstance(gi, N.BindIn) else K + int(plan.iterations)
-        self.emit(f"_, rest = scan_({step_py}, carry0, jnp.arange({K}, {T}))")
+        self.emit(f"_, rest = scan_({step_py}, carry0, {K}, {T})")
         self.emit(f"return jnp.concatenate([carry0, rest])")
         fb = self.block
         self.block = outer

@@ -794,7 +794,7 @@ class Evaluator:
                 body, env.child({t: ti, name: RecView(name, carry, K)}))), carry)
             return jnp.concatenate([carry[1:], v[None]]), v
 
-        _, rest = _prelude.scan_(step, carry0, np.arange(K, T), SelError)
+        _, rest = _prelude.scan_(step, carry0, K, T, SelError)
         return jnp.concatenate([carry0, rest])
 
     def mutual_recurrence(self, names: tuple, groups: dict, env: Env) -> dict:
@@ -887,7 +887,7 @@ class Evaluator:
             new = {m: jnp.concatenate([carry[m][1:], outs[m][None]]) for m in names}
             return new, outs
 
-        _, rest = _prelude.scan_(step, carry0, np.arange(Kk, T), SelError)
+        _, rest = _prelude.scan_(step, carry0, Kk, T, SelError)
         return {m: jnp.concatenate([carry0[m], rest[m]]) for m in names}
 
     def selection_recurrence(self, name, t, body, env, carry0, K, explicit=None,
@@ -946,7 +946,7 @@ class Evaluator:
                 v = jnp.asarray(self.value(v), dtype=jnp.float64)
             return jnp.concatenate([carry[1:], v[None]]), v
 
-        _, rest = _prelude.scan_(step, carry0, np.arange(K, T), SelError)
+        _, rest = _prelude.scan_(step, carry0, K, T, SelError)
         return jnp.concatenate([carry0, rest])
 
     def draw_key(self, site: int = 0):
