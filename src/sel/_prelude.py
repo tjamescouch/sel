@@ -1207,7 +1207,42 @@ def solve_eq(f, ceq, x0):
                "grad_norm": res, "violation": viol}
 
 
-def gda_scan(f, x0, y0, lr, steps):
+def each_player(f, x, y):
+    """Is a game's level point (x, y) one neither player would leave: f(., y)
+    at a minimum in x and f(x, .) at a maximum in y? (verdict, note), the
+    verdict True, False, or None where the look could not decide.
+
+    The gradient that is left there is a tolerance, not a slope to follow, so
+    each player is asked about f less its linear part: in x . y neither has
+    curvature, and the origin is the answer."""
+    scale = 1.0 + abs(float(f(x, y)))
+    sides = ((lambda z: f(z, y), x, "first", "minimum"), (lambda z: -f(x, z), y, "second", "maximum"))
+    searched = False
+    for g, at, who, what in sides:
+        shape, at = jnp.shape(at), jnp.ravel(jnp.asarray(at, dtype=jnp.float64))
+        row = lambda z, g=g, shape=shape: g(z.reshape(shape))
+        slope = jax.grad(row)(at)
+        level = jax.jit(lambda z, row=row, at=at, slope=slope: row(z) - slope @ (z - at))
+        note = (f"the gradient vanishes but the {who} player's choice is not a {what}: with the "
+                "other's held, a move from here is better -- try another start")
+        if at.size > SADDLE_DENSE_MAX:
+            H, searched = None, True
+            if escape_direction(level, at) is not None:
+                return False, note
+        else:
+            H = np.asarray(_dense_hessian(level)(at))
+            if not np.all(np.isfinite(H)):
+                return None, UNCHECKED_NOTE.format("")
+            lam = np.linalg.eigvalsh(0.5 * (H + H.T))
+            if lam[0] < -max(1e-5 * float(np.max(np.abs(lam))), 1e-10 * scale):
+                return False, note
+        hit = lower_point(lambda z: float(level(jnp.asarray(z))), None, np.asarray(at), hessian=H)
+        if hit is not None and hit[2] - hit[1] > 1e-12 * scale:
+            return False, note
+    return (None, SEARCHED_NOTE.format("")) if searched else (True, "")
+
+
+def gda_scan(f, x0, y0, lr, steps, kinks=()):
     """A min-max game: alternating gradient descent-ascent as one lax.scan
     (the minimiser moves first, the maximiser responds -- the interpreter's
     update order exactly)."""
@@ -1224,9 +1259,18 @@ def gda_scan(f, x0, y0, lr, steps):
         jnp.asarray(x0, dtype=jnp.float64), jnp.asarray(y0, dtype=jnp.float64)))
     gn = float(max(jnp.linalg.norm(gx(x, y)), jnp.linalg.norm(gy(x, y))))
     all_within(mark, lambda: f(x, y))
-    return x, y, {"method": "gda", "iterations": int(steps),
-                  "converged": gn <= 1e-6 * (1.0 + abs(float(f(x, y)))) or None,
-                  "grad_norm": gn}
+    info = {"method": "gda", "iterations": int(steps),
+            "converged": gn <= 1e-6 * (1.0 + abs(float(f(x, y)))) or None,
+            "grad_norm": gn, "caveats": []}
+    if kinks:
+        info["caveats"].append("non-smooth objective under a gradient method")
+        info["converged"], info["note"] = None, KINK_NOTE.format(", ".join(kinks))
+    elif info["converged"]:
+        info["converged"], info["note"] = (each_player(f, x, y) if jax.config.jax_enable_x64
+                                           else (None, UNCHECKED_NOTE.format("")))
+        if info["converged"] is None:
+            info["caveats"].append("saddle check skipped")
+    return x, y, info
 
 
 def solve_al(f, res_eq, res_ineq, x0, inner="newton", outer=25):
@@ -1813,12 +1857,14 @@ def lower_point(f, residuals, x, *, hessian=None, seed=0, eps=np.finfo(np.float6
     vals = np.asarray(vals)
     spread = float(np.max(vals) - min(float(np.min(vals)), fx))
     # a lower point counts only if the objective keeps going down on the way
-    # there: a probe that jumped a hill into the next basin refutes nothing
+    # there: a probe that jumped a hill into the next basin refutes nothing. A
+    # rise under a hundredth of the drop is no hill: next to a near-inflection
+    # the minimum can be that shallow, and the point is not worth certifying
     for j in np.argsort(vals)[:20]:
         drop = fx - float(vals[j])
         if not (drop > DROP_REL * spread and drop > ROUNDING * eps * abs(fx)):
             break                       # sorted: no lower candidate is left
-        z, slack = pts[j], 1e-3 * drop
+        z, slack = pts[j], 1e-2 * drop
         path = ([fx] + [float(f(x + t * (z - x)))
                         for t in (0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875)] + [float(vals[j])])
         if all(b <= a + slack for a, b in zip(path, path[1:])):

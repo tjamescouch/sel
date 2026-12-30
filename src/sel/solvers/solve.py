@@ -107,6 +107,24 @@ def solve_saddle(ev, sel: Selection, plan: Plan, label: str) -> Witness:
                 ev.mode(tracing=True, step_key=key, batch=plan.batch if key is not None else None):
             return outer_sign * ev.scalar(ev.eval(inner.body, env3), label)
 
+    kinks = nonsmooth_parts(inner, ev, env3)
+
+    def verdict(converged, x, y):
+        """(converged, reason, note, caveats): a small gradient is not yet an
+        equilibrium; neither player may have a better move next to it."""
+        ok, note = None, _prelude.UNCHECKED_NOTE.format("")
+        if kinks:
+            return converged, None, "; " + _prelude.KINK_NOTE.format(", ".join(kinks)), \
+                ["non-smooth objective under a gradient method"]
+        if not converged:
+            return converged, None, "", []
+        if jax.config.jax_enable_x64:
+            ok, note = _prelude.each_player(f, x, y)
+        if ok is None:
+            return converged, None, "; " + note, ["saddle check skipped"]
+        return ok, None if ok else "a level point that is not an equilibrium", \
+            "" if ok else "; " + note, []
+
     method = plan.method or "gda"
     if method not in ("gda", "adam", "eg"):
         raise SelError(f"'{label}' is a min-max game; solve it with via gda(lr, steps), "
@@ -149,14 +167,15 @@ def solve_saddle(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         scale = 1.0 + abs(objective)
         picks = [jnp.asarray(values[g.name]) if g.kind == "var" else g.obj for g in o_groups]
         value = objective if node.kind in ("min", "max") else (picks[0] if len(picks) == 1 else tuple(picks))
-        eg_conv = grad_converged(max(gnx, gny), objective)
+        eg_conv, stop, more, caveats = verdict(grad_converged(max(gnx, gny), objective), x, y)
         return Witness(label=label, kind=node.kind, values=values, value=value, objective=objective,
                        violation=0.0, method=describe("extragradient", plan), iterations=it,
                        converged=eg_conv, grad_norm=max(gnx, gny),
-                       reason="gradient" if eg_conv else "iteration limit",
+                       reason=stop or ("gradient" if eg_conv else "iteration limit"),
+                       caveats=caveats,
                        note=("saddle point by extragradient (deterministic); the gradient norm "
                              "covers both players; for non-convex games this is a local "
-                             "equilibrium at best"))
+                             "equilibrium at best" + more))
 
     @jax.jit
     def step(x, y, mx, vx, my, vy, t, key):
@@ -196,14 +215,15 @@ def solve_saddle(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     scale = 1.0 + abs(objective)
     picks = [jnp.asarray(values[g.name]) if g.kind == "var" else g.obj for g in o_groups]
     value = objective if node.kind in ("min", "max") else (picks[0] if len(picks) == 1 else tuple(picks))
+    conv, stop, more, caveats = verdict((max(gnx, gny) <= PRECISION.grad_tol * scale) or None, x, y)
     return Witness(label=label, kind=node.kind, values=values, value=value, objective=objective,
                    violation=0.0, method=describe(method, plan), iterations=steps,
-                   converged=(max(gnx, gny) <= PRECISION.grad_tol * scale) or None, grad_norm=max(gnx, gny),
-                   reason="budget",
+                   converged=conv, grad_norm=max(gnx, gny),
+                   reason=stop or "budget", caveats=caveats,
                    note=("saddle point by alternating gradient descent-ascent with fresh noise"
                          + (f" and minibatches of {plan.batch}" if plan.batch else "")
                          + " each step; the gradient norm covers both players on the full data; "
-                         "for non-convex games this is a local equilibrium at best"))
+                         "for non-convex games this is a local equilibrium at best" + more))
 
 
 
