@@ -8,7 +8,7 @@ A* and Dijkstra appear as the independent references; they are fast ways of
 reaching the same field, not different answers.
 
 ```math
-V_k=\min\big(V_{k-1},\ c+\min_{\mathrm{nbrs}}V_{k-1}\big)\qquad\qquad\max_{v}\ \bar v\quad\text{s.t.}\quad v_i-v_j\le c\ \ (j\sim i)
+V_k(i)=\min\big(V_{k-1}(i),\ c_i+\min_{j\sim i}V_{k-1}(j)\big)\qquad\qquad\max_{v}\ \bar v\quad\text{s.t.}\quad v_i-v_j\le c_i\ \ (j\sim i),\quad v_{\mathrm{goal}}=0
 ```
 
 ```
@@ -16,6 +16,14 @@ python examples/files/paths/run.py          # a few seconds; writes paths.png
 ```
 
 <img src="paths.png" width="800" alt="Terrain with two walls, the cost-to-goal field from the argmax, and the cells A* and Dijkstra settle">
+
+```math
+\begin{aligned}
+V_k&=\min\big(V_{k-1},\ c+\mathrm{near}(V_{k-1})\big),\qquad k=0,\dots,K \\
+\mathrm{field}&=\arg\max_{u\in\mathbb R^{n\times n}}\ \mathrm{mean}(v),\qquad v=u\odot M \\
+&\qquad\text{s.t.}\quad v-\mathrm{up}(v)\le c,\ \ v-\mathrm{dn}(v)\le c,\ \ v-\mathrm{lf}(v)\le c,\ \ v-\mathrm{rt}(v)\le c
+\end{aligned}
+```
 
 ```sel
 V[k: 0..K] = min(V[k-1], c + near(V[k-1]))

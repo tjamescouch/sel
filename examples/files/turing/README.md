@@ -6,7 +6,11 @@ recurrences — the Laplacian is one matrix applied on each side — and runs
 as a single scan:
 
 ```math
-u_t=D_u\Delta u-uv^2+f(1-u),\quad v_t=D_v\Delta v+uv^2-(f{+}k)v;\qquad\min_{f,k\ge0}\ \sum_{ij}\big(u^{f,k}-u\big)^2+\big(v^{f,k}-v\big)^2\ \ \text{at }t=T_0{+}W
+\begin{aligned}
+U_t&=U_{t-1}+dt\,\big(D_u\,\Delta U_{t-1}-U_{t-1}V_{t-1}^2+f\,(1-U_{t-1})\big),\qquad\Delta U=A\,U+U A \\
+V_t&=V_{t-1}+dt\,\big(D_v\,\Delta V_{t-1}+U_{t-1}V_{t-1}^2-(f+k)\,V_{t-1}\big) \\
+\mathrm{fit}&=\arg\min_{f,k\ge0}\ \sum_{ij}\Big(\big(U^{f,k}_{W}-U_{T_0+W}\big)_{ij}^2+\big(V^{f,k}_{W}-V_{T_0+W}\big)_{ij}^2\Big),\qquad U^{f,k}_0=U_{T_0},\ \ V^{f,k}_0=V_{T_0}
+\end{aligned}
 ```
 
 ```
@@ -19,6 +23,10 @@ V[0] = V0
 `fit` is the inverse problem: given the pattern at step 2,000 and the
 pattern 25 steps later, recover the feed and kill rates by differentiating
 **through** the rollout:
+
+```math
+\mathrm{fit}=\arg\min_{\theta\in\mathbb R^2,\ \theta\ge0}\ \sum_i\sum_j\Big(\big(U^f_{W,i,j}-U_{T_0+W,i,j}\big)^2+\big(V^f_{W,i,j}-V_{T_0+W,i,j}\big)^2\Big)
+```
 
 ```
 fit = @[th: [2] >= 0] +[i] +[j] ((Uf[W, i, j] - U[T0 + W, i, j])^2
