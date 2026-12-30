@@ -13,7 +13,7 @@ solves continuous selections (`argmin`, `argmax`, `min`, `max`), equation system
 
 - select default solvers automatically (`newton` up to 400 unknowns or smooth unconstrained quadratics; `lbfgs` for larger problems, module weights, or box bounds)
 - optimize objectives via second-order and first-order solvers (`newton`, `lsq`, `lbfgs`, `adam`, `sgd`, `diloco`, custom `rule(step)`), derivative-free solvers (`grid`, `nelder`), chained schedules (`>>`), and multi-start `seeds 0..k`
-- enforce box bounds via L-BFGS-B [partial: only when `via lbfgs` is named; under the default solver `sel` sends bounds through the augmented Lagrangian, which can overshoot them by up to `viol_tol`, while `sel compile` uses L-BFGS-B], equality constraints via KKT / augmented Lagrangian, and general inequality constraints via augmented Lagrangian penalty escalation
+- enforce box bounds via L-BFGS-B [partial: only when the method is `lbfgs`, named or chosen by default above 400 unknowns; under `newton` `sel` sends bounds through the augmented Lagrangian, which can overshoot them by up to `viol_tol`, while `sel compile` uses L-BFGS-B], equality constraints via KKT / augmented Lagrangian, and general inequality constraints via augmented Lagrangian penalty escalation
 - solve pure equality systems via damped Gauss-Newton (`via root`), flagging non-isolated roots or infeasible residuals
 - solve quadratic Rayleigh-quotient and PDE variational forms with linear boundary conditions via dense generalized eigensolve (`via eigen`), returning the discrete spectrum
 - exploit sparse or block-structured Jacobian and Hessian graph coloring to scale second-order `newton`, `lsq`, `root`, and KKT `@` solves past $10^4$ coupled variables without $O(N^2)$ dense materialization [not-implemented: no sparsity is detected; `newton` forms dense Hessians up to 2,048 unknowns and takes matrix-free conjugate-gradient steps above, and `root` always forms a dense Jacobian]
@@ -40,7 +40,7 @@ depends on:
 ## invariants
 
 - `Witness.certified` is `True` if and only if `converged is True` and `caveats` is empty
-- `certified` is a local claim about the discretised problem: stationary to `grad_tol * (1 + |f|)` and never looser than `1e-3` in float64, feasible to `viol_tol`, and not seen to be a saddle; it never claims a global optimum
+- `certified` is a local claim about the discretised problem: stationary to `grad_tol * (1 + |f|)` or, where no descent is resolvable above the objective's own float64 noise, to `1e-4 * (1 + |f|)`, and never looser than `1e-3` in float64, feasible to `viol_tol`, and not seen to be a saddle; it never claims a global optimum
 - a `grid` or `nelder` answer is certified on the search ending at a feasible, finite point, with no gradient evidence
 - a `via root` answer is certified when every residual is within `viol_tol`, whether or not the root is isolated
 - multi-start runs that reach different answers do not affect `certified`; the number of distinct answers is always shown beside it [partial: a printed `Witness` gives the number only when it is above 1, and compiled solves neither count nor show it]

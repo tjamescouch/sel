@@ -1,6 +1,6 @@
 # compiler
 
-lowers `.sel` programs to standalone python modules that execute without importing `sel` at runtime and match interpreter results to machine precision [partial: constrained and bounded solves finish by different steps than the interpreter's; the worst difference measured is 1.9e-10].
+lowers `.sel` programs to standalone python modules that execute without importing `sel` at runtime and match interpreter results to machine precision [partial: constrained and bounded solves finish by different steps than the interpreter's; most differ by under `1e-9`, but a compiled solve can stop at a different point and still report `converged: True`: `f = @[x: [2]] x[0] x[1] st x[0]^2 + x[1]^2 <= 1, x[0] >= 0` gives -0.5 in `sel` and stops at the origin, objective 0, when compiled].
 
 ## state
 
@@ -33,7 +33,7 @@ depends on:
 
 - generated modules never import `sel` at runtime
 - parameter initialization, minibatch sampling, and Gaussian draws derive deterministic RNG keys from identical CRC-tagged context paths so compiled outputs match `Program.run` within `1e-12` to `1e-15`, including stochastic training
-- plain definitions evaluate bit for bit as in the interpreter, as all 153 that compile in `conformance/suite.json` do [partial: a slice with a negative end (`v[-2..-1]`) compiles to an empty array, and an explicit range that a shifted index overruns (`a[i: 0..2] = v[i+1]` on 3 entries) repeats the last entry instead of raising]
+- plain definitions evaluate bit for bit as in the interpreter, as all but one of those that compile and run in `conformance/suite.json` do [partial: a slice with a negative end compiles to an empty array, as `c = v[-3..-1]` in `values/indexing` does, and an explicit range that a shifted index overruns (`a[i: 0..2] = v[i+1]` on 3 entries) repeats the last entry instead of raising]
 - unconstrained solves by the same method take the interpreter's steps
 - a compiled solve reports `converged` and a note, and its record says when the interpreter would withhold a certificate [not-implemented: the record has no caveats, so a kinked objective reads `converged: True` with nothing about the kink]
-- `strict=True` raises `CompileError` on any uncompilable definition before writing output; `strict=False` emits explicit `NotImplementedError` stubs listed in the module docstring [partial: three constructs pass `strict=True` and then fail or mislead when run: calling a solved function by its selection's name (`g(0.5)`) raises `TypeError`, a selection that differentiates through a `via root` selection stops at a wrong point with `converged: False`, and cyclic definitions raise `RecursionError`]
+- `strict=True` raises `CompileError` on any uncompilable definition before writing output; `strict=False` emits explicit `NotImplementedError` stubs listed in the module docstring [partial: four constructs pass `strict=True` and then fail or mislead when run: calling a solved function by its selection's name (`g(0.5)`) raises `TypeError`, a selection that differentiates through a `via root` selection stops at a wrong point with `converged: False`, cyclic definitions and a recurrence without a base case raise `RecursionError`, and calling a number raises a bare `TypeError`]
