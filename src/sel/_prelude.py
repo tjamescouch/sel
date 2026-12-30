@@ -14,6 +14,7 @@ import jax.numpy as jnp
 import jax.scipy.optimize  # noqa: F401  (used by bfgs)
 import jax.scipy.sparse.linalg  # noqa: F401  (matrix-free newton)
 import numpy as np
+from jax.experimental import checkify
 from jax.flatten_util import ravel_pytree
 
 
@@ -202,6 +203,120 @@ def whole_bounds(tree):
     return None
 
 
+# ---- subscripts ---------------------------------------------------------------
+# JAX reads an index past the end as the last entry, silently. A subscript is
+# judged as early as it can be: from the range of the indices it is made of;
+# else from its values, where they exist (jax.vmap run eagerly carries them);
+# else, inside a jit or a scan, by a check that costs nothing there and is made
+# to speak by running the computation once more through checkify. `_LOOSE`
+# counts the subscripts left to that, so nothing is run twice without cause.
+_LOOSE = [0]
+
+
+def _known(v):
+    """The values behind v, batched or not, or None inside a jit or a scan."""
+    while isinstance(v, jax.core.Tracer):
+        inner = getattr(v, "val", None) if hasattr(v, "batch_dim") else getattr(v, "primal", None)
+        if inner is None or inner is v:
+            return None
+        v = inner
+    return np.asarray(v)
+
+
+def within(i, n, axis, where, tree=None, error=IndexError):
+    """Refuse the subscript i, a whole number or an array of them, unless it is
+    in -n .. n - 1. `tree` describes i for `whole_bounds`."""
+    span = whole_bounds(tree)
+    if span is not None and -n <= span[0] and span[1] < n:
+        return
+    says = "{}: index {} is out of bounds for axis {}, which has {} entries"
+    v = _known(i)
+    if v is not None:
+        bad = v[(v < -n) | (v >= n)]
+        if bad.size:
+            raise error(says.format(where, int(bad.flat[0]), axis, n))
+        return
+    _LOOSE[0] += 1
+    i = jnp.asarray(i)
+    ok = (i >= -n) & (i < n)
+    text = says.format(where.replace("{", "{{").replace("}", "}}"), "{i}", axis, n)
+    checkify.debug_check(jnp.all(ok), text, i=jnp.ravel(i)[jnp.argmin(jnp.ravel(ok))] if i.size else 0)
+
+
+def all_within(mark, run, error=IndexError, args=()):
+    """After run(*args) has been computed: raise if a subscript in it was out of
+    range. `mark` is `_LOOSE[0]` from before; if it has not moved, every
+    subscript was judged on the way."""
+    if _LOOSE[0] == mark or isinstance(jnp.zeros(()), jax.core.Tracer):
+        return                                  # inside a jit the caller judges
+
+    def once(*a):                               # returned, or a scan whose result nobody reads is dropped
+        return [leaf for leaf in jax.tree_util.tree_leaves(run(*a)) if isinstance(leaf, jax.Array)]
+
+    err, _ = jax.jit(checkify.checkify(once, errors=checkify.user_checks))(*args)
+    if any(isinstance(leaf, jax.core.Tracer) for leaf in jax.tree_util.tree_leaves(err)):
+        return                                  # inside an eager vmap, likewise
+    text = err.get()
+    if text:
+        raise error(text.split(" (`check` failed)")[0])
+
+
+def judged_(run, error=IndexError, args=()):
+    """run(*args), refused if a subscript in it is out of range. A loop takes
+    what it runs over as arguments: under `ensure_compile_time_eval` one over
+    constants is folded away before checkify sees it."""
+    mark = _LOOSE[0]
+    out = run(*args)
+    all_within(mark, run, error, args)
+    return out
+
+
+def scan_(step, carry, ts, error=IndexError):
+    """jax.lax.scan over the whole numbers ts, which subscripts are judged by."""
+    lo, hi = (int(ts[0]), int(ts[-1]) + 1) if len(ts) else (0, 0)
+    noted = _noting_index(lambda t, c: step(c, t), lo, hi)
+    return judged_(lambda c0, ts: jax.lax.scan(lambda c, t: noted(t, c), c0, ts), error,
+                   (carry, jnp.asarray(ts)))
+
+
+def in_chunks(per_row, idx, chunk, error=IndexError):
+    """per_row over idx, `chunk` rows at a time, recomputed in the backward pass."""
+    return judged_(lambda idx: jax.lax.map(jax.checkpoint(per_row), idx, batch_size=chunk), error, (idx,))
+
+
+class Span:
+    """The subscript a..b, both ends included; -1 is the last entry."""
+
+    def __init__(self, lo, hi):
+        self.lo, self.hi = int(lo), int(hi)
+
+    def cut(self, n, axis, where, error=IndexError):
+        """The python slice it is on an axis of n entries."""
+        lo, hi = self.lo, self.hi
+        if lo < -n or hi >= n:
+            raise error(f"{where}: the slice {lo}..{hi} runs past axis {axis}, which has {n} entries")
+        # slice(-3, -1 + 1) would be empty (SEL-14)
+        lo, hi = lo + n if lo < 0 else lo, hi + n if hi < 0 else hi
+        if hi < lo:
+            raise error(f"{where}: the slice runs backwards -- it covers rows {lo} to {hi} "
+                        f"of axis {axis}")
+        return slice(lo, hi + 1)
+
+
+def ranged(name, lo, hi, reads, where):
+    """(lo, hi) for an index with a range of its own, refused where it leaves
+    something the index reads: `reads` is (length, offset) for each v[i + offset]."""
+    lo, hi = int(lo), int(hi)
+    top = min(n - off for n, off in reads)
+    if hi > top:
+        raise IndexError(f"index '{name}' runs to {hi - 1}, past the end of something "
+                         f"it indexes in {where} (length {top})")
+    low = max(-off for _, off in reads)
+    if lo < low:
+        raise IndexError(f"index '{name}' starts at {lo} but {where} needs {name} >= {low}")
+    return lo, hi
+
+
 def pow_(a, b, ta=None, tb=None):
     """a ^ b. Two whole numbers give a whole number where the exponent cannot
     be negative and the answer is sure to fit (below 2^53); otherwise a real:
@@ -296,10 +411,14 @@ def entropy(p):
 
 def grid(f, ranges):
     """f over the index grid [lo, hi) x ... (nested vmaps)."""
+    return judged_(lambda: _grid(f, ranges))
+
+
+def _grid(f, ranges):
     (lo, hi), rest = ranges[0], ranges[1:]
     if not rest:
         return jax.vmap(_noting_index(f, lo, hi))(jnp.arange(lo, hi))
-    return jax.vmap(_noting_index(lambda i: grid(lambda *js: f(i, *js), rest), lo, hi))(jnp.arange(lo, hi))
+    return jax.vmap(_noting_index(lambda i: _grid(lambda *js: f(i, *js), rest), lo, hi))(jnp.arange(lo, hi))
 
 
 def reduce_over(op, f, ranges):
@@ -635,8 +754,8 @@ def expect_data(D, fn, cx, tag):
         key = jax.random.fold_in(cx.noise_key(tag), 1217)
         idx = _sample_rows(D, key, int(cx.measure))
         if int(cx.measure) > CHUNK:
-            return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: jnp.asarray(fn(cx.push(k), *_take_rows(D, k)))),
-                                        idx, batch_size=CHUNK), axis=0)
+            return jnp.mean(in_chunks(lambda k: jnp.asarray(fn(cx.push(k), *_take_rows(D, k))),
+                                      idx, CHUNK), axis=0)
     else:
         if D.n >= _INT32_LIMIT:
             raise ValueError(f"data set has {D.n:,} rows (>= 2^31): add 'measure N' to the via line to "
@@ -644,8 +763,8 @@ def expect_data(D, fn, cx, tag):
                              "each training step reads")
         idx = jnp.arange(D.n)
         if D.n > CHUNK_ROWS:      # bound memory: vectorise in chunks, recompute in the backward pass
-            return jnp.mean(jax.lax.map(jax.checkpoint(lambda k: jnp.asarray(fn(cx.push(k), *_take_rows(D, k)))), idx,
-                                        batch_size=CHUNK), axis=0)
+            return jnp.mean(in_chunks(lambda k: jnp.asarray(fn(cx.push(k), *_take_rows(D, k))),
+                                      idx, CHUNK), axis=0)
     vals = jax.vmap(lambda k, *row: jnp.asarray(fn(cx.push(k), *row)))(idx, *_take_rows(D, idx))
     return jnp.mean(vals, axis=0)
 
@@ -681,7 +800,7 @@ def sub_(v, by_floor, what="", where=""):
     """A subscript: a whole number as it is; a real one only where the program
     rounded it with floor(...) (by_floor), and then as a whole number. Any
     other real subscript is refused, as the interpreter refuses it."""
-    if isinstance(v, slice) or is_whole_(v):
+    if is_whole_(v):
         return v
     if not by_floor:
         raise IndexError(f"{where}: a subscript must be a whole number, and {what} is real; "
@@ -689,28 +808,19 @@ def sub_(v, by_floor, what="", where=""):
     return int(v) if isinstance(v, float) else jnp.asarray(v).astype(jnp.int32)
 
 
-def ck(x, idx, where=""):
-    """Checked indexing: a concrete index into a known (static) shape raises
-    at trace time where the interpreter raises, instead of letting the JAX
-    gather clamp silently (SEL-22). Traced indices pass through."""
+def ck(x, idx, where="", trees=()):
+    """Checked indexing: a subscript outside its axis raises, as it does in
+    the interpreter, instead of letting the JAX gather clamp silently (SEL-22).
+    `trees` describes the subscripts for `whole_bounds`."""
     shp = getattr(x, "shape", None)
     if shp is not None:
-        for axis, i in enumerate(idx):
-            if axis >= len(shp):
-                break
-            n = shp[axis]
-            if isinstance(i, (jnp.ndarray, np.ndarray)) and not isinstance(i, jax.core.Tracer) \
-                    and jnp.ndim(i) == 0 and jnp.issubdtype(jnp.asarray(i).dtype, jnp.integer):
-                i = int(i)
-            if isinstance(i, (int, np.integer)):
-                if i >= n or i < -n:
-                    raise IndexError(f"{where}: index {i} is out of bounds for axis {axis}, "
-                                     f"which has {n} entries")
-            elif isinstance(i, slice):
-                for v in (i.start, i.stop):
-                    if isinstance(v, (int, np.integer)) and (v > n or v < -n):
-                        raise IndexError(f"{where}: the slice runs to {v} on axis {axis}, "
-                                         f"which has {n} entries")
+        idx = list(idx)
+        for axis, i in enumerate(idx[:len(shp)]):
+            if isinstance(i, Span):
+                idx[axis] = i.cut(shp[axis], axis, where)
+            elif not isinstance(i, slice):
+                within(i, shp[axis], axis, where, trees[axis] if axis < len(trees) else None)
+        idx = tuple(idx)
     return x[idx if len(idx) != 1 else idx[0]]
 
 
@@ -1075,6 +1185,7 @@ def gda_scan(f, x0, y0, lr, steps):
     """A min-max game: alternating gradient descent-ascent as one lax.scan
     (the minimiser moves first, the maximiser responds -- the interpreter's
     update order exactly)."""
+    mark = _LOOSE[0]
     gx, gy = jax.grad(f, argnums=0), jax.grad(f, argnums=1)
 
     def step(c, _):
@@ -1086,6 +1197,7 @@ def gda_scan(f, x0, y0, lr, steps):
     (x, y), _ = jax.jit(lambda c: jax.lax.scan(step, c, None, length=int(steps)))((
         jnp.asarray(x0, dtype=jnp.float64), jnp.asarray(y0, dtype=jnp.float64)))
     gn = float(max(jnp.linalg.norm(gx(x, y)), jnp.linalg.norm(gy(x, y))))
+    all_within(mark, lambda: f(x, y))
     return x, y, {"method": "gda", "iterations": int(steps),
                   "converged": gn <= 1e-6 * (1.0 + abs(float(f(x, y)))) or None,
                   "grad_norm": gn}
@@ -2020,8 +2132,12 @@ def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, c
     cx = cx or Ctx(0)
     x0, unravel = ravel_pytree(params)
     objective, inner = _noting_inner(objective)
+    mark = _LOOSE[0]
     params, info = _solve(method, objective, x0, unravel, args, seed, batch, sign, cx,
                           warmup, decay, measure, bounds, eq, ineq, kinks)
+    # the solver ran inside a jit, where a subscript cannot raise: ask at the answer
+    at = cx.measured(measure) if measure and method in ("adam", "sgd", "rule", "diloco") else cx
+    all_within(mark, lambda: (objective(params, at), eq and eq(params, at), ineq and ineq(params, at)))
     # the objective was last measured at the answer: a nested solve that
     # stopped short of stationarity there makes that number a different
     # problem's, and the interpreter says so too

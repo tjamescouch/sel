@@ -8,7 +8,7 @@ import jax.scipy.optimize
 import jax.scipy.sparse.linalg
 import numpy as np
 from jax.flatten_util import ravel_pytree
-from .. import _maps
+from .. import _maps, _prelude
 from .. import nodes as N
 from .._prelude import SADDLE_DENSE_MAX, SEARCHED_NOTE, UNCHECKED_NOTE, flat_tail, gradient_and_hessian, second_order  # single-sourced: the compiler inlines the same code
 from ..evaluator import Let, group_defs, poison, push_where, src, walk
@@ -97,6 +97,7 @@ def solve_saddle(ev, sel: Selection, plan: Plan, label: str) -> Witness:
     ys = [s for g in i_groups for s in g.slots]
     if not xs or not ys:
         raise SelError(f"'{label}': both players need variables to choose")
+    mark = _prelude._LOOSE[0]
     x0, ux = ravel_pytree([jnp.asarray(ev.read(s), dtype=jnp.float64) for s in xs])
     y0, uy = ravel_pytree([jnp.asarray(ev.read(s), dtype=jnp.float64) for s in ys])
     outer_sign = 1.0 if node.kind in ("argmin", "min") else -1.0      # minimiser of outer_sign * f
@@ -179,6 +180,7 @@ def solve_saddle(ev, sel: Selection, plan: Plan, label: str) -> Witness:
         x, y, mx, vx, my, vy = step(x, y, mx, vx, my, vy, float(t), jax.random.fold_in(base, t))
     gnx, gny = float(jnp.linalg.norm(gx(x, y))), float(jnp.linalg.norm(gy(x, y)))
     fx = float(jax.jit(f)(x, y))
+    _prelude.all_within(mark, lambda: f(x, y), SelError)
     for s, v in zip(xs, ux(x)):
         ev.store.values[s.id] = v
     for s, v in zip(ys, uy(y)):
@@ -688,6 +690,7 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
     if is_saddle(ev, sel.node, sel.env):
         return solve_saddle(ev, sel, plan, label)
     pb = setup(ev, sel, plan, label)
+    mark = _prelude._LOOSE[0]
     node, groups, decision, positive = pb.node, pb.groups, pb.decision, pb.positive
     x0, unravel, sign, F, RES = pb.x0, pb.unravel, pb.sign, pb.F, pb.RES
     # Gradients flow through inner selections (implicit differentiation) unless
@@ -866,6 +869,12 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
                 if all(float(np.linalg.norm(q - r)) > 1e-3 * scale for r in reps):
                     reps.append(q)
             distinct = len(reps)
+
+    # the solver ran inside a jit, where a subscript cannot raise: ask at the
+    # answer, before it is stored
+    with ev.mode(measure=plan.measure if method in STOCHASTIC else None):
+        at = jnp.asarray(x, dtype=jnp.float64)
+        _prelude.all_within(mark, lambda: (F(at), RES(at)), SelError)
 
     # 5. commit and report
     for s, v in zip(decision, unravel(jnp.asarray(x))):

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Changed: a computed subscript outside its axis raises.** `v[2 i]`,
+  `v[idx[i]]` and `v[idx]` past the end returned the nearest entry with no
+  warning. They now raise and name the subscript, the axis and its length, in
+  `sel` and in compiled programs, in values, recurrences, integrals,
+  expectations and solves. A program that relied on the old behaviour must say
+  so: `v[clip(k, 0, len(v) - 1)]`. The two sides of `select(c, a, b)` are both
+  evaluated, so guarding a subscript with `select` is not enough.
+- **Fixed: compiled subscripts.** `v[-3..-1]` compiled to an empty array, and
+  an explicit range that a shifted subscript overran (`a[i: 0..2] = v[i+1]` on
+  three entries) repeated the last entry; both now do what `sel` does. A
+  recurrence that reads a tensor named `v` no longer crashes when compiled.
 - **Fixed: a compiled solve could report `converged: True` at a saddle.** Where
   a constraint is tight but nothing presses on it (its multiplier is zero), the
   compiled saddle check held it as an equality and missed the way down on its
