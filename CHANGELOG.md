@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **Fixed: what `sel compile --strict` accepts now runs.** `y = g(0.5)` where
+  `g` returns a selection's answer, and `psi(0.5)` where `psi` was solved for,
+  compiled and then crashed; both work. A solved function's `psi()` is that
+  function, not a dictionary of coefficients (`psi_solve()` still returns
+  them). A definition cycle, a recurrence without its base cases and a call of
+  a number are refused by name instead of ending in a `RecursionError` or a
+  bare `TypeError`, and `s[t] = s[t-2] + 1` with one base case no longer runs.
+- **Changed: a compiled selection no longer solves through a `via root`
+  selection.** It was solved as a minimum there and could stop where the
+  equation does not hold. `sel compile` refuses it, as it refuses `via root`
+  elsewhere.
+- **Changed: a definition whose name clashes with a helper of the generated
+  code answers to its own name.** `top` was only `program().top_`; both work.
+- **The conformance and adversarial suites also run compiled**, on every pull
+  request (`tests/test_conformance_compiled.py`).
+
 - **Changed: a computed subscript outside its axis raises.** `v[2 i]`,
   `v[idx[i]]` and `v[idx]` past the end returned the nearest entry with no
   warning. They now raise and name the subscript, the axis and its length, in

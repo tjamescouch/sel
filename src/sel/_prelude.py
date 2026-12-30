@@ -2374,6 +2374,13 @@ def cached(f):
 
 # ---- small helpers ---------------------------------------------------------------
 
+def fn_(f, what):
+    """f, about to be called."""
+    if not callable(f):
+        raise TypeError(f"{what} is not a function")
+    return f
+
+
 def app(f, x):
     """Juxtaposition when the kinds are only known at run time."""
     if f is jnp.log and isinstance(x, (Cat, Normal)):

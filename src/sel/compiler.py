@@ -65,7 +65,7 @@ SPECIAL_CALLS = {"par", "zeros", "ones", "logspace", "linspace", "windows", "voc
                  "corpus"}
 PRELUDE_NAMES = {"jax", "jnp", "np", "math", "itertools", "contextlib", "ravel_pytree", "Ctx", "ap",
                  "contract", "pow_", "div_", "sub_", "is_whole_", "norm2", "xent", "layer_norm", "entropy", "topk", "concat",
-                 "grid", "reduce_over", "ck", "scan_", "Span", "ranged", "judged_", "within", "vmin", "vmax", "floor_", "rng", "rngstep", "_rng_word", "carry_", "next_", "reshape_", "length", "logdet",
+                 "grid", "reduce_over", "ck", "fn_", "scan_", "Span", "ranged", "judged_", "within", "vmin", "vmax", "floor_", "rng", "rngstep", "_rng_word", "carry_", "next_", "reshape_", "length", "logdet",
                  "lift", "par", "solve_implicit", "solve_kkt", "solve_eq", "rule_solve",
                  "rule_unrolled", "grad_converged",
                  "cheb_fn", "clenshaw", "integrate_box", "gda_scan", "solve_al",
@@ -152,6 +152,11 @@ class Compiler:
         self.needs_cx: set = set()
         self.selections: list = []
         self.iterated: list = []
+        self.given = (source, data, base_dir, seed, samples, name, strict, config)
+        self.reads: dict = {}           # definition -> the definitions its code reads
+        self.defining = None
+        self.cyclic: set = set()
+        self.asking: list = []
 
     # ------------------------------------------------------------------ helpers
 
@@ -188,11 +193,23 @@ class Compiler:
             k = "selection"
         else:
             k = self.kind(push_where(d.body, d.where), Scope())
+            # y = g(0.5) with g(a) = @[z] ... is that answer, a value; only a
+            # definition that is itself a selection is solved by name
+            k = "tensor" if k == "selection" else k
         self.kinds[name] = k
         return k
 
     def fn_return_kind(self, name: str) -> str:
         d = self.defs.get(name)
+        if name in self.asking:                 # f(x) = f(x): the cycle is refused later
+            return "unknown"
+        self.asking.append(name)
+        try:
+            return self._fn_return_kind(name, d)
+        finally:
+            self.asking.pop()
+
+    def _fn_return_kind(self, name: str, d) -> str:
         if isinstance(d, N.Def) and d.params is not None:
             if d.index is not None:
                 return "tensor"
@@ -412,6 +429,7 @@ class Compiler:
         if name in self.data:
             return self.py(name)
         if name in self.defs:
+            self.reads.setdefault(self.defining, set()).add(name)
             k = self.def_kind(name)
             d = self.defs[name]
             if isinstance(d, N.Def) and d.params is not None:
@@ -495,6 +513,13 @@ class Compiler:
         simple = isinstance(node, (N.Name, N.Num, N.Index, N.Call, N.Norm, N.Param, N.Tup))
         return code if simple else f"({code})"
 
+    def chooses_a_function(self, e) -> bool:
+        """Is e the name of a selection whose one unknown is a function?"""
+        d = self.defs.get(e.id) if isinstance(e, N.Name) else None
+        body = push_where(d.body, d.where) if isinstance(d, N.Def) else None
+        return isinstance(body, N.Binder) and len(body.binds) == 1 \
+            and isinstance(body.binds[0], N.BindType) and isinstance(body.binds[0].type, N.TFun)
+
     def x_App(self, e, sc):
         # log D x: the log-density of distribution D at x
         if isinstance(e.fn, N.App) and isinstance(e.fn.fn, N.Name) and e.fn.fn.id == "log" \
@@ -505,8 +530,9 @@ class Compiler:
                 and self.kind(e.arg, sc) == "fn":
             return f"lift({self.expr(e.arg, sc)})"
         fk, xk = self.kind(e.fn, sc), self.kind(e.arg, sc)
-        fk = "tensor" if fk == "selection" else fk     # a solved selection is its value
-        xk = "tensor" if xk == "selection" else xk
+        # a solved selection is its value: a tensor, or the function it chose
+        fk = ("unknown" if self.chooses_a_function(e.fn) else "tensor") if fk == "selection" else fk
+        xk = ("unknown" if self.chooses_a_function(e.arg) else "tensor") if xk == "selection" else xk
         f, x = self.expr(e.fn, sc), self.expr(e.arg, sc)
         if fk in ("dist", "normal"):
             return f"jnp.exp(logdensity({f}, {x}))"
@@ -534,7 +560,10 @@ class Compiler:
                 return special
             if name == "log" and len(e.args) == 1 and self.kind(e.args[0], sc) in ("dist", "normal"):
                 return f"(lambda v: logdensity({args[0]}, v))"
+            if name in self.data or name in self.defs:
+                self.refuse_a_number(name)
             if name in self.defs and name in self.needs_cx:
+                self.reads.setdefault(self.defining, set()).add(name)
                 extra = ["cx=cx"]
                 if name in self.reaches_draw:
                     tag = self._call_site_tags.get(id(e), 0)
@@ -544,7 +573,26 @@ class Compiler:
         f = self.expr(e.fn, sc)
         if fk in ("dist", "normal") and len(args) == 1:
             return f"jnp.exp(logdensity({f}, {args[0]}))"
+        if fk == "tensor":                      # by its looks: say so if it is one after all
+            return f"fn_({f}, {src(e.fn)!r})({', '.join(args)})"
         return f"{f}({', '.join(args)})"
+
+    def refuse_a_number(self, name):
+        """x(2) where x is certainly a number or a tensor."""
+        def number(e):
+            if isinstance(e, N.BinOp) and e.op in ("+", "-", "*", "/", "^", "**"):
+                return number(e.left) and number(e.right)
+            if isinstance(e, N.App):
+                return number(e.fn) and number(e.arg)
+            return self.rank(e, Scope()) is not None
+
+        d = self.defs.get(name)
+        if name in self.data:
+            certain = number(N.Name(name))
+        else:
+            certain = isinstance(d, tuple) or (d.params is None and (d.index is not None or number(d.body)))
+        if certain:
+            raise CompileError(f"{name} is not a function")
 
     def special_call(self, name, e, args, sc):
         if name == "par" and sc.get("par") is None:
@@ -938,6 +986,10 @@ class Compiler:
             return None             # not a definition's whole body: it has no via line
         plan = strategy_plan(self.prog.ev, name, None)
         check_disc([], plan, name)
+        if plan.method in ("root", "eigen"):
+            # solved here as a minimum, an equation can stop where it does not hold
+            raise CompileError(f"'{name}': via {plan.method} is not compiled yet; run it with sel, "
+                               "or compile with via newton")
         for key in plan.start_ast:
             if key not in ("", var):
                 raise CompileError(f"'{name}' has no variable '{key}' to start from; "
@@ -1198,8 +1250,16 @@ class Compiler:
         gi = g.index[0]
         t = gi.name if isinstance(gi, N.BindIn) else gi.id
         body = push_where(g.body, g.where)
-        K = max(lag_of(n.args[0], t) for n in walk(body)
-                if isinstance(n, N.Index) and n.base == N.Name(name))
+        lags = [lag_of(n.args[0], t) if len(n.args) == 1 else None for n in walk(body)
+                if isinstance(n, N.Index) and n.base == N.Name(name)]
+        if not lags or any(k is None or k < 1 for k in lags):
+            raise CompileError(f"'{name}': inside its own equation, {name} may only be read at "
+                               f"earlier steps ({name}[{t} - 1], {name}[{t} - 2], ...)")
+        K = max(lags)
+        missing = sorted(set(range(K)) - {int(d.index[0].text) for d in bases})
+        if missing:
+            raise CompileError(f"'{name}' looks back {K} step(s), so it needs base cases for "
+                               + ", ".join(f"{name}[{k}]" for k in missing))
         carry0 = self.tmp("carry")
         base_codes = [self.expr(push_where(d.body, d.where), sc) for d in bases[:K]]
         self.emit(f"{carry0} = carry_([{', '.join(base_codes)}])")
@@ -1439,6 +1499,7 @@ class Compiler:
                     (eq_list if self.is_equality(c) else ineq_list).append(c)
         sc = Scope()
         var_lines, init_items, module_groups = [], [], []
+        chosen = []                     # the functions this selection solves for
         starts = dict(plan.start)
         starts_ast = dict(plan.start_ast)
         sole = [g.name for g in pb.groups if g.kind in ("var", "fun")]
@@ -1475,6 +1536,7 @@ class Compiler:
                 pv = self.py(g.name)
                 sc.syms[g.name] = Sym(pv, "fn")
                 var_lines.append(f"{pv} = cheb_fn(params[{g.name!r}], {doms!r}, out={out!r})")
+                chosen.append(f"cheb_fn({py}_solve()[0][{g.name!r}], {doms!r}, out={out!r})")
                 init_items.append(f"{g.name!r}: jnp.zeros({tuple(obj.slot.shape)!r})")
             elif g.kind in ("module", "params"):
                 module_groups.append(g)
@@ -1614,6 +1676,8 @@ class Compiler:
         vals = [repr(g.name) for g in pb.groups if g.kind == "var"]
         if len(vals) == 1 and not mods:
             self.emit(f"    return {py}_solve()[0][{vals[0]}]")
+        elif len(chosen) == 1 and not vals and not mods:
+            self.emit(f"    return {chosen[0]}")            # its value is that function
         else:
             self.emit(f"    return {py}_solve()[0]")
         self.selections.append(name)
@@ -1698,7 +1762,12 @@ class Compiler:
         for name, d in self.defs.items():
             k = self.def_kind(name)
             top, mark = self.block, len(self.block.lines)
+            self.defining = name
             try:
+                if name in self.cyclic:
+                    base = f" (a recurrence starts from base cases: {name}[0] = ...)" \
+                        if isinstance(d, N.Def) and d.index is not None else ""
+                    raise CompileError(f"'{name}' is defined in terms of itself{base}")
                 if name in top_coupled:
                     raise CompileError("coupled recurrences at the top level are not compiled "
                                        "yet; put them in a where block")
@@ -1725,6 +1794,11 @@ class Compiler:
                     self.emit(f"def {self.py(s)}(*args, **kwargs):")
                     self.emit(f"    raise NotImplementedError({(name + ' not compiled: ' + str(err))!r})")
                 out_names += stubs
+        cyclic = self.cycles()
+        if cyclic - self.cyclic:                # known only now that every read has been seen
+            again = Compiler(*self.given)
+            again.cyclic = cyclic
+            return again.compile()
         body = self.block.lines
         data_params = ", ".join(f"{self.py(k)}" for k in self.data)
         skipped = "".join(f"\n    {k}: {v}" for k, v in self.skipped.items())
@@ -1742,14 +1816,30 @@ class Compiler:
         lines += body
         module_values = [n for n, d in self.defs.items() if isinstance(d, N.Def) and d.params is None
                          and d.index is None and self.def_kind(n) == "fn"]
+        # `top` clashes with a helper and is top_ in the code; it answers to both
+        shown = {m: self.py(n) for n in out_names for m in (n, self.py(n)) if not keyword.iskeyword(m)}
         lines += ["", "    from types import SimpleNamespace",
-                  f"    ns = SimpleNamespace({', '.join(f'{self.py(n)}={self.py(n)}' for n in out_names)})"]
+                  f"    ns = SimpleNamespace({', '.join(f'{m}={v}' for m, v in shown.items())})"]
         if module_values:
             lines.append(f"    _SCOPE[0].update(init_modules(modules_in({', '.join(self.py(n) + '()' for n in module_values)}),"
                          " jax.random.PRNGKey(seed)))")
         lines += ["    return ns", "", ""]
         lines += self.main_block()
         return "\n".join(lines) + "\n"
+
+    def cycles(self) -> set:
+        """The definitions that reach themselves through what they read."""
+        out = set()
+        for name in self.reads:
+            seen, todo = set(), list(self.reads[name])
+            while todo:
+                n = todo.pop()
+                if n not in seen:
+                    seen.add(n)
+                    todo += self.reads.get(n, ())
+            if name in seen:
+                out.add(name)
+        return out
 
     def wrap_data(self, k):
         from .data import Corpus
