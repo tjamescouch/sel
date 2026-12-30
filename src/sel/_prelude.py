@@ -18,7 +18,7 @@ from jax.experimental import checkify
 from jax.flatten_util import ravel_pytree
 
 # what a program's own code calls: the program may have a variable named float
-_float, _int, _len, _min = float, int, len, min
+_float, _int, _len, _min, _slice, _os = float, int, len, min, slice, os
 
 
 def _f32_requested() -> bool:
@@ -132,6 +132,9 @@ def logspace(a, b, n):
 
 
 # ---- tensors ----------------------------------------------------------------
+
+_linspace, _logspace = linspace, logspace
+
 
 def ap(a, b):
     """Juxtaposition of tensors: scaling, or contraction of a's last axis with b's first."""
@@ -790,6 +793,9 @@ def widen(v):
     if a.dtype.kind in "iu" and a.dtype.itemsize < 8:
         a = a.astype(np.int64)
     return jnp.asarray(a)
+
+
+_widen = widen
 
 
 def is_whole_(v) -> bool:
