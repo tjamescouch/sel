@@ -25,8 +25,8 @@ eigenvalues, fixed only by the boundary behaviour.
 
 `nls3d.sel` is one selection over four unknowns — two real Chebyshev
 functions `(f, g)` carrying the profile with its origin behaviour built in
-(`u = A + (y/L)^2 f`, `w = (y/L)^2 g`), and the two scalars `(A, b)` —
-minimising the squared ODE residual plus the radiation penalty. Different
+(`u = A / (1 + y^2/4) + (y/L)^2 f`, `w = (y/L)^2 g`), and the two scalars
+`(A, b)` — minimising the squared ODE residual plus the radiation penalty. Different
 starting points discover different branches:
 
 | branch | L | start (A0, b0) | found (A, b) | shooting agreement |
