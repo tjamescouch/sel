@@ -6,6 +6,7 @@ stack, frozen language surface, cross-backend parity, and numerical honesty rule
 
 - Python 3.10 or newer
 - runtime dependencies: `jax>=0.6`, `numpy`, `scipy` (zero PyYAML or other third-party runtime packages)
+- every pull request passes the conformance suite and the subscript checks on Python 3.10 with `jax==0.6.0`
 - optional dependencies: `pandas` for string/categorical `csv` columns, `pillow` for `images(...)`, `pytest` for test execution
 
 ## frozen language surface

@@ -287,8 +287,24 @@ def scan_(step, carry, start, stop, error=IndexError):
 
 
 def in_chunks(per_row, idx, chunk, error=IndexError):
-    """per_row over idx, `chunk` rows at a time, recomputed in the backward pass."""
-    return judged_(lambda idx: jax.lax.map(jax.checkpoint(per_row), idx, batch_size=chunk), error, (idx,))
+    """per_row over idx, `chunk` rows at a time, recomputed in the backward pass.
+    JAX 0.6 cannot differentiate a jax.checkpoint with a check inside, so
+    the checks are taken out of it and made by a pass of their own, which has
+    no result and so costs nothing except in `all_within`."""
+    def quiet(k):
+        return checkify.checkify(per_row, errors=checkify.user_checks)(k)[1]
+
+    def checks(k):
+        per_row(k)
+
+    def run(idx):
+        mark = _LOOSE[0]
+        out = jax.lax.map(jax.checkpoint(quiet), idx, batch_size=chunk)
+        if _LOOSE[0] != mark:
+            jax.lax.map(checks, idx, batch_size=chunk)
+        return out
+
+    return judged_(run, error, (idx,))
 
 
 class Span:
