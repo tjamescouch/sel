@@ -22,8 +22,8 @@ import jax.numpy as jnp
 import numpy as np
 
 from ._prelude import (_INT32_LIMIT, _LARGE_CHAR_STREAM, _WINDOW_PAGE, _build_window_pages,
-                       _encode_char_text, _slice_window_pages_pairs, _stream_char_file)
-from .values import DataSet, SelError
+                       _encode_char_text, _slice_window_pages_pairs, _stream_char_file, _table_column)
+from .values import DataSet, SelError, SubscriptError
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp"}
 
@@ -363,7 +363,7 @@ def classes(d) -> int:
 
 
 def column(a, j):
-    return jnp.asarray(a)[:, int(j)]
+    return _table_column(a, j, SubscriptError)
 
 
 # ---------------------------------------------------------------- program builtins

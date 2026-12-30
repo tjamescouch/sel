@@ -49,6 +49,10 @@
   expectations and solves. A program that relied on the old behaviour must say
   so: `v[clip(k, 0, len(v) - 1)]`. The two sides of `select(c, a, b)` are both
   evaluated, so guarding a subscript with `select` is not enough.
+- **Changed: so do a column, a label and a NaN subscript.** On three columns
+  `column(A, 5)` was the last one, `xent([1, 2, 3], 5)` was the loss of the last
+  class, and `v[floor(0/0)]` was `v[0]`. All three raise, in `sel` and compiled.
+  Values in range are unchanged, and negative ones still count from the end.
 - **Fixed: solves over more than 65,536 rows on JAX 0.6.** With a subscript
   read from data they stopped with `NotImplementedError: Effects not supported
   in partial-eval of checkpoint/remat`, because of the check above. It is now

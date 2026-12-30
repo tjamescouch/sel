@@ -231,21 +231,27 @@ def _known(v):
 
 def within(i, n, axis, where, tree=None, error=IndexError):
     """Refuse the subscript i, a whole number or an array of them, unless it is
-    in -n .. n - 1. `tree` describes i for `whole_bounds`."""
+    in -n .. n - 1. `tree` describes i for `whole_bounds`. One rounded with
+    floor(...) is still real here: a NaN is in no range, but is 0 once cast."""
     span = whole_bounds(tree)
     if span is not None and -n <= span[0] and span[1] < n:
         return
     says = "{}: index {} is out of bounds for axis {}, which has {} entries"
     v = _known(i)
     if v is not None:
-        bad = v[(v < -n) | (v >= n)]
+        bad = v[~((v >= -n) & (v < n))]
         if bad.size:
-            raise error(says.format(where, int(bad.flat[0]), axis, n))
+            first = bad.flat[0]
+            raise error(says.format(where, int(first) if np.isfinite(first) else float(first), axis, n))
         return
     _LOOSE[0] += 1
     i = jnp.asarray(i)
+    where = where.replace("{", "{{").replace("}", "}}")
+    if not is_whole_(i):
+        checkify.debug_check(~jnp.any(jnp.isnan(i)), says.format(where, "nan", axis, n))
+        i = i.astype(jnp.int32)
     ok = (i >= -n) & (i < n)
-    text = says.format(where.replace("{", "{{").replace("}", "}}"), "{i}", axis, n)
+    text = says.format(where, "{i}", axis, n)
     checkify.debug_check(jnp.all(ok), text, i=jnp.ravel(i)[jnp.argmin(jnp.ravel(ok))] if i.size else 0)
 
 
@@ -417,8 +423,24 @@ def norm2(x):
     return jnp.where(s > 0, jnp.sqrt(jnp.where(s > 0, s, 1.0)), 0.0)
 
 
+def _table_column(a, j, error=IndexError):
+    """Column j of a table."""
+    a, j = jnp.asarray(a), int(j)
+    if a.ndim > 1:
+        within(j, a.shape[1], 1, f"column(A, {j})", error=error)
+    return a[:, j]
+
+
+def _label(logits, label, error=IndexError):
+    """The label as a subscript of the logits, refused if there is no such class."""
+    label = jnp.asarray(label)
+    if jnp.ndim(logits):
+        within(label, jnp.shape(logits)[0], 0, "xent(logits, label)", error=error)
+    return label.astype(jnp.int32)
+
+
 def xent(logits, label):
-    return -jax.nn.log_softmax(jnp.asarray(logits))[jnp.asarray(label).astype(jnp.int32)]
+    return -jax.nn.log_softmax(jnp.asarray(logits))[_label(logits, label)]
 
 
 def layer_norm(x):
@@ -824,14 +846,14 @@ def is_whole_(v) -> bool:
 
 def sub_(v, by_floor, what="", where=""):
     """A subscript: a whole number as it is; a real one only where the program
-    rounded it with floor(...) (by_floor), and then as a whole number. Any
-    other real subscript is refused, as the interpreter refuses it."""
+    rounded it with floor(...) (by_floor); `ck` casts it once it is known to be
+    in range. Any other real one is refused, as the interpreter refuses it."""
     if is_whole_(v):
         return v
     if not by_floor:
         raise IndexError(f"{where}: a subscript must be a whole number, and {what} is real; "
                          f"write floor({what}) to round it down")
-    return int(v) if isinstance(v, float) else jnp.asarray(v).astype(jnp.int32)
+    return v
 
 
 def ck(x, idx, where="", trees=()):
@@ -846,6 +868,7 @@ def ck(x, idx, where="", trees=()):
                 idx[axis] = i.cut(shp[axis], axis, where)
             elif not isinstance(i, slice):
                 within(i, shp[axis], axis, where, trees[axis] if axis < len(trees) else None)
+                idx[axis] = i if is_whole_(i) else jnp.asarray(i).astype(jnp.int32)
         idx = tuple(idx)
     return x[idx if len(idx) != 1 else idx[0]]
 

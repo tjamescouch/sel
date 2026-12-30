@@ -5,9 +5,9 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from ._prelude import linspace, logspace, rng, rngstep
+from ._prelude import _label, linspace, logspace, rng, rngstep
 from .values import (Builtin, DataSet, DrawFn, Env, MappedFn, Normal, NormalFamily,
-                     PathBuiltin, Probe, ProbeOffset, SelError, UniformFamily)
+                     PathBuiltin, Probe, ProbeOffset, SelError, SubscriptError, UniformFamily)
 
 
 def _kl(p, q):
@@ -29,7 +29,7 @@ def _layer_norm(x):
 
 
 def _xent(logits, label):
-    return -jax.nn.log_softmax(jnp.asarray(logits))[jnp.asarray(label).astype(jnp.int32)]
+    return -jax.nn.log_softmax(jnp.asarray(logits))[_label(logits, label, SubscriptError)]
 
 
 def _entropy(p):
