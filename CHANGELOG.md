@@ -9,6 +9,10 @@
   expectations and solves. A program that relied on the old behaviour must say
   so: `v[clip(k, 0, len(v) - 1)]`. The two sides of `select(c, a, b)` are both
   evaluated, so guarding a subscript with `select` is not enough.
+- **Changed: so do a column, a label and a NaN subscript.** On three columns
+  `column(A, 5)` was the last one, `xent([1, 2, 3], 5)` was the loss of the last
+  class, and `v[floor(0/0)]` was `v[0]`. All three raise, in `sel` and compiled.
+  Values in range are unchanged, and negative ones still count from the end.
 - **Fixed: compiled subscripts.** `v[-3..-1]` compiled to an empty array, and
   an explicit range that a shifted subscript overran (`a[i: 0..2] = v[i+1]` on
   three entries) repeated the last entry; both now do what `sel` does. A

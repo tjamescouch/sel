@@ -569,7 +569,7 @@ class Compiler:
         if name == "classes":
             return f"(int(jnp.max({args[0]}.arrays[-1])) + 1)"
         if name == "column":
-            return f"jnp.asarray({args[0]})[:, int({args[1]})]"
+            return f"_table_column({args[0]}, {args[1]})"
         if name == "draw":
             # number the call sites in emission (syntax) order, matching the
             # interpreter's draw_site_tag, so each draw is independent (SEL-5)
