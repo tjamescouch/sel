@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **Fixed: a compiled solve could report `converged: True` at a saddle.** Where
+  a constraint is tight but nothing presses on it (its multiplier is zero), the
+  compiled saddle check held it as an equality and missed the way down on its
+  open side: `x[0] x[1]` over the half disc `x[0] >= 0` stopped at the origin,
+  objective 0, where `sel` gives -1/2. The compiled check now searches the cone
+  those constraints leave, exactly for a few of them, and a constrained solve
+  goes on from a saddle, as the interpreter's does. The interpreter had the
+  same blind spot for simple bounds under `via lbfgs`, and is fixed too.
+- **Changed: a compiled solve says `converged: True` only when a saddle was
+  ruled out.** Where the check cannot be made (a non-smooth objective, float32,
+  more than 2,048 unknowns) `info["converged"]` is now `None`, with the reason
+  in `info["note"]`; it was `True`. `None` is falsy, so `if info["converged"]`
+  reads it as not converged. `info["caveats"]` is new.
+- **Changed: an inflection is not converged.** `x^3` stops at 0 with a zero
+  gradient; the witness was already not certified, and now also says
+  `converged = False`, in `sel` and compiled.
 - **Language 3: a random stream the program carries itself.** `rng(seed, n)`,
   `rngstep(x)` and `rngunit(x)` are xorshift32 with specified bits, so a
   simulation gives the same numbers in sel, sel2metal and sel2rtl. A recurrence
