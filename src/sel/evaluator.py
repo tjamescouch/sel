@@ -1461,10 +1461,10 @@ class Evaluator:
                 if not self.whole_by_floor(arg, env):
                     raise SelError(f"{src(node)}: a subscript must be a whole number, and "
                                    f"{src(arg)} is real; write floor({src(arg)}) to round it down")
-                v = int(v) if is_number(v) else jnp.asarray(v).astype(jnp.int32)
-            # an index past the end would silently clamp (JAX gather semantics)
+            # an index past the end would silently clamp (JAX gather semantics),
+            # and a NaN is 0 once it is cast to a whole number
             _prelude.within(v, b.shape[k], k, src(node), self.whole_tree(node.args[k], env), SubscriptError)
-            out.append(v if is_number(v) else jnp.asarray(v).astype(jnp.int32))
+            out.append(int(v) if is_number(v) else jnp.asarray(v).astype(jnp.int32))
         return b[tuple(out)]
 
     def eval_Deriv(self, node, env):

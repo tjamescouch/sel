@@ -157,6 +157,55 @@ def test_a_subscript_in_an_inner_objective_nobody_reads_the_value_of():
             interpreted(src + f"a via {via}\n")
 
 
+@pytest.mark.parametrize("line,says", [
+    ("a = column(T, 5)", "column(A, 5): index 5 is out of bounds for axis 1, which has 3 entries"),
+    ("a = column(T, 0 - 4)", "column(A, -4): index -4 is out of bounds for axis 1, which has 3 entries"),
+    ("a = xent(v, 5)", "xent(logits, label): index 5 is out of bounds for axis 0, which has 3 entries"),
+    ("a = xent(v, 0 - 4)", "xent(logits, label): index -4 is out of bounds for axis 0"),
+    ("a = xent(v, 0/0)", "xent(logits, label): index nan is out of bounds for axis 0"),
+    ("a[i: 0..2] = xent(v, idx[i])", "xent(logits, label): index 5 is out of bounds for axis 0"),
+    ("a = E[k ~ data(idx)] xent(v, k)", "xent(logits, label): index 5 is out of bounds for axis 0"),
+    ("a = @[z: [3]] (E[k ~ data(idx)] xent(z, k)) + ||z||^2", "xent(logits, label): index 5 is out of bounds"),
+    ("a = v[floor(0/0)]", "v[floor(0 / 0)]: index nan is out of bounds for axis 0, which has 3 entries"),
+    ("a = v[1 - floor(0/0)]", "index nan is out of bounds for axis 0"),
+    ("a = v[floor(1/0)]", "index inf is out of bounds for axis 0"),
+    ("a = A[1, floor(0/0)]", "index nan is out of bounds for axis 1"),
+    ("a[i: 0..2] = v[floor(log(1.0 i - 1))]", "index nan is out of bounds for axis 0"),
+    ("a = int[t: 0..1] v[floor(sqrt(t - 0.5))]", "index nan is out of bounds for axis 0"),
+    ("a[0] = 0.0\na[t: 0..2] = a[t-1] + v[floor(sqrt(1.0 - t))]", "index nan is out of bounds for axis 0"),
+    ("a = @[x: R] (x - 1)^2 + v[floor(log(x - 3))]", "index nan is out of bounds for axis 0"),
+])
+def test_what_else_reads_one_entry(line, says):
+    """A column, a label and a NaN rounded by floor were read as the last
+    column, the last class and entry 0."""
+    both_refuse(HEAD + "T = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]\n" + line + "\n", says)
+
+
+def test_a_label_known_to_be_wrong_does_not_compile():
+    src = HEAD + "a = @[z: [3]] xent(z, 5) + ||z||^2\n"
+    says = "xent(logits, label): index 5 is out of bounds for axis 0, which has 3 entries"
+    with pytest.raises(SelError, match=re.escape(says)):
+        interpreted(src)
+    with pytest.raises(CompileError, match=re.escape(says)):
+        compiled(src)
+
+
+LAST = np.log(np.sum(np.exp([1.0, 2.0, 3.0]))) - 3      # xent(v, 2)
+
+
+@pytest.mark.parametrize("line,want", [
+    ("a = column(T, 2)", [3, 6]), ("a = column(T, -1)", [3, 6]), ("a = column(T, 0)", [1, 4]),
+    ("a = [xent(v, 0), xent(v, 2), xent(v, -1)]", [2 + LAST, LAST, LAST]),
+    ("a[i: 0..2] = xent(v, i)", [2 + LAST, 1 + LAST, LAST]),
+    ("a = E[k ~ data([0, 2])] xent(v, k)", 1 + LAST),
+    ("a = v[floor(2.7)]", 3), ("a = v[-floor(1.2)]", 3), ("a = v[floor([0.5, 2.5])]", [1, 3]),
+])
+def test_in_range_they_are_what_they_were(line, want):
+    for run in (interpreted, compiled):
+        np.testing.assert_allclose(run(HEAD + "T = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]\n" + line + "\n"), want,
+                                   rtol=1e-14)
+
+
 ROWS = sel.evaluator.CHUNK_ROWS + 3       # past this many, a chunk at a time
 SQUARES = "a = @[z: [3]] E[(i, y) ~ D] (z[i] - y)^2"
 
