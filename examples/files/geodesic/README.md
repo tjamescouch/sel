@@ -5,7 +5,10 @@ metric `g_ab` in **one** selection — the index expression
 `g(mid)[a, b] v[a] v[b]` is the line element on paper:
 
 ```math
-\min_{p}\ \sum_{k,t}v_{k,t}^{ \top}\,g(\bar p_{k,t})\,v_{k,t},\qquad v_{k,t}=p_{k,t+1}-p_{k,t},\quad g=I+\nabla h\,\nabla h^{ \top}\ \ \text{(the metric of the surface }z=h(x,y)\text{)}
+\begin{aligned}
+\min_{p}\ &\sum_{k,t}v_{k,t}^{ \top}\,g(\bar p_{k,t})\,v_{k,t}\quad\text{s.t.}\quad p_{k,0}=\mathit{Pa}_k,\ \ p_{k,T}=\mathit{Pb}_k \\
+&v_{k,t}=p_{k,t+1}-p_{k,t},\quad\bar p_{k,t}=\tfrac12(p_{k,t}+p_{k,t+1}),\quad g=I+\nabla h\,\nabla h^{ \top}\ \ \text{(the metric of the surface }z=h(x,y)\text{)}
+\end{aligned}
 ```
 
 ```

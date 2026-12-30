@@ -5,7 +5,10 @@ exactly incompressible — Stokes flow — with the physics written as it is
 said: minimise the dissipation, subject to `div(u) = 0` *everywhere*.
 
 ```math
-\min_{u}\ \int_0^1\int_0^1\Big(\tfrac12\,\lVert\nabla u\rVert^2 - f\cdot u\Big)\,dx\,dy\quad\text{s.t.}\quad \nabla\cdot u = 0
+\begin{aligned}
+\min_{v}\ &\int_0^1\int_0^1\Big(\tfrac12\,\lVert\nabla u\rVert^2 - f\cdot u\Big)\,dx\,dy\quad\text{s.t.}\quad \nabla\cdot u = 0 \\
+&u(x,y)=x(1-x)\,y(1-y)\,v(x,y),\quad\text{so}\quad u=0\text{ on the walls}
+\end{aligned}
 ```
 
 ```

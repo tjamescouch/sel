@@ -15,8 +15,10 @@ jax.jit specialises to its arguments' shapes.
 """
 from __future__ import annotations
 
+import contextlib
 import itertools
 import keyword
+import re
 import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,6 +27,7 @@ import numpy as np
 
 from . import nodes as N
 from .evaluator import Let, group_defs, lag_of, one_definition, push_where, src, walk
+from .lexer import tokenize
 from .parser import parse
 from .values import SelError
 
@@ -87,6 +90,11 @@ def made(name: str) -> tuple:
     return f"{name}_objective", f"{name}_init", f"{name}_solve"
 
 
+def names_of(source: str) -> set:
+    """Every name in a program's text."""
+    return {t.value for t in tokenize(source) if t.kind == "NAME"}
+
+
 @dataclass
 class Sym:
     py: str                  # python expression for the value
@@ -146,10 +154,12 @@ class Compiler:
         # the SEL prelude (dx, dy, lap, ...): ordinary definitions, shadowed by
         # the program's own names and by data
         from .program import prelude_stmts
-        for name, d in group_defs([s for s in prelude_stmts() if isinstance(s, N.Def)]).items():
-            if name not in self.data:
-                self.defs.setdefault(name, d)
         self.modules = {s.name: s for s in self.stmts if isinstance(s, N.Module)}
+        self.library = {name: d for name, d in
+                        group_defs([s for s in prelude_stmts() if isinstance(s, N.Def)]).items()
+                        if name not in self.data and name not in self.defs and name not in self.modules}
+        self.defs.update(self.library)
+        self.name_everything()
         self.counter = itertools.count()
         self.quad_opt = None
         self.block: Block | None = None
@@ -170,10 +180,76 @@ class Compiler:
     def tmp(self, stem: str) -> str:
         return f"_{stem}{next(self.counter)}"
 
+    def name_everything(self):
+        """Give each name of the program its python name: itself, unless Python
+        or the generated code needs that word. Then it gets underscores until it,
+        and the functions a selection of that name compiles to, are names that
+        nothing else has; so two names never become one."""
+        names = names_of(self.source) | set(self.data) | set(self.modules)
+        reserved = {n for n in names if keyword.iskeyword(n) or n in PRELUDE_NAMES}
+        used = names | PRELUDE_NAMES
+        self.pynames = {n: n for n in names - reserved}
+        for name in sorted(reserved):
+            py = name + "_"
+            while keyword.iskeyword(py) or used & {py, *made(py)}:
+                py += "_"
+            self.pynames[name] = py
+            used |= {py, *made(py)}
+        # an instance of module `lin` is lin0, lin1, ... beside the unknowns in
+        # `params`; `lin1` may be another module, or an unknown
+        self.labels = {}
+        for name in sorted(self.modules):
+            label = name
+            while label in self.labels.values() or (label != name and label in names) \
+                    or any(re.fullmatch(re.escape(label) + r"\d+", n) for n in names):
+                label += "_"
+            self.labels[name] = label
+
     def py(self, name: str) -> str:
-        if keyword.iskeyword(name) or name in PRELUDE_NAMES:
-            return name + "_"
-        return name
+        """The python name of a sel name (see name_everything). One that is not in
+        the program's text comes from sel's own prelude, in a scope of its own."""
+        return self.pynames.get(name) or (name + "_" if keyword.iskeyword(name) or name in PRELUDE_NAMES else name)
+
+    def is_builtin(self, name: str, sc: Scope) -> bool:
+        """Does `name` mean sel's own function here, and nothing of the program's?"""
+        return sc.get(name) is None and not self.defined(name) \
+            and (name in BUILTINS or name in SPECIAL_CALLS)
+
+    def defined(self, name: str) -> bool:
+        return name in self.data or name in self.defs or name in self.modules
+
+    def known(self, name: str, sc: Scope) -> bool:
+        """Does `name` mean anything here? An index that does is not summed over."""
+        return sc.get(name) is not None or self.defined(name) or name in BUILTINS \
+            or name in SPECIAL_CALLS or name in ("pi", "inf")
+
+    def has_parameters(self, name: str, sc: Scope) -> bool:
+        """Is `name` a module, or a function made of one? `^[net] ...` chooses its
+        parameters; with any other name it is an index (Evaluator.is_continuous)."""
+        seen, todo = set(), [] if sc.get(name) is not None else [name]
+        while todo:
+            n = todo.pop()
+            if n in self.modules:
+                return True
+            if n in self.defs and n not in seen and self.def_kind(n) == "fn":
+                seen.add(n)
+                d = self.defs[n]
+                todo += [m.id for m in walk(push_where(d.body, d.where)) if isinstance(m, N.Name)]
+        return False
+
+    @contextlib.contextmanager
+    def scope_of(self, name: str):
+        """Where the definition `name` reads its names: one of sel's prelude sees
+        the prelude and the built-in functions, never the program's `min`."""
+        if name not in self.library:
+            yield
+            return
+        outer = self.data, self.defs, self.modules
+        self.data, self.defs, self.modules = {}, self.library, {}
+        try:
+            yield
+        finally:
+            self.data, self.defs, self.modules = outer
 
     def emit(self, line: str):
         self.block.emit(line)
@@ -199,7 +275,8 @@ class Compiler:
         elif isinstance(d.body, N.Binder) and d.body.kind in ("argmin", "argmax"):
             k = "selection"
         else:
-            k = self.kind(push_where(d.body, d.where), Scope())
+            with self.scope_of(name):
+                k = self.kind(push_where(d.body, d.where), Scope())
             # y = g(0.5) with g(a) = @[z] ... is that answer, a value; only a
             # definition that is itself a selection is solved by name
             k = "tensor" if k == "selection" else k
@@ -221,7 +298,8 @@ class Compiler:
             if d.index is not None:
                 return "tensor"
             sc = Scope(None, {p: Sym(p, "unknown") for p in d.params})
-            return self.kind(push_where(d.body, d.where), sc)
+            with self.scope_of(name):
+                return self.kind(push_where(d.body, d.where), sc)
         if name in self.modules:
             return "fn"
         if name in BUILTINS:
@@ -259,7 +337,7 @@ class Compiler:
             return "tensor"
         if isinstance(e, N.Call):
             if isinstance(e.fn, N.Name) and sc.get(e.fn.id) is None:
-                if e.fn.id in ("train", "test") and e.args:
+                if e.fn.id in ("train", "test") and e.args and self.is_builtin(e.fn.id, sc):
                     return self.kind(e.args[0], sc)
                 return self.fn_return_kind(e.fn.id)
             return "unknown"
@@ -341,7 +419,7 @@ class Compiler:
             for n in walk(body))
         bodies = {}
         for name, d in self.defs.items():
-            if isinstance(d, N.Def) and d.params is not None:
+            if isinstance(d, N.Def) and d.params is not None and name not in self.library:
                 bodies[name] = push_where(d.body, d.where)
         changed = True
         while changed:
@@ -530,10 +608,10 @@ class Compiler:
     def x_App(self, e, sc):
         # log D x: the log-density of distribution D at x
         if isinstance(e.fn, N.App) and isinstance(e.fn.fn, N.Name) and e.fn.fn.id == "log" \
-                and sc.get("log") is None and self.kind(e.fn.arg, sc) in ("dist", "normal"):
+                and self.is_builtin("log", sc) and self.kind(e.fn.arg, sc) in ("dist", "normal"):
             return f"logdensity({self.expr(e.fn.arg, sc)}, {self.expr(e.arg, sc)})"
         # map f: higher-order -- lifts f, never composes with it
-        if isinstance(e.fn, N.Name) and e.fn.id == "map" and sc.get("map") is None \
+        if isinstance(e.fn, N.Name) and e.fn.id == "map" and self.is_builtin("map", sc) \
                 and self.kind(e.arg, sc) == "fn":
             return f"lift({self.expr(e.arg, sc)})"
         fk, xk = self.kind(e.fn, sc), self.kind(e.arg, sc)
@@ -543,7 +621,7 @@ class Compiler:
         f, x = self.expr(e.fn, sc), self.expr(e.arg, sc)
         if fk in ("dist", "normal"):
             return f"jnp.exp(logdensity({f}, {x}))"
-        if fk in ("fn", "ctor") or (isinstance(e.fn, N.Name) and e.fn.id in BUILTINS and sc.get(e.fn.id) is None):
+        if fk in ("fn", "ctor") or (isinstance(e.fn, N.Name) and self.is_builtin(e.fn.id, sc)):
             if xk == "fn":
                 return f"compose({x}, {f})"
             if xk == "tuple":
@@ -562,10 +640,11 @@ class Compiler:
         args = [self.expr(a, sc) for a in e.args]
         if isinstance(e.fn, N.Name) and sc.get(e.fn.id) is None:
             name = e.fn.id
-            special = self.special_call(name, e, args, sc)
+            builtin = self.is_builtin(name, sc)
+            special = self.special_call(name, e, args, sc) if builtin else None
             if special is not None:
                 return special
-            if name == "log" and len(e.args) == 1 and self.kind(e.args[0], sc) in ("dist", "normal"):
+            if builtin and name == "log" and len(e.args) == 1 and self.kind(e.args[0], sc) in ("dist", "normal"):
                 return f"(lambda _v: logdensity({args[0]}, _v))"
             if name in self.data or name in self.defs:
                 self.refuse_a_number(name)
@@ -602,14 +681,14 @@ class Compiler:
             raise CompileError(f"{name} is not a function")
 
     def special_call(self, name, e, args, sc):
-        if name == "par" and sc.get("par") is None:
+        if name == "par":
             if len(args) != 2:
                 raise CompileError("par(n, f) takes a count and a function")
             return f"par(lambda: {args[1]}, {args[0]})"
         if name in ("zeros", "ones"):
             return f"jnp.{name}(({', '.join(args)},))"
         if name in ("logspace", "linspace"):
-            return f"{name}({args[0]}, {args[1]}, {args[2]})"
+            return f"_{name}({args[0]}, {args[1]}, {args[2]})"
         if name == "windows":
             ids = args[0] + ".ids" if self.kind(e.args[0], sc) == "corpus" else args[0]
             return f"Windows({ids}, {args[1]})"
@@ -634,7 +713,7 @@ class Compiler:
             return f"read_corpus({', '.join(args)})"
         loaders = {"text": "read_text", "csv": "read_csv", "npz": "read_npz", "images": "read_images"}
         if name in loaders:
-            path = f"os.path.join(base_dir, {args[0]})"
+            path = f"_os.path.join(base_dir, {args[0]})"
             return f"{loaders[name]}({', '.join([path] + args[1:])})"
         return None
 
@@ -668,7 +747,7 @@ class Compiler:
         for a in e.args:
             if isinstance(a, N.All):
                 parts.append(":")
-                items.append("slice(None)")
+                items.append("_slice(None)")
             elif isinstance(a, N.BinOp) and a.op == "..":
                 lo, hi = self.expr(a.left, sc), self.expr(a.right, sc)
                 parts.append(f"{lo}:{hi} + 1")
@@ -853,7 +932,7 @@ class Compiler:
         if k in ("argmin", "argmax"):
             return self.inner_selection(e, sc)
         if k in ("min", "max") and any(isinstance(b, (N.BindType, N.BindRel)) or
-                                       (isinstance(b, N.BindVar) and (b.name in self.defs or b.name in self.modules))
+                                       (isinstance(b, N.BindVar) and self.has_parameters(b.name, sc))
                                        for b in e.binds):
             if isinstance(e.body, N.Binder) and e.body.kind in ("min", "max") and e.body.kind != k:
                 raise CompileError("min-max games are not compiled yet")
@@ -1011,7 +1090,7 @@ class Compiler:
             raise CompileError(f"E[...] takes draws x ~ D: {src(node)}")
         dk = self.kind(b.dist, sc)
         dist = self.expr(b.dist, sc)
-        if dk == "fn" and b.dist == N.Name("N"):
+        if dk == "fn" and b.dist == N.Name("N") and self.is_builtin("N", sc):
             dk, dist = "normal", "N()"
         if dk == "data":
             params = ("cx",) + (tuple(self.py(n) for n in b.names) if b.tupled else
@@ -1138,7 +1217,6 @@ class Compiler:
                 terms.append((sign, e))
 
         split(body, 1)
-        known = lambda n: sc.get(n) is not None or n in self.data or n in self.defs or n in BUILTINS
         changed, out = False, None
         for sign, t in terms:
             names, inner = set(), set()
@@ -1150,7 +1228,7 @@ class Compiler:
                         inner |= set(getattr(b, "names", ())) | {getattr(b, "name", None)}
                 elif isinstance(n, N.Lambda):
                     inner |= set(n.params)
-            free = sorted(n for n in names if n not in bound and n not in inner and not known(n))
+            free = sorted(n for n in names if n not in bound and n not in inner and not self.known(n, sc))
             if free:
                 changed = True
                 t = N.Binder("sum", tuple(N.BindVar(n) for n in free), t)
@@ -1301,8 +1379,6 @@ class Compiler:
 
     def free_index_names(self, body, sc: Scope) -> list:
         """Index names in body that nothing defines: the 'for all' indices of a constraint."""
-        known = lambda n: (sc.get(n) is not None or n in self.data or n in self.defs
-                           or n in self.modules or n in BUILTINS or n in ("pi", "inf"))
         names, bound = set(), set()
         for n in walk(body):
             if isinstance(n, N.Index):
@@ -1312,7 +1388,7 @@ class Compiler:
                     bound |= set(getattr(b, "names", ())) | {getattr(b, "name", None)}
             elif isinstance(n, N.Lambda):
                 bound |= set(n.params)
-        return sorted(n for n in names if n not in bound and not known(n))
+        return sorted(n for n in names if n not in bound and not self.known(n, sc))
 
     def constraint_code(self, c, sc: Scope) -> str:
         """One constraint as a raveled residual (eq: = 0; ineq oriented <= 0).
@@ -1762,10 +1838,10 @@ class Compiler:
     def compile(self) -> str:
         self.compute_needs_cx()
         self.block = Block(1)
-        out_names = []
+        shown = {}                      # name in the program -> name in the code
         for name, m in self.modules.items():
             self.compile_module(m)
-            out_names.append(name)
+            shown[name] = self.py(name)
         self.skipped = {}
         from .evaluator import recurrence_sccs
         top_coupled = {n for scc in recurrence_sccs(self.defs) for n in scc}
@@ -1782,18 +1858,20 @@ class Compiler:
                     raise CompileError("coupled recurrences at the top level are not compiled "
                                        "yet; put them in a where block")
                 if k == "selection":
-                    taken = [n for n in made(name) if n in self.defs or n in self.data or n in self.modules]
+                    taken = [n for n in made(name) if self.defined(n)]
                     if taken:
                         raise CompileError(f"'{name}' compiles to {', '.join(made(name))}, and the program "
                                            f"has a '{taken[0]}' of its own; rename one of them")
                     self.compile_selection(name, d)
-                    out_names += [name, *made(name)]
+                    shown[name] = self.py(name)
+                    shown.update(zip(made(name), made(self.py(name))))
                 elif k == "iterated":
                     self.compile_iterated(name, d)
-                    out_names.append(name)
+                    shown[name] = self.py(name)
                 else:
-                    self.compile_global(name, d)
-                    out_names.append(name)
+                    with self.scope_of(name):
+                        self.compile_global(name, d)
+                    shown[name] = self.py(name)
             except (CompileError, SelError) as err:
                 if self.strict:
                     raise CompileError(f"{name}: {err}") from err
@@ -1801,13 +1879,15 @@ class Compiler:
                 del self.block.lines[mark:]               # and drop the partial output
                 self.skipped[name] = str(err)
                 # a stub under every name the compiled definition would have had
-                stubs = [name] + ([n for n in made(name) if n not in self.defs and n not in self.data
-                                   and n not in self.modules] if k == "selection" else [])
-                for s in stubs:
+                stubs = {name: self.py(name)}
+                if k == "selection":
+                    stubs.update((n, py) for n, py in zip(made(name), made(self.py(name)))
+                                 if not self.defined(n))
+                for py in stubs.values():
                     self.emit("")
-                    self.emit(f"def {self.py(s)}(*args, **kwargs):")
+                    self.emit(f"def {py}(*args, **kwargs):")
                     self.emit(f"    raise NotImplementedError({(name + ' not compiled: ' + str(err))!r})")
-                out_names += stubs
+                shown.update(stubs)
         cyclic = self.cycles()
         if cyclic - self.cyclic:                # known only now that every read has been seen
             again = Compiler(*self.given)
@@ -1830,10 +1910,13 @@ class Compiler:
         lines += body
         module_values = [n for n, d in self.defs.items() if isinstance(d, N.Def) and d.params is None
                          and d.index is None and self.def_kind(n) == "fn"]
-        # `top` clashes with a helper and is top_ in the code; it answers to both
-        shown = {m: self.py(n) for n in out_names for m in (n, self.py(n)) if not keyword.iskeyword(m)}
+        # `top` clashes with a helper and is top_ in the code; it answers to both.
+        # A python keyword is read with getattr(ns, "lambda"), or as ns.lambda_.
+        shown.update({py: py for py in list(shown.values())})
+        plain = [f"{m}={v}" for m, v in shown.items() if not keyword.iskeyword(m)]
+        words = [f"{m!r}: {v}" for m, v in shown.items() if keyword.iskeyword(m)]
         lines += ["", "    from types import SimpleNamespace as _Namespace",
-                  f"    _ns = _Namespace({', '.join(f'{m}={v}' for m, v in shown.items())})"]
+                  f"    _ns = _Namespace({', '.join(plain + ['**{' + ', '.join(words) + '}'] * bool(words))})"]
         if module_values:
             lines.append(f"    _SCOPE[0].update(init_modules(modules_in({', '.join(self.py(n) + '()' for n in module_values)}),"
                          " jax.random.PRNGKey(seed)))")
@@ -1868,7 +1951,7 @@ class Compiler:
         # widen small integers: SEL arithmetic is real arithmetic, and uint8
         # wraparound (SEL-14) or int32 overflow when squared (SEL-24) is never
         # what a program means; the interpreter's to_value exactly
-        return f"widen({self.py(k)})"
+        return f"_widen({self.py(k)})"
 
     def compile_module(self, m):
         py = self.py(m.name)
@@ -1885,7 +1968,7 @@ class Compiler:
         self.block = outer
         self.block.lines.extend(fb.lines)
         self.emit(f"        return {code}")
-        self.emit(f"    return Module({m.name!r}, {{{shapes}}}, _body)")
+        self.emit(f"    return Module({self.labels[m.name]!r}, {{{shapes}}}, _body)")
 
     def compile_global(self, name, d):
         py = self.py(name)

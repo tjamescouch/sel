@@ -49,6 +49,10 @@ The search is slow and the proof is fast. `trade` is an iterative solve. But
 once `fair` has produced prices `p`, checking a quote against them is one
 multiplication and one comparison:
 
+```math
+Q_{ij}\,p_j\gt p_i
+```
+
 ```
 alarm when   Q[i, j] * p[j] > p[i]
 ```

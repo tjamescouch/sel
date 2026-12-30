@@ -5,7 +5,10 @@ PDE $u_t = u_{xx} + u^3$ solved **jointly** for both the spatial profile $F(y)$
 and the blow-up eigenvalue $\lambda$ (`@[v: R -> R, lam: R]`) in `blowup.sel`.
 
 ```math
-\min_{F,\,\lambda}\ \int_0^{L}\big(F''(y)-\tfrac{y}{2}F'(y)-\lambda F(y)+F(y)^3\big)^2\,dy\qquad\text{(three branches, selected by constraints on }\lambda\text{ and }F\text{)}
+\begin{aligned}
+\min_{v,\,\lambda}\ &\int_0^{L}\big(F''(y)-\tfrac{y}{2}F'(y)-\lambda F(y)+F(y)^3\big)^2\,dy,\qquad F(y)=\big(1-\tfrac{y^2}{L^2}\big)\big(1.2+y^2v(y)\big),\ \text{so }F(0)=1.2,\ F(L)=0 \\
+&\text{three branches:}\quad F(2.5)\le-0.5,\qquad0.2\le\lambda\le1.6,\qquad\lambda\ge1.8
+\end{aligned}
 ```
 
 ```

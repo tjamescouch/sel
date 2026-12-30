@@ -9,13 +9,20 @@ neutron flux through a mirror–absorber slit switch on near 15 µm, the
 size of the ground state.
 
 ```math
-E_n=\min_u \int_0^{Z_m}\Big(\tfrac12u'(z)^2+z\,u(z)^2\Big)dz\quad\text{s.t.}\quad\int u^2=1\ \big(\perp\text{ the states below}\big),\qquad E_n=\frac{-a_n}{2^{1/3}}
+\min_{a_n} \int_0^{Z_m}\Big(\tfrac12u_n'(z)^2+z\,u_n(z)^2\Big)dz\quad\text{s.t.}\quad\int_0^{Z_m} u_n^2=1,\ \int_0^{Z_m}u_n\,u_j=0\ (j\lt n),\qquad u_n(z)=\frac{z\,(Z_m-z)\,a_n(z)}{49},\quad n=1,2,3
 ```
 
 where $a_n$ are the zeros of the Airy function — the linear-potential
 Schrödinger problem is Airy's equation, so the solve has an exact
 yardstick to ten digits. One unit of $z$ is
 $(\hbar^2/m^2g)^{1/3}=7.40$ µm.
+
+```math
+\begin{aligned}
+\mathrm{n2}=\arg\min_{a_2}\ &\int_0^{Z_m}\Big(\tfrac12\,\mathrm{dbz}(a_2)(z)^2+z\,\mathrm{bz}(a_2)(z)^2\Big)\,dz \\
+\text{s.t.}\quad&\int_0^{Z_m}\mathrm{bz}(a_2)(z)^2\,dz=1,\qquad\int_0^{Z_m}\mathrm{bz}(a_2)(z)\,\mathrm{bz}(a_1)(z)\,dz=0
+\end{aligned}
+```
 
 ```sel
 n2 = @[a2: R -> R] int[z: 0.0..Zm] (0.5 * dbz(a2)(z)^2 + z * bz(a2)(z)^2)
