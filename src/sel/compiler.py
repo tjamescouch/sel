@@ -82,6 +82,11 @@ REDUCERS = {"sum": "jnp.sum", "prod": "jnp.prod", "min": "jnp.min", "max": "jnp.
             "all": "jnp.all", "any": "jnp.any", "lse": "jax.scipy.special.logsumexp"}
 
 
+def made(name: str) -> tuple:
+    """The functions a selection compiles to, beside its value."""
+    return f"{name}_objective", f"{name}_init", f"{name}_solve"
+
+
 @dataclass
 class Sym:
     py: str                  # python expression for the value
@@ -160,6 +165,8 @@ class Compiler:
 
     # ------------------------------------------------------------------ helpers
 
+    # A name of the generated code's own starts with an underscore, which no sel
+    # name can: otherwise it would hide a variable of the program's called that.
     def tmp(self, stem: str) -> str:
         return f"_{stem}{next(self.counter)}"
 
@@ -483,7 +490,7 @@ class Compiler:
         if op in ("**", "^") and self.kind(e.left, sc) == "fn":
             if op == "**":
                 return f"stack(lambda: {self.expr(e.left, sc)}, {self.expr(e.right, sc)})"
-            return f"compose(*[{self.expr(e.left, sc)}] * int({self.expr(e.right, sc)}))"
+            return f"compose(*[{self.expr(e.left, sc)}] * _int({self.expr(e.right, sc)}))"
         if op == "..":
             raise CompileError(f"a range {src(e)} can only appear in a binder domain or a slice")
         a, b = self.expr(e.left, sc), self.expr(e.right, sc)
@@ -559,7 +566,7 @@ class Compiler:
             if special is not None:
                 return special
             if name == "log" and len(e.args) == 1 and self.kind(e.args[0], sc) in ("dist", "normal"):
-                return f"(lambda v: logdensity({args[0]}, v))"
+                return f"(lambda _v: logdensity({args[0]}, _v))"
             if name in self.data or name in self.defs:
                 self.refuse_a_number(name)
             if name in self.defs and name in self.needs_cx:
@@ -607,7 +614,7 @@ class Compiler:
             ids = args[0] + ".ids" if self.kind(e.args[0], sc) == "corpus" else args[0]
             return f"Windows({ids}, {args[1]})"
         if name == "vocab":
-            return f"len({args[0]}.vocab)"
+            return f"_len({args[0]}.vocab)"
         if name in ("train", "test"):
             return f"split({args[0]}, {args[1]}, {name!r})"
         if name in ("inputs", "targets"):
@@ -615,9 +622,9 @@ class Compiler:
         if name == "rows":
             return f"{args[0]}.n"
         if name == "classes":
-            return f"(int(jnp.max({args[0]}.arrays[-1])) + 1)"
+            return f"(_int(jnp.max({args[0]}.arrays[-1])) + 1)"
         if name == "column":
-            return f"jnp.asarray({args[0]})[:, int({args[1]})]"
+            return f"jnp.asarray({args[0]})[:, _int({args[1]})]"
         if name == "draw":
             # number the call sites in emission (syntax) order, matching the
             # interpreter's draw_site_tag, so each draw is independent (SEL-5)
@@ -795,7 +802,7 @@ class Compiler:
             if len(plain) > 1 and not offs:
                 plain = [f"same_range({var!r}, {src(body)!r}, {', '.join(plain)})"]
             uniq = plain + offs
-            out.append((lo, uniq[0] if len(uniq) == 1 else f"min({', '.join(uniq)})"))
+            out.append((lo, uniq[0] if len(uniq) == 1 else f"_min({', '.join(uniq)})"))
         return out
 
     def whole_by_floor(self, e, sc) -> str:
@@ -1008,14 +1015,14 @@ class Compiler:
             dk, dist = "normal", "N()"
         if dk == "data":
             params = ("cx",) + (tuple(self.py(n) for n in b.names) if b.tupled else
-                                (f"*{self.py(b.names[0])}_cols",))
+                                (f"*_{self.py(b.names[0])}_cols",))
             syms = {n: Sym(self.py(n), "tensor") for n in b.names}
             inner = sc.child(syms)
             if not b.tupled:
                 # a single name: the row itself if one column, else the tuple of columns
                 outer = self.in_block(self.block.indent + 1)
                 v = self.py(b.names[0])
-                self.emit(f"{v} = {v}_cols[0] if len({v}_cols) == 1 else {v}_cols")
+                self.emit(f"{v} = _{v}_cols[0] if _len(_{v}_cols) == 1 else _{v}_cols")
                 code = self.expectation(rest, body, node, inner)
                 fb = self.block
                 self.block = outer
@@ -1212,22 +1219,22 @@ class Compiler:
             raise CompileError(f"cannot tell how long {', '.join(names)} are: index something "
                                "with the time index in one of their equations")
         uniq = list(dict.fromkeys(his))
-        T = uniq[0] if len(uniq) == 1 else f"min({', '.join(uniq)})"
+        T = uniq[0] if len(uniq) == 1 else f"_min({', '.join(uniq)})"
 
-        step, tpy = self.tmp("step"), self.tmp("t")
-        self.emit(f"def {step}(carry, {tpy}):")
+        step, carry, tpy = self.tmp("step"), self.tmp("c"), self.tmp("t")
+        self.emit(f"def {step}({carry}, {tpy}):")
         outer = self.in_block(self.block.indent + 1)
         vs = {}
         for m in names:
             t, body, _, _ = info[m]
             syms = {t: Sym(tpy, "index", 0)}
             for i, mm in enumerate(names):
-                syms[mm] = Sym(f"carry[{i}]", "rec", extra={"t": t, "K": Kk})
+                syms[mm] = Sym(f"{carry}[{i}]", "rec", extra={"t": t, "K": Kk})
             code = self.expr(body, sc.child(syms))
             v = self.tmp("v")
-            self.emit(f"{v} = next_({code}, carry[{names.index(m)}])")
+            self.emit(f"{v} = next_({code}, {carry}[{names.index(m)}])")
             vs[m] = v
-        new = ", ".join(f"jnp.concatenate([carry[{i}][1:], {vs[m]}[None]])"
+        new = ", ".join(f"jnp.concatenate([{carry}[{i}][1:], {vs[m]}[None]])"
                         for i, m in enumerate(names))
         self.emit(f"return ({new}), ({', '.join(vs[m] for m in names)})")
         fb = self.block
@@ -1280,8 +1287,9 @@ class Compiler:
         v = self.tmp("v")                   # not `v`: the equation may read a tensor of that name
         self.emit(f"    {v} = next_({code}, {carry})")
         self.emit(f"    return jnp.concatenate([{carry}[1:], {v}[None]]), {v}")
-        self.emit(f"_, {py}_rest = scan_({step}, {carry0}, {K}, {hi})")
-        self.emit(f"{py} = jnp.concatenate([{carry0}, {py}_rest])")
+        rest = self.tmp("rest")
+        self.emit(f"_, {rest} = scan_({step}, {carry0}, {K}, {hi})")
+        self.emit(f"{py} = jnp.concatenate([{carry0}, {rest}])")
 
     # ------------------------------------------------------------------ selections
 
@@ -1353,8 +1361,8 @@ class Compiler:
         if plan.method not in (None, "gda"):
             raise CompileError(f"'{name}': games compile via gda(lr, steps)")
         codes = self.via_args_code(name) or []
-        lr = f"float({codes[0]})" if codes else "0.05"
-        steps = f"int({codes[1]})" if len(codes) > 1 else "5000"
+        lr = f"_float({codes[0]})" if codes else "0.05"
+        steps = f"_int({codes[1]})" if len(codes) > 1 else "5000"
         outer_sign = 1.0 if nd.kind in ("argmin", "min") else -1.0
         xv, yv = self.py(bx.name), self.py(by.name)
         self.emit("")
@@ -1373,11 +1381,11 @@ class Compiler:
         self.emit(f"    return {{{bx.name!r}: jnp.zeros({xshape}), {by.name!r}: jnp.zeros({yshape})}}")
         self.emit(f"def {py}_solve(params=None, seed=0):")
         self.emit(f"    params = {py}_init() if params is None else params")
-        self.emit(f"    f = lambda a, b: {py}_objective({{{bx.name!r}: a, {by.name!r}: b}})")
-        self.emit(f"    x, y, info = gda_scan(f, params[{bx.name!r}], params[{by.name!r}], {lr}, {steps})")
-        self.emit(f"    info['objective'] = {outer_sign} * float(f(x, y))")
-        self.emit(f"    info['violation'] = 0.0")
-        self.emit(f"    return {{{bx.name!r}: x, {by.name!r}: y}}, info")
+        self.emit(f"    _f = lambda _a, _b: {py}_objective({{{bx.name!r}: _a, {by.name!r}: _b}})")
+        self.emit(f"    _x, _y, _info = gda_scan(_f, params[{bx.name!r}], params[{by.name!r}], {lr}, {steps})")
+        self.emit(f"    _info['objective'] = {outer_sign} * _float(_f(_x, _y))")
+        self.emit(f"    _info['violation'] = 0.0")
+        self.emit(f"    return {{{bx.name!r}: _x, {by.name!r}: _y}}, _info")
         self.emit("@cached")
         self.emit(f"def {py}():")
         if nd.kind in ("argmin", "argmax"):
@@ -1565,16 +1573,16 @@ class Compiler:
         self.emit(f"# ---- {name}: {node.kind}" + (f", solved with {plan.text}" if plan.text else ""))
         if bounds is not None:
             size, rows = bounds
-            self.emit(f"{py}_lo = np.full({size}, -np.inf)")
-            self.emit(f"{py}_hi = np.full({size}, np.inf)")
+            self.emit(f"_{py}_lo = np.full({size}, -np.inf)")
+            self.emit(f"_{py}_hi = np.full({size}, np.inf)")
             for pos, op, code in rows:
                 arr, fn = ("lo", "np.maximum") if op in (">=", ">") else ("hi", "np.minimum")
                 if len(pos) and np.array_equal(pos, np.arange(pos[0], pos[-1] + 1)):
                     pos_lit = f"{int(pos[0])}:{int(pos[-1]) + 1}"
                 else:
                     pos_lit = "[" + ", ".join(str(int(i)) for i in pos) + "]"
-                self.emit(f"{py}_{arr}[{pos_lit}] = {fn}({py}_{arr}[{pos_lit}], "
-                          f"float(np.asarray({code})))")
+                self.emit(f"_{py}_{arr}[{pos_lit}] = {fn}(_{py}_{arr}[{pos_lit}], "
+                          f"_float(np.asarray({code})))")
         smp = f", samples={plan.samples}" if plan.samples else ""      # strategy `samples S`
         self.emit(f"def {py}_objective(params, cx=CX{smp}):")
         outer = self.in_block(self.block.indent + 1)
@@ -1594,7 +1602,7 @@ class Compiler:
         for suffix, lst in (("constraints", eq_list), ("ineq", ineq_list)):
             if not lst:
                 continue
-            self.emit(f"def {py}_{suffix}(params, cx=CX):")
+            self.emit(f"def _{py}_{suffix}(params, cx=CX):")
             outer = self.in_block(self.block.indent + 1)
             for line in var_lines:
                 self.emit(line)
@@ -1613,7 +1621,7 @@ class Compiler:
                                and self.defs[n.id].params is None})
                 mods += [self.global_ref(r) for r in refs]
         self.emit(f"def {py}_init():")
-        mod_init = f"**{{m.id: _SCOPE[0][m.id] for m in modules_in({', '.join(mods)})}}, " if mods else ""
+        mod_init = f"**{{_m.id: _SCOPE[0][_m.id] for _m in modules_in({', '.join(mods)})}}, " if mods else ""
         self.emit(f"    return {{{mod_init}{', '.join(init_items)}}}")
         if method == "rule":
             step_name, nstate = self.rule_step(name, plan)
@@ -1637,11 +1645,11 @@ class Compiler:
             if kinks:
                 extra += f", kinks={tuple(kinks)!r}"
             if bounds is not None:
-                extra += f", bounds=({py}_lo, {py}_hi)"
+                extra += f", bounds=(_{py}_lo, _{py}_hi)"
             if eq_list:
-                extra += f", eq={py}_constraints"
+                extra += f", eq=_{py}_constraints"
             if ineq_list:
-                extra += f", ineq={py}_ineq"
+                extra += f", ineq=_{py}_ineq"
             args, nargs = ", ".join(codes), len(codes)
             calls.append(f"solve({m!r}, {py}_objective, {{}}, args=({args}{',' if nargs == 1 else ''}),"
                          f" seed={{}}, batch={plan.batch!r}, sign={sign}, cx=CX{extra})")
@@ -1649,27 +1657,27 @@ class Compiler:
         if plan.seeds and not mods:
             shapes = {g.name: tuple(g.slots[0].shape) for g in pb.groups if g.kind in ("var", "fun")}
             self.emit(f"    # multi-start: {len(plan.seeds)} random starts, keep the best")
-            self.emit(f"    best = None")
-            self.emit(f"    for s in {list(plan.seeds)!r}:")
-            self.emit(f"        key, start = jax.random.PRNGKey(s), {{}}")
-            self.emit(f"        for name, shape in {shapes!r}.items():")
-            self.emit(f"            key, k = jax.random.split(key)")
-            self.emit(f"            start[name] = jax.random.normal(k, shape)")
-            self.emit(f"        p, info = " + calls[0].format("start", "s"))
+            self.emit(f"    _best = None")
+            self.emit(f"    for _s in {list(plan.seeds)!r}:")
+            self.emit(f"        _key, _start = jax.random.PRNGKey(_s), {{}}")
+            self.emit(f"        for _name, _shape in {shapes!r}.items():")
+            self.emit(f"            _key, _k = jax.random.split(_key)")
+            self.emit(f"            _start[_name] = jax.random.normal(_k, _shape)")
+            self.emit(f"        _p, _info = " + calls[0].format("_start", "_s"))
             for c in calls[1:]:
-                self.emit(f"        p, info = " + c.format("p", "s"))
-            self.emit(f"        score = {sign} * info['objective'] + 1e6 * info.get('violation', 0.0) ** 2")
-            self.emit(f"        score = score if np.isfinite(score) else np.inf")
-            self.emit(f"        if best is None or score < best[0]:")
-            self.emit(f"            best = (score, p, info)")
-            self.emit(f"    _, params, info = best")
+                self.emit(f"        _p, _info = " + c.format("_p", "_s"))
+            self.emit(f"        _score = {sign} * _info['objective'] + 1e6 * _info.get('violation', 0.0) ** 2")
+            self.emit(f"        _score = _score if np.isfinite(_score) else np.inf")
+            self.emit(f"        if _best is None or _score < _best[0]:")
+            self.emit(f"            _best = (_score, _p, _info)")
+            self.emit(f"    _, params, _info = _best")
         else:
             self.emit(f"    params = {py}_init() if params is None else params")
             for c in calls:
-                self.emit(f"    params, info = " + c.format("params", "seed"))
+                self.emit(f"    params, _info = " + c.format("params", "seed"))
         if mods:
-            self.emit("    _SCOPE[0].update({k: v for k, v in params.items() if k in _SCOPE[0]})")
-        self.emit(f"    return params, info")
+            self.emit("    _SCOPE[0].update({_k: _v for _k, _v in params.items() if _k in _SCOPE[0]})")
+        self.emit(f"    return params, _info")
         self.quad_opt = None
         self.emit(f"@cached")
         self.emit(f"def {py}():")
@@ -1706,7 +1714,7 @@ class Compiler:
             lr, steps = None, int(plan.steps) if plan.steps else 100
         else:
             codes = self.via_args_code(name) or []
-            lr, steps = (f"float({codes[0]})", f"int({codes[1]})") if len(codes) > 1 else ("1e-2", "100")
+            lr, steps = (f"_float({codes[0]})", f"_int({codes[1]})") if len(codes) > 1 else ("1e-2", "100")
         py = self.py(name)
         self.emit("")
         self.emit(f"# ---- {name}: iterated {body.kind}, each step {plan.text}, {plan.iterations} iterations")
@@ -1715,33 +1723,33 @@ class Compiler:
         outer = self.in_block(self.block.indent + 1)
         sc = Scope()
         base_codes = [self.expr(push_where(d.body, d.where), sc) for d in bases[:K]]
-        self.emit(f"carry0 = jnp.stack([{', '.join(f'jnp.asarray({c}, dtype=jnp.float64)' for c in base_codes)}])")
-        self.emit(f"shape = carry0.shape[1:]")
+        self.emit(f"_carry0 = jnp.stack([{', '.join(f'jnp.asarray({c}, dtype=jnp.float64)' for c in base_codes)}])")
+        self.emit(f"_shape = _carry0.shape[1:]")
         obj_py, step_py = self.tmp("obj"), self.tmp("step")    # never shadow SEL names
-        self.emit(f"def {obj_py}({self.py(var)}, carry, {self.py(t)}, cx):")
+        self.emit(f"def {obj_py}({self.py(var)}, _carry, {self.py(t)}, cx):")
         inner_sc = sc.child({var: Sym(self.py(var), "tensor", None), t: Sym(self.py(t), "index", 0),
-                             name: Sym("carry", "rec", extra={"t": t, "K": K})})
+                             name: Sym("_carry", "rec", extra={"t": t, "K": K})})
         o2 = self.in_block(self.block.indent + 1)
         code = self.expr(body.body, inner_sc)
         fb = self.block
         self.block = o2
         self.block.lines.extend(fb.lines)
         self.emit(f"    return {code}")
-        self.emit(f"def {step_py}(carry, {self.py(t)}):")
-        self.emit(f"    cx_t = CX.push({self.py(t)})")
-        self.emit(f"    base = cx_t.noise_key({crc('solver|' + name)})")
-        self.emit(f"    f = lambda x, key: {sign} * jnp.asarray({obj_py}(x.reshape(shape), carry, {self.py(t)}, "
-                  f"cx_t.stochastic(key, {plan.batch!r})), dtype=jnp.float64)")
+        self.emit(f"def {step_py}(_carry, {self.py(t)}):")
+        self.emit(f"    _cx_t = CX.push({self.py(t)})")
+        self.emit(f"    _base = _cx_t.noise_key({crc('solver|' + name)})")
+        self.emit(f"    _f = lambda _x, _key: {sign} * jnp.asarray({obj_py}(_x.reshape(_shape), _carry, {self.py(t)}, "
+                  f"_cx_t.stochastic(_key, {plan.batch!r})), dtype=jnp.float64)")
         if plan.method == "rule":
-            self.emit(f"    x = rule_unrolled({self.py(step_name)}, {nstate}, f, "
-                      f"jnp.ravel(carry[-1]), {steps}, base, shape)")
+            self.emit(f"    _x = rule_unrolled({self.py(step_name)}, {nstate}, _f, "
+                      f"jnp.ravel(_carry[-1]), {steps}, _base, _shape)")
         else:
-            self.emit(f"    x = unrolled({plan.method!r}, f, jnp.ravel(carry[-1]), {lr}, {steps}, base)")
-        self.emit(f"    v = x.reshape(shape)")
-        self.emit(f"    return jnp.concatenate([carry[1:], v[None]]), v")
+            self.emit(f"    _x = unrolled({plan.method!r}, _f, jnp.ravel(_carry[-1]), {lr}, {steps}, _base)")
+        self.emit(f"    _v = _x.reshape(_shape)")
+        self.emit(f"    return jnp.concatenate([_carry[1:], _v[None]]), _v")
         T = self.bindin_range(gi, sc)[1] if isinstance(gi, N.BindIn) else K + int(plan.iterations)
-        self.emit(f"_, rest = scan_({step_py}, carry0, {K}, {T})")
-        self.emit(f"return jnp.concatenate([carry0, rest])")
+        self.emit(f"_, _rest = scan_({step_py}, _carry0, {K}, {T})")
+        self.emit(f"return jnp.concatenate([_carry0, _rest])")
         fb = self.block
         self.block = outer
         self.block.lines.extend(fb.lines)
@@ -1772,8 +1780,12 @@ class Compiler:
                     raise CompileError("coupled recurrences at the top level are not compiled "
                                        "yet; put them in a where block")
                 if k == "selection":
+                    taken = [n for n in made(name) if n in self.defs or n in self.data or n in self.modules]
+                    if taken:
+                        raise CompileError(f"'{name}' compiles to {', '.join(made(name))}, and the program "
+                                           f"has a '{taken[0]}' of its own; rename one of them")
                     self.compile_selection(name, d)
-                    out_names += [name, f"{name}_objective", f"{name}_init", f"{name}_solve"]
+                    out_names += [name, *made(name)]
                 elif k == "iterated":
                     self.compile_iterated(name, d)
                     out_names.append(name)
@@ -1787,8 +1799,8 @@ class Compiler:
                 del self.block.lines[mark:]               # and drop the partial output
                 self.skipped[name] = str(err)
                 # a stub under every name the compiled definition would have had
-                stubs = [name] + ([f"{name}_objective", f"{name}_init", f"{name}_solve"]
-                                  if k == "selection" else [])
+                stubs = [name] + ([n for n in made(name) if n not in self.defs and n not in self.data
+                                   and n not in self.modules] if k == "selection" else [])
                 for s in stubs:
                     self.emit("")
                     self.emit(f"def {self.py(s)}(*args, **kwargs):")
@@ -1818,12 +1830,12 @@ class Compiler:
                          and d.index is None and self.def_kind(n) == "fn"]
         # `top` clashes with a helper and is top_ in the code; it answers to both
         shown = {m: self.py(n) for n in out_names for m in (n, self.py(n)) if not keyword.iskeyword(m)}
-        lines += ["", "    from types import SimpleNamespace",
-                  f"    ns = SimpleNamespace({', '.join(f'{m}={v}' for m, v in shown.items())})"]
+        lines += ["", "    from types import SimpleNamespace as _Namespace",
+                  f"    _ns = _Namespace({', '.join(f'{m}={v}' for m, v in shown.items())})"]
         if module_values:
             lines.append(f"    _SCOPE[0].update(init_modules(modules_in({', '.join(self.py(n) + '()' for n in module_values)}),"
                          " jax.random.PRNGKey(seed)))")
-        lines += ["    return ns", "", ""]
+        lines += ["    return _ns", "", ""]
         lines += self.main_block()
         return "\n".join(lines) + "\n"
 
@@ -1862,16 +1874,16 @@ class Compiler:
         shapes = ", ".join(f"{d.name!r}: ({', '.join(self.expr(s, sc) for s in d.shape)},)" for d in m.decls)
         self.emit("")
         self.emit(f"def {py}({', '.join(self.py(p) for p in m.params)}):")
-        self.emit(f"    def body(p):")
+        self.emit(f"    def _body(_p):")
         for d in m.decls:
-            sc.syms[d.name] = Sym(f"p[{d.name!r}]", "tensor", len(d.shape))
+            sc.syms[d.name] = Sym(f"_p[{d.name!r}]", "tensor", len(d.shape))
         outer = self.in_block(self.block.indent + 2)
         code = self.expr(push_where(m.body, m.where), sc)
         fb = self.block
         self.block = outer
         self.block.lines.extend(fb.lines)
         self.emit(f"        return {code}")
-        self.emit(f"    return Module({m.name!r}, {{{shapes}}}, body)")
+        self.emit(f"    return Module({m.name!r}, {{{shapes}}}, _body)")
 
     def compile_global(self, name, d):
         py = self.py(name)
@@ -1880,8 +1892,8 @@ class Compiler:
             self.emit("@cached")
             self.emit(f"def {py}():")
             outer = self.in_block(self.block.indent + 1)
-            self.recurrence(name, d, Scope(), "value")
-            self.emit("return value")
+            self.recurrence(name, d, Scope(), "_value")
+            self.emit("return _value")
             fb = self.block
             self.block = outer
             self.block.lines.extend(fb.lines)

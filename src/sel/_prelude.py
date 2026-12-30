@@ -17,6 +17,9 @@ import numpy as np
 from jax.experimental import checkify
 from jax.flatten_util import ravel_pytree
 
+# what a program's own code calls: the program may have a variable named float
+_float, _int, _len, _min = float, int, len, min
+
 
 def _f32_requested() -> bool:
     """SEL_F32: 1 or true for single precision; unset, 0 or false for double."""

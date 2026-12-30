@@ -9,6 +9,12 @@
   them). A definition cycle, a recurrence without its base cases and a call of
   a number are refused by name instead of ending in a `RecursionError` or a
   bare `TypeError`, and `s[t] = s[t-2] + 1` with one base case no longer runs.
+- **Fixed: a variable's name could break the compiled program.** A recurrence
+  that read a variable called `v` compiled to an `UnboundLocalError`, and so did
+  other constructs with `value`, `carry`, `info`, `s`, `k`, `x`, `f`, `p` or
+  `float`. The generated code's own names now start with an underscore, which no
+  sel name can. A selection `x` beside a definition called `x_solve`, `x_init` or
+  `x_objective` is refused by name: one replaced the other.
 - **Changed: a compiled selection no longer solves through a `via root`
   selection.** It was solved as a minimum there and could stop where the
   equation does not hold. `sel compile` refuses it, as it refuses `via root`
