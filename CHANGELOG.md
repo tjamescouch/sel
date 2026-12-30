@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+- **Fixed: what `sel compile --strict` accepts now runs.** `y = g(0.5)` where
+  `g` returns a selection's answer, and `psi(0.5)` where `psi` was solved for,
+  compiled and then crashed; both work. A solved function's `psi()` is that
+  function, not a dictionary of coefficients (`psi_solve()` still returns
+  them). A definition cycle, a recurrence without its base cases and a call of
+  a number are refused by name instead of ending in a `RecursionError` or a
+  bare `TypeError`, and `s[t] = s[t-2] + 1` with one base case no longer runs.
+- **Fixed: a variable's name could break the compiled program.** A recurrence
+  that read a variable called `v` compiled to an `UnboundLocalError`, and so did
+  other constructs with `value`, `carry`, `info`, `s`, `k`, `x`, `f`, `p` or
+  `float`. The generated code's own names now start with an underscore, which no
+  sel name can. A selection `x` beside a definition called `x_solve`, `x_init` or
+  `x_objective` is refused by name: one replaced the other.
+- **Fixed: two names never become one in a compiled program.** A name the
+  generated code needs, or a Python keyword, gets an underscore there: `N`
+  is `N_`. A program with an `N_` of its own now gets another underscore, and
+  so do instances of modules called `a` and `a1`, whose eleventh and first were
+  both `a10`.
+- **Fixed: compiled, a program's own name wins over sel's, as it does in `sel`.**
+  `zeros(n) = 4` still made zeros, `draw(a, b) = ...` still drew, and
+  `y[i] = A[i, pi] v[pi]` summed over `pi`. sel's own definitions are not
+  touched by the program's names: `sin(x) = x` changed `tan`, and `min = 2` was
+  refused under `--strict` because `clamp` calls `min`.
+- **Changed: a compiled selection no longer solves through a `via root`
+  selection.** It was solved as a minimum there and could stop where the
+  equation does not hold. `sel compile` refuses it, as it refuses `via root`
+  elsewhere.
+- **Changed: a definition whose name clashes with a helper of the generated
+  code answers to its own name.** `top` was only `program().top_`; both work.
+- **The conformance and adversarial suites also run compiled**, on every pull
+  request (`tests/test_conformance_compiled.py`).
+
 - **Changed: a computed subscript outside its axis raises.** `v[2 i]`,
   `v[idx[i]]` and `v[idx]` past the end returned the nearest entry with no
   warning. They now raise and name the subscript, the axis and its length, in
