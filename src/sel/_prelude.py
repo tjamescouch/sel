@@ -17,6 +17,9 @@ import numpy as np
 from jax.experimental import checkify
 from jax.flatten_util import ravel_pytree
 
+# what a program's own code calls: the program may have a variable named float
+_float, _int, _len, _min, _slice, _os = float, int, len, min, slice, os
+
 
 def _f32_requested() -> bool:
     """SEL_F32: 1 or true for single precision; unset, 0 or false for double."""
@@ -129,6 +132,9 @@ def logspace(a, b, n):
 
 
 # ---- tensors ----------------------------------------------------------------
+
+_linspace, _logspace = linspace, logspace
+
 
 def ap(a, b):
     """Juxtaposition of tensors: scaling, or contraction of a's last axis with b's first."""
@@ -803,6 +809,9 @@ def widen(v):
     if a.dtype.kind in "iu" and a.dtype.itemsize < 8:
         a = a.astype(np.int64)
     return jnp.asarray(a)
+
+
+_widen = widen
 
 
 def is_whole_(v) -> bool:
@@ -2389,6 +2398,13 @@ def cached(f):
 
 
 # ---- small helpers ---------------------------------------------------------------
+
+def fn_(f, what):
+    """f, about to be called."""
+    if not callable(f):
+        raise TypeError(f"{what} is not a function")
+    return f
+
 
 def app(f, x):
     """Juxtaposition when the kinds are only known at run time."""

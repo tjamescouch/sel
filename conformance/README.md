@@ -13,7 +13,9 @@ the three agree on, as data.
   written by `tools/make_conformance.py`. This is the one file another
   implementation needs.
 - `tests/test_conformance.py` runs every case in sel on every pull request and
-  fails if sel no longer does what `suite.json` says.
+  fails if sel no longer does what `suite.json` says;
+  `tests/test_conformance_compiled.py` does the same through `sel compile
+  --strict`, and lists the cases it refuses.
 
 ## What a case can say
 

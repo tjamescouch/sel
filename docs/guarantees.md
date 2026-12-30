@@ -28,5 +28,5 @@ The SEL language surface is frozen at version 1.x:
 
 | Suite | Cases | Purpose |
 | --- | ---: | --- |
-| **[`conformance/`](../conformance/README.md)** | `108` | Self-contained programs pinning values (mostly from closed forms), convergence verdicts, named refusals, and syntax errors in `conformance/suite.json` — executed by `sel`, `sel2rtl`, and `sel2metal`. |
+| **[`conformance/`](../conformance/README.md)** | `110` | Self-contained programs pinning values (mostly from closed forms), convergence verdicts, named refusals, and syntax errors in `conformance/suite.json` — executed by `sel`, `sel2rtl`, and `sel2metal`. |
 | **[`adversarial/`](../adversarial/README.md)** | `34` | Pathological optimization and root-finding traps (ill-conditioned valleys, saddle starts, flat quartics, non-isolated roots, unbounded objectives, redundant/infeasible constraints, `10^13` scale spreads) comparing solver verdicts side by side. |
