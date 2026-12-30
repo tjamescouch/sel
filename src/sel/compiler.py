@@ -1336,7 +1336,7 @@ class Compiler:
 
     def compile_game(self, name, d):
         """A min-max game: gradient descent-ascent as one lax.scan (gda_scan)."""
-        from .solvers import check_disc, strategy_plan
+        from .solvers import check_disc, nonsmooth_parts, strategy_plan
         nd = push_where(d.body, d.where)
         inner = nd.body
         py = self.py(name)
@@ -1381,8 +1381,10 @@ class Compiler:
         self.emit(f"    return {{{bx.name!r}: jnp.zeros({xshape}), {by.name!r}: jnp.zeros({yshape})}}")
         self.emit(f"def {py}_solve(params=None, seed=0):")
         self.emit(f"    params = {py}_init() if params is None else params")
+        kinks = nonsmooth_parts(inner, self.prog.ev, self.prog.globals)
+        kinks = f", kinks={tuple(kinks)!r}" if kinks else ""
         self.emit(f"    _f = lambda _a, _b: {py}_objective({{{bx.name!r}: _a, {by.name!r}: _b}})")
-        self.emit(f"    _x, _y, _info = gda_scan(_f, params[{bx.name!r}], params[{by.name!r}], {lr}, {steps})")
+        self.emit(f"    _x, _y, _info = gda_scan(_f, params[{bx.name!r}], params[{by.name!r}], {lr}, {steps}{kinks})")
         self.emit(f"    _info['objective'] = {outer_sign} * _float(_f(_x, _y))")
         self.emit(f"    _info['violation'] = 0.0")
         self.emit(f"    return {{{bx.name!r}: _x, {by.name!r}: _y}}, _info")

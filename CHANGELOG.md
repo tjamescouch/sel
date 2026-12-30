@@ -23,6 +23,14 @@
   code answers to its own name.** `top` was only `program().top_`; both work.
 - **The conformance and adversarial suites also run compiled**, on every pull
   request (`tests/test_conformance_compiled.py`).
+- **Fixed: a game was certified on a small gradient alone.** `@[x: R] ^[y: R]
+  y^2 - x^2` was certified at the origin, the worst point for both players. A
+  min-max answer now says `converged = False` where either player has a better
+  move with the other's choice held, and is not certified where the objective
+  has a kink; compiled, a kink makes `info["converged"]` `None`.
+- **Fixed: a wrong certificate next to a near-inflection** (seed 158 of
+  `poly1` in `tests/certfuzz.py`). A minimum is no longer certified where a
+  point 1% away is lower by 100 times the rise between them, or more.
 
 - **Changed: a computed subscript outside its axis raises.** `v[2 i]`,
   `v[idx[i]]` and `v[idx]` past the end returned the nearest entry with no
