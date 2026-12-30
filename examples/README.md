@@ -721,12 +721,12 @@ tvct  via lbfgs
 </p>
 
 ```math
-\min_{p,\,b}\ \frac1{23}\Big[\frac{1}{\sigma^2}\sum_m\big(\hat T_m(S)-T_m\big)^2+\lambda\,\|D_2\,p\|^2\Big]\quad\text{s.t.}\quad\textstyle\sum_k E_k S_k/2000=1,\qquad S_k=\mathrm{kram}_k\,p_k^2+b^2\,\mathrm{lines}_k
+\min_{p,\,b}\ \frac1{23}\Big[\frac{1}{\sigma^2}\sum_m\Big(\frac{\hat T_m(S)-T_m}{T_m}\Big)^2+\lambda\,\|D_2\,p\|^2\Big]\quad\text{s.t.}\quad\textstyle\sum_k E_k S_k/2000=1,\qquad S_k=\mathrm{kram}_k\,p_k^2+b^2\,\mathrm{lines}_k
 ```
 
 ```sel
 fit = @[p: [K], b: R]
-  ((sum((pa / pa[0] - mA)^2) + sum((pc / pc[0] - mC)^2)) / sg^2
+  ((sum(((pa / pa[0] - mA) / mA)^2) + sum(((pc / pc[0] - mC) / mC)^2)) / sg^2
     + lam * sum((D2 p)^2)) / 23.0
   st +[k] Ev[k] * sp[k] / 2000.0 = 1.0
   where sp = kram * p^2 + b^2 * lines,
