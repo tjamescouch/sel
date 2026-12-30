@@ -17,6 +17,13 @@ python examples/files/codec/run.py --image photo.png
 
 <img src="codec.png" width="800" alt="Grace Hopper's portrait, the VAE codec's reconstruction, and PCA at the same bit budget, with detail crops">
 
+```math
+\begin{aligned}
+\mathrm{elbo}&=\arg\min\ \mathbb E_{(x,e)\sim D_{\mathrm{tr}}}\Big[\frac{\sum_p\big(g(z)-x\big)_p^2}{2\,s_2}+\sum_{i=0}^{K-1}\mathrm{KL}\big(\mathcal N(\mu_i,\mathit{sd}_i)\,\big\|\,\mathcal N(0,1)\big)\Big] \\
+u&=f(x),\qquad \mu=u_{0..K-1},\qquad \mathit{sd}=e^{u_{K..2K-1}/2},\qquad z=\mu+\mathit{sd}\odot e
+\end{aligned}
+```
+
 ```sel
 elbo = @ E[(x, e) ~ Dtr] (sum((g(z) - x)^2) / (2 s2)
                           + +[i: 0..K-1] KL(N(mu[i], sd[i]), N(0, 1)))

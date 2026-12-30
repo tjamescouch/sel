@@ -20,6 +20,10 @@ V[0] = V0
 pattern 25 steps later, recover the feed and kill rates by differentiating
 **through** the rollout:
 
+```math
+\mathrm{fit}=\arg\min_{\theta\in\mathbb R^2,\ \theta\ge0}\ \sum_i\sum_j\Big(\big(U^f_{W,i,j}-U_{T_0+W,i,j}\big)^2+\big(V^f_{W,i,j}-V_{T_0+W,i,j}\big)^2\Big)
+```
+
 ```
 fit = @[th: [2] >= 0] +[i] +[j] ((Uf[W, i, j] - U[T0 + W, i, j])^2
                                  + (Vf[W, i, j] - V[T0 + W, i, j])^2)

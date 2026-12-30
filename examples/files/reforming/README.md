@@ -13,6 +13,10 @@ $A$ counts the C, H and O atoms in each species and $b$ counts them in the
 feed, 1 CH₄ + 3 H₂O. For an ideal gas this energy is convex, so the minimum
 found is the only one.
 
+```math
+\mathrm{eq}=\arg\min_{n\in\mathbb R^5}\ \sum_i n_i\Big(\mu_i+\log\frac{P\,n_i}{\sum_j n_j}\Big)\quad\text{s.t.}\quad A\,n=b,\ \ n\ge10^{-12}
+```
+
 ```sel
 eq = @[n: [5]] +[i] n[i] (mu[i] + log(P n[i] / (+[j] n[j])))
   st A n = b, n >= 1e-12

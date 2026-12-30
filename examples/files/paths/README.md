@@ -17,6 +17,14 @@ python examples/files/paths/run.py          # a few seconds; writes paths.png
 
 <img src="paths.png" width="800" alt="Terrain with two walls, the cost-to-goal field from the argmax, and the cells A* and Dijkstra settle">
 
+```math
+\begin{aligned}
+V_k&=\min\big(V_{k-1},\ c+\mathrm{near}(V_{k-1})\big),\qquad k=0,\dots,K \\
+\mathrm{field}&=\arg\max_{u\in\mathbb R^{n\times n}}\ \mathrm{mean}(v),\qquad v=u\odot M \\
+&\qquad\text{s.t.}\quad v-\mathrm{up}(v)\le c,\ \ v-\mathrm{dn}(v)\le c,\ \ v-\mathrm{lf}(v)\le c,\ \ v-\mathrm{rt}(v)\le c
+\end{aligned}
+```
+
 ```sel
 V[k: 0..K] = min(V[k-1], c + near(V[k-1]))
 

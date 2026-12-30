@@ -16,6 +16,10 @@ the published ground state) and reads the splitting two ways:
 - **Herring's boundary-flux formula**, one sel expression over the two
   solved states, evaluated by `run.py` straight off the witnesses:
 
+```math
+\mathrm{split}=\frac{v_0(0)\,v_1'(0)}{2\int_0^6 v_0(x)\,v_1(x)\,dx}
+```
+
 ```
 split = v0(0.0) * dpsi(v1)(0.0) / (2 * int[x: 0.0..6.0] v0(x) v1(x))
 ```

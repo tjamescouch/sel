@@ -165,14 +165,14 @@ available from Python in `sel.data` (`read_text`, `read_images`, `read_csv`, ...
 A recurrence whose step is a selection is an iterated optimisation, such as
 GRPO, PPO, proximal-point methods or EM:
 
+```math
+\theta_k=\arg\max_{W\in\mathbb R^{C\times K}}\ \mathbb E_{c\sim\mathrm{prompts}}\Big[\mathrm{surrogate}(W,\theta_{k-1},c)-b\,\mathrm{kl}(W,c)\Big],\qquad \theta_0=W_0
+```
+
 ```
 th[k] = @+[W: [C, K]] E[c ~ prompts] surrogate(W, th[k-1], c) - b kl(W, c)
 th[0] = W0
 th via adam(0.05, 4) iterations 40
-```
-
-```math
-\theta_k=\arg\max_{W\in\mathbb R^{C\times K}}\ \mathbb E_{c\sim\mathrm{prompts}}\Big[\mathrm{surrogate}(W,\theta_{k-1},c)-b\,\mathrm{kl}(W,c)\Big],\qquad \theta_0=W_0
 ```
 
 Each step's selection runs its strategy (here 4 Adam steps), warm-started from

@@ -17,6 +17,13 @@ Schrödinger problem is Airy's equation, so the solve has an exact
 yardstick to ten digits. One unit of $z$ is
 $(\hbar^2/m^2g)^{1/3}=7.40$ µm.
 
+```math
+\begin{aligned}
+\mathrm{n2}=\arg\min_{a_2}\ &\int_0^{Z_m}\Big(\tfrac12\,\mathrm{dbz}(a_2)(z)^2+z\,\mathrm{bz}(a_2)(z)^2\Big)\,dz \\
+\text{s.t.}\quad&\int_0^{Z_m}\mathrm{bz}(a_2)(z)^2\,dz=1,\qquad\int_0^{Z_m}\mathrm{bz}(a_2)(z)\,\mathrm{bz}(a_1)(z)\,dz=0
+\end{aligned}
+```
+
 ```sel
 n2 = @[a2: R -> R] int[z: 0.0..Zm] (0.5 * dbz(a2)(z)^2 + z * bz(a2)(z)^2)
   st int[z: 0.0..Zm] bz(a2)(z)^2 = 1,

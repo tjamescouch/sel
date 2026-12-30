@@ -17,6 +17,14 @@ python examples/files/tsp/run.py            # about a minute; writes tsp.png
 
 <img src="tsp.png" width="800" alt="The elastic ring annealing onto 40 cities, the tour it reads off beside 2-opt's, and a small instance where it misses the brute-force optimum">
 
+```math
+\begin{aligned}
+\mathrm{net}&=\arg\min_{y\in\mathbb R^{M\times2}}\ b\ \mathrm{mean}(\mathrm{seg})-a\ \mathrm{mean}(\mathrm{att}) \\
+D_{ij}&=(C_{i0}-y_{j0})^2+(C_{i1}-y_{j1})^2,\qquad \mathrm{att}_i=\log\sum_j e^{-D_{ij}/(2k^2)} \\
+\mathrm{seg}_j&=\big(y_{(j+1)\bmod M,\,0}-y_{j0}\big)^2+\big(y_{(j+1)\bmod M,\,1}-y_{j1}\big)^2
+\end{aligned}
+```
+
 ```sel
 net = @[y: [M, 2]] b * mean(seg) - a * mean(att)
   where D[i: 0..n-1, j: 0..M-1] = (C[i, 0] - y[j, 0])^2 + (C[i, 1] - y[j, 1])^2

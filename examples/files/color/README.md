@@ -19,6 +19,14 @@ python examples/files/color/run.py            # ~40 s; writes color.png
 
 <img src="color.png" width="860" alt="The three color-matching lobes, and three reconstructed reflectance spectra sitting on their closed-form smoothest metamers">
 
+```math
+\begin{aligned}
+\mathrm{upsample}=\arg\min_{R}\ &\int_0^1 R'(t)^2\,dt \\
+\text{s.t.}\quad&\int_0^1\mathrm{cmf}_x(t)\,R(t)\,dt=X_t,\quad\int_0^1\mathrm{cmf}_y(t)\,R(t)\,dt=Y_t,\quad\int_0^1\mathrm{cmf}_z(t)\,R(t)\,dt=Z_t, \\
+&R(t)\ge0,\quad R(t)\le1
+\end{aligned}
+```
+
 ```sel
 upsample = @[R: R -> R]
   int[t: 0..1] R'(t)^2

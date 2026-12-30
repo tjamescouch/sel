@@ -28,6 +28,13 @@ watch the samples pass from noise through words to sentences.
 is a full attention head -- and the causal mask is nothing but a large score
 on the future, which removes it exactly, not approximately:
 
+```math
+\begin{aligned}
+q_{h,i}&=W_{q,h}\,\mathrm{norm}(\mathit{xs}_i),\qquad k_{h,j}=W_{k,h}\,\mathrm{norm}(\mathit{xs}_j),\qquad v_{h,j}=W_{v,h}\,\mathrm{norm}(\mathit{xs}_j) \\
+y_i&=\mathit{xs}_i+\sum_{h=0}^{n_h-1}W_{o,h}\sum_j\frac{e^{(q_{h,i}\cdot k_{h,j}-M_{ij})/\sqrt{d_k}}}{\sum_{j'}e^{(q_{h,i}\cdot k_{h,j'}-M_{ij'})/\sqrt{d_k}}}\,v_{h,j}
+\end{aligned}
+```
+
 ```
 attn(dm, dk, nh) ? Wq[nh, dk, dm], Wk[nh, dk, dm], Wv[nh, dk, dm], Wo[nh, dm, dk] = \xs. y
   where q[h, i] = Wq[h] norm(xs[i]),
@@ -44,13 +51,13 @@ Training is one line -- the argmin of the expected next-character
 cross-entropy over every window of a 21M-character stream, minibatched Adam
 drawing 64 fresh windows a step from the lazy window set:
 
+```math
+\mathrm{fit}=\arg\min\ \mathbb E_{(x,y)\sim D_{tr}}\ \frac1L\sum_i\mathrm{xent}\big(\mathrm{net}(x)_i,\ y_i\big)
+```
+
 ```
 fit = @ E[(x, y) ~ Dtr] +[i] xent(net(x)[i], y[i]) / L
 fit via adam(0.001, 350) batch 64 measure 1024
-```
-
-```math
-\mathrm{fit}=\arg\min\ \mathbb E_{(x,y)\sim D_{tr}}\ \frac1L\sum_i\mathrm{xent}\big(\mathrm{net}(x)_i,\ y_i\big)
 ```
 
 `run.py` calls `fit` six times; the parameter store carries across runs, so

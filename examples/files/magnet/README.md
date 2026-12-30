@@ -15,6 +15,13 @@ in where the pendulum starts changes where it stops.
 There is no selection in this program: it is four recurrences, stepped 1,500
 times for every pixel at once.
 
+```math
+\begin{aligned}
+\mathit{VX}_t&=\mathit{VX}_{t-1}+dt\,f_x(X_{t-1},Y_{t-1},\mathit{VX}_{t-1}) \\
+X_t&=X_{t-1}+dt\,\big(\mathit{VX}_{t-1}+dt\,f_x(X_{t-1},Y_{t-1},\mathit{VX}_{t-1})\big),\qquad t=0,\dots,T
+\end{aligned}
+```
+
 ```
 VX[t: 0..T] = VX[t-1] + dt fx(X[t-1], Y[t-1], VX[t-1])
 X[t: 0..T]  = X[t-1] + dt (VX[t-1] + dt fx(X[t-1], Y[t-1], VX[t-1]))

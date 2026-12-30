@@ -16,6 +16,13 @@ R(\lambda, d) = \frac{F \sin^2\delta}{1 + F \sin^2\delta},\qquad \delta = \frac{
 There is no selection in this program: it is the physics, evaluated at 36
 wavelengths for each of 262,144 pixels, and then the eye.
 
+```math
+\begin{aligned}
+\mathrm{refl}_{ijw}&=\frac{F\,s}{1+F\,s},\qquad s=\sin^2\!\Big(\frac{2\pi\,n_f\,d_{ij}}{\mathrm{lam}_w}\Big) \\
+\mathit{Yc}_{ij}&=\frac{1}{\mathrm{gain}}\sum_{w=0}^{W-1}\mathrm{refl}_{ijw}\,\mathrm{ybar}_w
+\end{aligned}
+```
+
 ```
 refl[i: 0..n-1, j: 0..n-1, w: 0..W-1] = F s / (1.0 + F s)
   where s = sin(2.0 pi nf d[i, j] / lam[w])^2

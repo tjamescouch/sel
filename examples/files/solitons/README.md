@@ -19,6 +19,13 @@ tube of magnetic flux trapped by the Higgs field $f$, the same mathematics
 as a flux line in a superconductor. Its energy is exactly $\pi$ because of
 Bogomolny's bound, so the solve has an exact yardstick.
 
+```math
+\begin{aligned}
+\mathrm{vortex}&=\arg\min_{g,\,h}\ 2\pi\int_0^{X_v}\Big(\frac{a'(r)^2}{2r}+\frac{r\,f'(r)^2}{2}+\frac{f(r)^2\,(1-a(r))^2}{2r}+0.125\,r\,\big(f(r)^2-1\big)^2\Big)\,dr \\
+f(r)&=\frac{r}{X_v}+r\,(X_v-r)\,g(r),\qquad a(r)=\Big(\frac{r}{X_v}\Big)^2+r^2\,(X_v-r)\,h(r)
+\end{aligned}
+```
+
 ```sel
 vortex = @[g: R -> R, h: R -> R] 2 pi * int[r: 0.0..Xv] (0.5 da(r)^2 / r + 0.5 r df(r)^2 + 0.5 f(r)^2 (1 - a(r))^2 / r + 0.125 r (f(r)^2 - 1)^2)
   where f(r) = r / Xv + r (Xv - r) g(r),
