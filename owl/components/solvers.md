@@ -43,7 +43,7 @@ depends on:
 - `certified` is a local claim about the discretised problem: stationary to `grad_tol * (1 + |f|)` and never looser than `1e-3` in float64, feasible to `viol_tol`, and not seen to be a saddle; it never claims a global optimum
 - a `grid` or `nelder` answer is certified on the search ending at a feasible, finite point, with no gradient evidence
 - a `via root` answer is certified when every residual is within `viol_tol`, whether or not the root is isolated
-- multi-start runs that reach different answers do not affect `certified`; `distinct` reports them [unclear: should `certified` be withheld when `distinct > 1`?]
+- multi-start runs that reach different answers do not affect `certified`; the number of distinct answers is always shown beside it [partial: a printed `Witness` gives the number only when it is above 1, and compiled solves neither count nor show it]
 - no feasible point near a certified answer has a lower objective, checked by an oracle independent of the solvers on 62 generated problems [partial: `tests/test_certify_fuzz.py` still holds one wrong certificate, seed 158 of `poly1`, a near-inflection]
 - non-smooth objectives solved by gradient methods always record a non-smoothness caveat so `Witness.certified` is `False` [partial: kinks from `select`, `sort`, `topk` and the 2-norm, and any kink in a constraint, are not detected; `||[x - 1, 0]||` is certified at its kink]
 - across all 34 pathological cases in `adversarial/suite.json`, solvers emit zero false convergence claims; the two they cannot solve within their step caps, `long-chain` and `overflow-one-step-away`, report `converged=False`
