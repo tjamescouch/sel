@@ -6,10 +6,11 @@ Every runtime, numerical, and syntactic claim in `sel` is backed by automated te
 
 ## Runtime & Numerical Guarantees
 
-- **Canonical syntax round-tripping:** `parse(print(t)) == t` holds across 10,000 fuzzed random ASTs per test run, with ASCII as the canonical printed form (and lossless Unicode pretty-printing alongside it).
+- **Canonical syntax round-tripping:** `parse(print(t)) == t` holds across 10,000 fuzzed random ASTs per test run (two known shapes still lose parentheses; see [the frontend spec](../owl/components/frontend.md#invariants)), with ASCII as the canonical printed form (and lossless Unicode pretty-printing alongside it).
 - **Independent mathematical referees:** Every gallery and runtime claim is tested against an independent implementation outside `sel` — `numpy.linalg.lstsq`, analytical closed forms, SciPy optimisers and special functions, adaptive `RK45` integrators, finite-difference stencils, or exact count models.
 - **Interpreter / compiler equivalence:** `sel compile` matches interpreted `sel.Program` execution to machine precision, including seeded stochastic minibatches and reparameterised sampling.
-- **Honest precision & witness certification:** Single-precision execution (`SEL_F32=1` or `dtype: f32`) declares single precision explicitly on its witness and skips curvature certification rather than issuing false stationarity claims. Passing `certify: f64` re-evaluates the float32 solution once in float64 to judge gradient and curvature honestly without moving the iterate.
+- **Compiled constrained solves:** Constrained and bounded solves finish differently when compiled and agree with the interpreter to `1e-9`; [the compiler spec](../owl/components/compiler.md#invariants) lists the known gaps.
+- **Honest precision & witness certification:** Single-precision execution (`SEL_F32=1` or `dtype: f32`) declares single precision explicitly on its witness and skips the curvature check on unconstrained solves, which are then never certified. Passing `certify: f64` re-evaluates the float32 solution once in float64 to judge gradient and curvature honestly without moving the iterate.
 - **Bounded memory on large datasets:** Expectations over large datasets stream in bounded chunks with forward activations recomputed during the backward pass (`SEL_CHUNK` controls chunk size; `SEL_F32=1` switches execution to float32).
 
 ---
@@ -27,5 +28,5 @@ The SEL language surface is frozen at version 1.x:
 
 | Suite | Cases | Purpose |
 | --- | ---: | --- |
-| **[`conformance/`](../conformance/README.md)** | `107` | Self-contained programs pinning values (mostly from closed forms), convergence verdicts, named refusals, and syntax errors in `conformance/suite.json` — executed by `sel`, `sel2rtl`, and `sel2metal`. |
+| **[`conformance/`](../conformance/README.md)** | `108` | Self-contained programs pinning values (mostly from closed forms), convergence verdicts, named refusals, and syntax errors in `conformance/suite.json` — executed by `sel`, `sel2rtl`, and `sel2metal`. |
 | **[`adversarial/`](../adversarial/README.md)** | `34` | Pathological optimization and root-finding traps (ill-conditioned valleys, saddle starts, flat quartics, non-isolated roots, unbounded objectives, redundant/infeasible constraints, `10^13` scale spreads) comparing solver verdicts side by side. |

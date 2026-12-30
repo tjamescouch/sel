@@ -25,6 +25,6 @@ stack, frozen language surface, cross-backend parity, and numerical honesty rule
 
 - refuse unsupported constructs with `SelError` or `CompileError` naming the construct; never silently drop a constraint, bound, or `via` option
 - never set `Witness.certified == True` on fixed-budget stochastic runs (`converged is None`) or when any caveat (non-smooth objective under a gradient solver, unresolved Chebyshev tail, under-resolved quadrature, grid boundary hit) is present
-- never claim curvature certification in `float32` unless re-evaluated in `float64` via `certify: f64`
+- never claim curvature certification in `float32` unless re-evaluated in `float64` via `certify: f64` [partial: unconstrained float32 solves are never certified alone, but constrained, bounded, root and derivative-free ones are, with no float64 check]
 - widen integer arrays narrower than 64 bits to 64-bit signed integers on ingest so arithmetic never wraps around silently
 - keep syntax entrypoints (`tokenize`, `parse`, `parse_expr`, `to_ascii`, `to_unicode`, `dump`) free of eager numerical-runtime imports so syntax tooling runs without initializing XLA or GPU devices

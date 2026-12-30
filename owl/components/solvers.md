@@ -13,16 +13,17 @@ solves continuous selections (`argmin`, `argmax`, `min`, `max`), equation system
 
 - select default solvers automatically (`newton` up to 400 unknowns or smooth unconstrained quadratics; `lbfgs` for larger problems, module weights, or box bounds)
 - optimize objectives via second-order and first-order solvers (`newton`, `lsq`, `lbfgs`, `adam`, `sgd`, `diloco`, custom `rule(step)`), derivative-free solvers (`grid`, `nelder`), chained schedules (`>>`), and multi-start `seeds 0..k`
-- enforce box bounds via L-BFGS-B, equality constraints via KKT / augmented Lagrangian, and general inequality constraints via augmented Lagrangian penalty escalation
+- enforce box bounds via L-BFGS-B [partial: only when `via lbfgs` is named; under the default solver `sel` sends bounds through the augmented Lagrangian, which can overshoot them by up to `viol_tol`, while `sel compile` uses L-BFGS-B], equality constraints via KKT / augmented Lagrangian, and general inequality constraints via augmented Lagrangian penalty escalation
 - solve pure equality systems via damped Gauss-Newton (`via root`), flagging non-isolated roots or infeasible residuals
 - solve quadratic Rayleigh-quotient and PDE variational forms with linear boundary conditions via dense generalized eigensolve (`via eigen`), returning the discrete spectrum
-- exploit sparse or block-structured Jacobian and Hessian graph coloring to scale second-order `newton`, `lsq`, `root`, and KKT `@` solves past $10^4$ coupled variables without $O(N^2)$ dense materialization [not-implemented: second-order solvers materialize dense Jacobians and Hessians, causing 2,000+ variable chains like `adversarial/cases/long-chain.sel` to rely on `lbfgs`]
+- exploit sparse or block-structured Jacobian and Hessian graph coloring to scale second-order `newton`, `lsq`, `root`, and KKT `@` solves past $10^4$ coupled variables without $O(N^2)$ dense materialization [not-implemented: no sparsity is detected; `newton` forms dense Hessians up to 2,048 unknowns and takes matrix-free conjugate-gradient steps above, and `root` always forms a dense Jacobian]
 - solve adaptive collocation / multiple-shooting ODE and SDE trajectory selections directly with defect-controlled time-mesh refinement [not-implemented: trajectory problems currently require fixed-degree `cheb(N)` spectral bases or fixed-step recurrences]
-- solve unconstrained two-player min-max saddle problems (`@[x] ^[y] ...`) via gradient descent-ascent (`gda`) or extragradient (`eg`)
+- solve unconstrained two-player min-max saddle problems (`@[x] ^[y] ...`) via gradient descent-ascent (`gda`) or extragradient (`extragradient`, or `eg`)
+- check a game's answer for being a minimum in `x` and a maximum in `y`, and its objective for kinks, before certifying it [not-implemented: a small gradient alone certifies, so `@[x: R] ^[y: R] y^2 - x^2` is certified at the origin, the worst point for both players]
 - solve constrained or variable-bounded two-player min-max games [not-implemented: raises `SelError` when min-max binders carry `st` constraints or bounds]
 - differentiate through smooth nested bilevel selections via implicit-function-theorem KKT/Newton solves or unrolled inner steps [partial: inequality constraints on unrolled inner solves, inner selections over module parameters, and multi-variable function unknowns in inner selections raise `SelError`]
 - discretize function-space unknowns with non-Chebyshev bases or vector-valued function `start` expressions [not-implemented: only `cheb(...)` is supported; vector-valued function starts require explicit coefficient tensors]
-- audit solved iterates with two-scale float64 curvature probes (with saddle-escape retries), Gauss-Legendre quadrature doubling, Chebyshev tail decay checks, and AST non-smooth kink detection (`min`, `max`, `abs`, `relu`, `floor`, `mod`, `sign`, `select`, `topk`)
+- audit solved iterates with two-scale float64 curvature probes (with saddle-escape retries), Gauss-Legendre quadrature doubling, Chebyshev tail decay checks, and AST non-smooth kink detection (`min`, `max`, `abs`, `relu`, `clip`, `floor`, `mod`, `sign`, `select`, `topk`, and the 1-norm) [partial: `select` and `topk` are not detected]
 - re-evaluate float32 draft iterates in float64 for single-point certification when `dtype: f32` and `certify: f64` are active
 
 ## interfaces
@@ -39,5 +40,10 @@ depends on:
 ## invariants
 
 - `Witness.certified` is `True` if and only if `converged is True` and `caveats` is empty
-- non-smooth objectives solved by gradient methods always record a non-smoothness caveat so `Witness.certified` is `False`
-- across all 34 pathological cases in `adversarial/suite.json`, solvers emit zero false convergence claims [partial: `long-chain` hits the 5,000-iteration `lbfgs` cap on 2,000 variables and `overflow-one-step-away` hits the damped Newton step cap before 680 steps, both reporting `converged=False` honestly]
+- `certified` is a local claim about the discretised problem: stationary to `grad_tol * (1 + |f|)` and never looser than `1e-3` in float64, feasible to `viol_tol`, and not seen to be a saddle; it never claims a global optimum
+- a `grid` or `nelder` answer is certified on the search ending at a feasible, finite point, with no gradient evidence
+- a `via root` answer is certified when every residual is within `viol_tol`, whether or not the root is isolated
+- multi-start runs that reach different answers do not affect `certified`; `distinct` reports them [unclear: should `certified` be withheld when `distinct > 1`?]
+- no feasible point near a certified answer has a lower objective, checked by an oracle independent of the solvers on 62 generated problems [partial: `tests/test_certify_fuzz.py` still holds one wrong certificate, seed 158 of `poly1`, a near-inflection]
+- non-smooth objectives solved by gradient methods always record a non-smoothness caveat so `Witness.certified` is `False` [partial: kinks from `select`, `sort`, `topk` and the 2-norm, and any kink in a constraint, are not detected; `||[x - 1, 0]||` is certified at its kink]
+- across all 34 pathological cases in `adversarial/suite.json`, solvers emit zero false convergence claims; the two they cannot solve within their step caps, `long-chain` and `overflow-one-step-away`, report `converged=False`
