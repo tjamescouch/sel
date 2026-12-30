@@ -816,6 +816,11 @@ objective, float32, more than 2048 unknowns) `info["converged"]` is `None`,
 as it is after a stochastic run's fixed step count. `info["caveats"]` lists
 the reasons found to doubt the answer.
 
+A game is judged the same way, in `sel` and compiled: with the other player's
+choice held, the first player must be at a minimum and the second at a
+maximum. Where one has a better move `converged` is `False`, and the note says
+which.
+
 Not compiled yet (they become stubs raising `NotImplementedError` with the
 reason, or an error with `--strict`): bare `@ ... ?w` *inside an expression*
 (name the variable and its shape), constrained or module-valued min-max
