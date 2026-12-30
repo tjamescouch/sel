@@ -11,7 +11,7 @@ import jax.scipy.sparse.linalg
 import numpy as np
 from jax.flatten_util import ravel_pytree
 from .. import nodes as N
-from .._prelude import SADDLE_DENSE_MAX, curvature_verdict, escape_direction  # single-sourced: the compiler inlines the same code
+from .._prelude import SADDLE_DENSE_MAX, cone_way_down, curvature_verdict, escape_direction, way_down  # single-sourced: the compiler inlines the same code
 from .eigen import blocked_hessian
 
 
@@ -57,32 +57,28 @@ SADDLE_ONE_PASS = 256      # Hessians up to here are taken in one pass
                            # and up to SADDLE_DENSE_MAX in blocks; beyond, saddles are searched for
 
 
-def _way_down(evals, evecs, bar, attempt):
-    """The nudge off a saddle: the steepest escape first. If that only led to
-    another saddle, every escape at once -- a point that is a maximum in many
-    directions would otherwise cost one retry for each."""
-    if attempt == 0:
-        return evecs[:, 0]
-    k = int(jnp.sum(evals < bar))
-    mix = evecs[:, :k] @ jnp.asarray(np.random.default_rng(0).choice([-1.0, 1.0], k))
-    return mix / jnp.linalg.norm(mix)
-
-
 def bounds_saddle_check(F, resolve, x, info, lo, hi, retries: int = 3):
     """A solve held only by simple bounds goes straight to L-BFGS-B, whose
     projected gradient test cannot see curvature -- a saddle on the free
     coordinates passes it (review F65, F63). Check the Hessian with the
     active bounds held as equalities; nudge along a negative direction and
     re-solve (`resolve`), and refuse if the saddle survives the retries. A
-    check that could not decide is left on the record (review F148)."""
+    check that could not decide is left on the record (review F148).
+
+    An active bound the gradient does not press on is no equality: the
+    objective is level across it, so it blocks one side only. x[0] x[1] with
+    x[0] >= 0 falls from the origin along (1, -1), which holding x[0] hides."""
     try:
         lo = jnp.asarray(lo, dtype=jnp.float64)
         hi = jnp.asarray(hi, dtype=jnp.float64)
         for k in range(retries + 1):
             xs = jnp.asarray(x, dtype=jnp.float64)
             tol = 1e-6 * (1.0 + jnp.abs(xs))
-            idx = jnp.where((xs > lo + tol) & (xs < hi - tol))[0]
-            if idx.size == 0:
+            low, high = np.asarray(xs <= lo + tol), np.asarray(xs >= hi - tol)
+            idle = (low ^ high) & (np.abs(np.asarray(jax.grad(F)(xs)))
+                                   <= 1e-6 * (1.0 + abs(float(F(xs)))))
+            idx = np.flatnonzero(~(low | high))
+            if idx.size == 0 and not idle.any():
                 return x, info
             if xs.size > SADDLE_DENSE_MAX:
                 free = np.zeros(xs.size)
@@ -99,11 +95,26 @@ def bounds_saddle_check(F, resolve, x, info, lo, hi, retries: int = 3):
                 if not bool(jnp.all(jnp.isfinite(Hff))):
                     info["saddle_unchecked"] = True
                     return x, info
-                evals, evecs = jnp.linalg.eigh(Hff)
-                bar = -1e-8 * max(1.0, float(jnp.max(jnp.abs(evals))))
-                if float(evals[0]) >= bar:
+                v, least = None, np.inf
+                if idx.size:
+                    evals, evecs = jnp.linalg.eigh(Hff)
+                    bar = -1e-8 * max(1.0, float(jnp.max(jnp.abs(evals))))
+                    least = float(evals[0])
+                    if least < bar:
+                        v = way_down(evals, evecs, bar, k)
+                if v is None and idle.any():
+                    idx = np.flatnonzero(~(low | high) | idle)
+                    at = np.flatnonzero(idle[idx])
+                    A = np.zeros((at.size, idx.size))
+                    A[np.arange(at.size), at] = np.where(low[idx][at], -1.0, 1.0)
+                    v, decided = cone_way_down(np.asarray(H)[np.ix_(idx, idx)], A)
+                    if v is None and not decided:
+                        info["saddle_unchecked"] = "searched"
+                    least = 0.0
+                if v is None:
+                    info["level"] = least <= 1e-8 * max(1.0, float(jnp.max(jnp.abs(H))))
                     return x, info
-                v = jnp.zeros_like(xs).at[idx].set(_way_down(evals, evecs, bar, k))
+                v = jnp.zeros_like(xs).at[idx].set(jnp.asarray(v))
             if k == retries:
                 break      # the saddle survived every nudged re-solve
             step = 1e-2 * (1.0 + float(jnp.max(jnp.abs(xs))))
@@ -165,10 +176,9 @@ def reduced_hessian(F, RES, xs, lam, mu, act):
     return _on_tangent(lagr, xs, J, rank)
 
 
-def _cone_way_down(lagr, RES, xs, lam, mu, act, fx):
+def _cone_check(lagr, RES, xs, lam, mu, act, fx):
     """Tight inequalities with no multiplier block one side only. Look for
     negative curvature in that cone: (direction | None, undecided)."""
-    from scipy.optimize import nnls
     act, mu = np.asarray(act, dtype=bool), np.asarray(mu)
     if not act.size:
         return None, False
@@ -186,29 +196,8 @@ def _cone_way_down(lagr, RES, xs, lam, mu, act, fx):
         N = np.eye(xs.size)
     if not N.shape[0]:
         return None, False
-    S = N @ np.asarray(jax.hessian(lagr)(xs)) @ N.T
-    A = Jw @ N.T
-    ev, Q = np.linalg.eigh(S)
-    bar = -1e-8 * max(1.0, float(np.max(np.abs(ev))))
-    if ev[0] >= bar:
-        return None, False
-    proj = lambda y: y - A.T @ nnls(A.T, y)[0]
-    rng = np.random.default_rng(0)
-    cands = [sg * q for q in Q.T[: min(8, len(ev))] for sg in (1, -1)]
-    cands += list(rng.normal(size=(16, N.shape[0])))
-    best, by, L = bar, None, float(np.max(np.abs(ev)))
-    for y in cands:
-        for _ in range(60):
-            y = proj(y)
-            n = np.linalg.norm(y)
-            if n < 1e-9:
-                break
-            y = y / n
-            q = y @ S @ y
-            if q < best:
-                best, by = q, y
-            y = y - S @ y / L
-    return (None if by is None else N.T @ by), True
+    y, decided = cone_way_down(N @ np.asarray(jax.hessian(lagr)(xs)) @ N.T, Jw @ N.T)
+    return (None if y is None else N.T @ y), not decided
 
 
 def tangent_curvature(F, RES, xs, lam, mu, act, retry: int = 0):
@@ -224,7 +213,8 @@ def tangent_curvature(F, RES, xs, lam, mu, act, retry: int = 0):
     do not block the check (review F50): an inactive one constrains nothing
     here, and an active one (`act`) is treated as an equality.
 
-    "clear": none, exactly; "searched": too large to diagonalize, and a search
+    "clear": it is positive in every free direction; "flat": nowhere negative
+    and somewhere zero, exactly; "searched": too large to diagonalize, and a search
     found none; "saddle"; None: the check did not run."""
     try:
         lagr, J, rank = _lagrangian(F, RES, xs, lam, mu, act)
@@ -233,15 +223,20 @@ def tangent_curvature(F, RES, xs, lam, mu, act, retry: int = 0):
             v = escape_direction(lagr, xs, lambda u: u - R.T @ (R @ u))
             return ("searched", None) if v is None else ("saddle", v)
         H, N = _on_tangent(lagr, xs, J, rank)
+        level = False
         if N.shape[0]:
             evals, evecs = jnp.linalg.eigh(H)
             bar = -1e-8 * max(1.0, float(jnp.max(jnp.abs(evals))))
             if float(evals[0]) < bar:
-                return "saddle", N.T @ _way_down(evals, evecs, bar, retry)
-        v, undecided = _cone_way_down(lagr, RES, xs, lam, mu, act, float(F(xs)))
+                return "saddle", N.T @ way_down(evals, evecs, bar, retry)
+            level = float(evals[0]) <= -bar
+        fx = float(F(xs))
+        v, undecided = _cone_check(lagr, RES, xs, lam, mu, act, fx)
+        if np.size(act):
+            level |= bool(np.any(np.asarray(act, bool) & (np.asarray(mu) <= 1e-6 * (1.0 + abs(fx)))))
         if v is not None:
             return "saddle", jnp.asarray(v)
-        return ("searched" if undecided else "clear"), None
+        return ("searched" if undecided else "flat" if level else "clear"), None
     except Exception:
         return None, None
 
@@ -253,8 +248,9 @@ def record_curvature(info, verdict, stop):
         info["converged"] = False
         info["stop"] = stop
     info["saddle_unchecked"] = "searched" if verdict == "searched" else True
-    if verdict == "clear" or verdict == "saddle":
+    if verdict in ("clear", "flat", "saddle"):
         info.pop("saddle_unchecked")
+    info["level"] = verdict == "flat"
 
 
 def multipliers(F, RES, Rval, xs):

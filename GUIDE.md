@@ -713,8 +713,9 @@ and gradient norm measured on the full data.
 
 For smooth unconstrained problems up to 2048 unknowns, the witness checks the Hessian's eigenvalues at the solution and says what it
 found: a **strict local minimum** (positive definite), a **flat direction**
-(singular -- the minimiser is not unique, or the test is inconclusive, as for
-x^3), or a **saddle point** -- which is reported as NOT converged, with the
+(singular -- the minimiser is not unique, or the test is inconclusive; where a
+lower point then lies next to it, as for x^3 at 0, the run is NOT converged),
+or a **saddle point** -- which is reported as NOT converged, with the
 advice to try `seeds`. With bounds or constraints the same check covers the
 directions they leave free, and the solver first tries to walk off a saddle.
 Above 2048 unknowns a saddle is only searched for: a way down, if found, is
@@ -808,9 +809,12 @@ recurrences in `where` blocks compile to one `lax.scan`.
 
 `fit_solve()` returns `(params, info)`. `info["converged"]` is False at a
 saddle, judged on the directions the bounds and constraints leave free, and
-`info["note"]` says what the check found or that it did not run. Unlike the
-interpreter, a compiled constrained solve does not walk off the saddle: start
-it somewhere else.
+`info["note"]` says what the check found or that it did not run. Like the
+interpreter, a compiled constrained solve first tries to walk off a saddle.
+`True` means a saddle was ruled out; where it could not be (a non-smooth
+objective, float32, more than 2048 unknowns) `info["converged"]` is `None`,
+as it is after a stochastic run's fixed step count. `info["caveats"]` lists
+the reasons found to doubt the answer.
 
 Not compiled yet (they become stubs raising `NotImplementedError` with the
 reason, or an error with `--strict`): bare `@ ... ?w` *inside an expression*

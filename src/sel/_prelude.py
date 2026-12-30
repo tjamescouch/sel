@@ -1129,6 +1129,7 @@ def solve_al(f, res_eq, res_ineq, x0, inner="newton", outer=25):
         prev = viol
     info["iterations"] = total
     info["violation"] = max(viol, 0.0)
+    info["mult"] = (lam, mu)
     if not slack_ok:
         info["converged"] = False
     if viol > 1e-6 and rho >= 1e6:
@@ -1235,6 +1236,14 @@ SADDLE_NOTE = ("the gradient vanishes but this is a saddle point, not a {}: "
 SADDLE_DENSE_MAX = 2048    # Hessians up to here are diagonalized; beyond, saddles are searched for
 SEARCHED_NOTE = ("a search for a saddle{} found none, but there are too many "
                  "unknowns to rule one out")
+ONE_SIDED_NOTE = ("a search for a saddle found none, but too many constraints are tight "
+                  "with no force on them to rule one out")
+FAR_NOTE = ("stopped early: the Newton step from here is still {:.2g} of the solution's size "
+            "-- rescale the objective")
+LOWER_NOTE = ("a feasible point next to this one has objective {:.9g} against {:.9g} here, "
+              "so this is not a local optimum -- try another start, or rescale the objective")
+KINK_NOTE = ("the objective is not smooth ({}), so the tests for convergence and for a saddle "
+             "are unreliable -- check the solution directly")
 UNCHECKED_NOTE = "the saddle check{} did not run, so the point may be a saddle"
 
 
@@ -1250,53 +1259,169 @@ def second_order(f, x, kind: str, H=None):
     return "saddle", SADDLE_NOTE.format("maximum" if kind in ("argmax", "max") else "minimum")
 
 
-def constrained_second_order(f, x, res_eq=None, res_ineq=None, bounds=None):
-    """(verdict, note) at a constrained stationary point: second_order on the
-    directions the constraints leave free. Simple bounds that are active hold
-    their coordinate; equalities and tight inequalities leave their tangent
-    space, where the Lagrangian's curvature counts."""
+FACES_WORK = 3e8           # faces x unknowns^3: up to here a cone is decided exactly
+
+
+def way_down(evals, evecs, bar, attempt=0):
+    """The nudge off a saddle: the steepest escape first. If that only led to
+    another saddle, every escape at once -- a point that is a maximum in many
+    directions would otherwise cost one retry for each."""
+    evals, evecs = np.asarray(evals), np.asarray(evecs)
+    if attempt == 0:
+        return evecs[:, 0]
+    k = int(np.sum(evals < bar))
+    mix = evecs[:, :k] @ np.random.default_rng(0).choice([-1.0, 1.0], k)
+    return mix / np.linalg.norm(mix)
+
+
+def cone_way_down(S, A):
+    """A direction y with A y <= 0 and y.S y < 0, where one-sided constraints
+    (rows of A) leave a cone and not a subspace: (y | None, decided).
+
+    On the unit sphere the lowest y.S y in the cone lies inside some face, the
+    rows that hold there being equalities, and is an eigenvector of S within
+    that face. So the eigenvectors of every face are all there is to try, and
+    finding none proves there is none. The faces double with each row; where
+    they are too many, a projected descent looks for a direction and finding
+    none proves nothing (decided is False)."""
+    S, A = np.asarray(S, dtype=np.float64), np.asarray(A, dtype=np.float64)
+    n, m = S.shape[0], A.shape[0]
+    ev, Q = np.linalg.eigh(0.5 * (S + S.T))
+    size = float(np.max(np.abs(ev)))
+    bar = -1e-8 * max(1.0, size)
+    if ev[0] >= bar:
+        return None, True
+    A = A / np.maximum(np.linalg.norm(A, axis=1, keepdims=True), 1e-300)
+    best, by = bar, None
+    if 2.0 ** m * max(n, 20) ** 3 <= FACES_WORK:
+        for held in itertools.chain.from_iterable(
+                itertools.combinations(range(m), k) for k in range(m + 1)):
+            B = np.eye(n)
+            if held:
+                sv, Vt = np.linalg.svd(A[list(held)], full_matrices=True)[1:]
+                B = Vt[int(np.sum(sv > 1e-10)):]
+            if not B.shape[0]:
+                continue
+            lam, V = np.linalg.eigh(B @ S @ B.T)
+            for i in np.flatnonzero(lam < best):
+                y = B.T @ V[:, i]
+                for y in (y, -y):
+                    if lam[i] < best and np.all(A @ y <= 1e-9):
+                        best, by = lam[i], y
+        return by, True
+    try:
+        from scipy.optimize import nnls
+    except ImportError:
+        return None, False
+    tries = [sg * q for q in Q.T[: min(8, n)] for sg in (1, -1)]
+    tries += list(np.random.default_rng(0).normal(size=(16, n)))
+    for y in tries:
+        for _ in range(60):
+            y = y - A.T @ nnls(A.T, y)[0]
+            r = np.linalg.norm(y)
+            if r < 1e-9:
+                break
+            y = y / r
+            q = float(y @ S @ y)
+            if q < best:
+                best, by = q, y
+            y = y - S @ y / size
+    return by, by is not None
+
+
+def constrained_second_order(f, x, res_eq=None, res_ineq=None, bounds=None, mult=None, attempt=0):
+    """(verdict, note, way down) at a constrained stationary point:
+    second_order on the directions the constraints leave free. Equalities, and
+    tight inequalities that push back, leave their tangent space, where the
+    Lagrangian's curvature counts. A tight inequality with no multiplier
+    pushes back on nothing: the objective is level across it, so it blocks one
+    side only, and what it leaves is a cone. Active simple bounds likewise.
+    `mult` is the solver's (lam, mu); without it they are fitted here.
+
+    "clear": the curvature is positive in every free direction. "flat": it is
+    nowhere negative, and zero somewhere. "searched" and None: not decided."""
     x = jnp.asarray(x, dtype=jnp.float64)
+    n = x.size
     where = " along the constraints"
-    lagrangian, project, basis = f, None, None
+    saddle = ("the gradient vanishes but this is a saddle: negative curvature"
+              + where + " -- try an explicit start (start x: v0 on the strategy line)")
+    small = 1e-6 * (1.0 + abs(float(f(x))))
     if bounds is not None:
         lo, hi = (np.asarray(b, dtype=np.float64) for b in bounds)
         at, tol = np.asarray(x), 1e-6 * (1.0 + np.abs(np.asarray(x)))
-        free = np.flatnonzero((at > lo + tol) & (at < hi - tol))
-        if x.size > SADDLE_DENSE_MAX:
-            keep = np.zeros(x.size)
-            keep[free] = 1.0
-            project = lambda v: v * keep
-        none_free = free.size == 0
+        g = np.asarray(jax.grad(f)(x))
+        low, high = at <= lo + tol, at >= hi - tol
+        weak = (low ^ high) & (np.abs(g) <= small)      # both: pinned, lo = hi
+        free = ~(low | high)
+        lagrangian = f
+        loose = np.flatnonzero(free | weak)             # what no force holds
+        basis = None
+        tight_at = np.flatnonzero(weak[loose])
+        A = np.zeros((tight_at.size, loose.size))
+        A[np.arange(tight_at.size), tight_at] = np.where(low[loose][tight_at], -1.0, 1.0)
+        none_free = loose.size == 0
+        keep = free.astype(np.float64)
+        project = lambda v: v * keep
     else:
         flat = lambda r, z: jnp.ravel(jnp.asarray(r(z), dtype=jnp.float64)) if r else jnp.zeros(0)
         slack = np.asarray(flat(res_ineq, x))
-        tight = np.flatnonzero(slack > -1e-6 * (1.0 + np.abs(slack)))
+        tight = slack > -1e-6 * (1.0 + np.abs(slack))
+        if mult is not None and tight.size:
+            tight |= np.asarray(mult[1]) > small    # it pushes back: tight, if not to the last digit
+        tight = np.flatnonzero(tight)
         held = lambda z: jnp.concatenate([flat(res_eq, z), flat(res_ineq, z)[tight]])
-        J = np.asarray(jax.jacobian(held)(x), dtype=np.float64).reshape(-1, x.size)
-        lam = jnp.asarray(np.linalg.lstsq(J.T, -np.asarray(jax.grad(f)(x)), rcond=None)[0])
-        lagrangian = lambda z: f(z) + lam @ held(z)
-        S, Vt = np.linalg.svd(J, full_matrices=x.size <= SADDLE_DENSE_MAX)[1:]
-        rank = int(np.sum(S > (S[0] if S.size else 0.0) * 1e-10))
-        if x.size > SADDLE_DENSE_MAX:
-            project = lambda v: v - Vt[:rank].T @ (Vt[:rank] @ v)
+        J = np.asarray(jax.jacobian(held)(x), dtype=np.float64).reshape(-1, n)
+        if mult is None:
+            lam = np.linalg.lstsq(J.T, -np.asarray(jax.grad(f)(x)), rcond=None)[0]
+        else:
+            lam = np.concatenate([np.asarray(mult[0]), np.asarray(mult[1])[tight]])
+        weak = np.arange(lam.size) >= lam.size - tight.size
+        weak &= lam <= small
+        lam_ = jnp.asarray(lam)
+        lagrangian = lambda z: f(z) + lam_ @ held(z)
+
+        def tangent(rows):
+            S, Vt = np.linalg.svd(rows, full_matrices=n <= SADDLE_DENSE_MAX)[1:]
+            rank = int(np.sum(S > (S[0] if S.size else 0.0) * 1e-10))
+            return rank, Vt
+
+        rank, Vt = tangent(J if n > SADDLE_DENSE_MAX else J[~weak])
+        none_free = rank == n
+        project = lambda v: v - Vt[:rank].T @ (Vt[:rank] @ v)
         basis = Vt[rank:]
-        none_free = rank == x.size
-    saddle = ("the gradient vanishes but this is a saddle: negative curvature"
-              + where + " -- try an explicit start (start x: v0 on the strategy line)")
+        A = J[weak] @ basis.T if n <= SADDLE_DENSE_MAX else J[weak]
     if none_free:
-        return "clear", ""
-    if project is not None:
-        if escape_direction(lagrangian, x, project) is None:
-            return "searched", SEARCHED_NOTE.format(where)
-        return "saddle", saddle
+        return "clear", "", None
+    if n > SADDLE_DENSE_MAX:
+        v = escape_direction(lagrangian, x, project)
+        if v is None:
+            return "searched", SEARCHED_NOTE.format(where), None
+        return "saddle", saddle, v
     H = np.asarray(jax.jit(_dense_hessian(lagrangian))(x), dtype=np.float64)
-    H = H[np.ix_(free, free)] if basis is None else basis @ H @ basis.T
+    H = H[np.ix_(loose, loose)] if basis is None else basis @ H @ basis.T
     if not np.all(np.isfinite(H)):
-        return None, ""
-    evals = np.linalg.eigvalsh(0.5 * (H + H.T))
-    if evals[0] < -1e-8 * max(1.0, float(np.max(np.abs(evals)))):
-        return "saddle", saddle
-    return "clear", ""
+        return None, "", None
+    H = 0.5 * (H + H.T)
+
+    def whole(y):
+        if basis is not None:
+            return basis.T @ y
+        v = np.zeros(n)
+        v[loose] = y
+        return v
+
+    evals, evecs = np.linalg.eigh(H)
+    size = max(1.0, float(np.max(np.abs(evals))))
+    if evals[0] >= -1e-8 * size:
+        return ("clear" if evals[0] > 1e-8 * size else "flat"), "", None
+    if not A.shape[0]:
+        return "saddle", saddle, whole(way_down(evals, evecs, -1e-8 * size, attempt))
+    y, decided = cone_way_down(H, A)
+    if y is not None:
+        return "saddle", saddle, whole(y)
+    if not decided:
+        return "searched", ONE_SIDED_NOTE, None
+    return "flat", "", None
 
 
 def curvature_verdict(F, x, kind: str, H=None):
@@ -1396,6 +1521,188 @@ def curvature_verdict(F, x, kind: str, H=None):
     return "flat", (f"the Hessian is badly conditioned (lambda_min/lambda_max ~ {ratio:.1g}); "
                     f"the {which[:5]}izer may not be unique")
 
+
+# ---- the last check: look for a lower point -----------------------------------
+#
+# The last check before a solution is certified: look for a lower point.
+#
+# The gradient test, the curvature verdict and the cone search each prove a
+# point optimal under assumptions (well-scaled tolerances, a nonzero curvature
+# margin, constraints that are walls). When an assumption fails the certificate
+# is wrong, and every one of those failures has one symptom: a feasible point
+# right next to the answer with a lower objective. This module looks for one.
+#
+# A lower point counts only if the objective falls all along the straight
+# line to it, so a neighbouring basin is not mistaken for a way down.
+#
+# It is a falsifier, not a prover: finding a lower point refutes the
+# certificate; not finding one adds no new guarantee. It costs a few hundred
+# objective evaluations, far less than the solve.
+
+RADII = (1e-2, 1e-3, 1e-4, 1e-5)   # relative to the point's own size
+RANDOM_DIRECTIONS = 16
+MAX_AXES = 64                      # beyond this, sample axes instead of all
+DENSE_MAX = 2000                   # unknowns: above this the directions are made
+                                   # one at a time (see _lower_point_large)
+DROP_REL = 1e-5                    # a drop under this share of the local
+                                   # variation is solver precision, not a refutation
+ROUNDING = 450                     # units of machine epsilon, relative to |f|: a
+                                   # smaller drop is the objective's own rounding
+
+
+def lower_point(f, residuals, x, *, hessian=None, seed=0, eps=np.finfo(np.float64).eps):
+    """A feasible point near x with a clearly lower objective, or None.
+
+    f(z) -> float, the objective in minimisation form.
+    residuals(z) -> (eq, ineq), feasible when |eq| ~ 0 and ineq <= 0; None
+    for an unconstrained problem.
+    eps is the machine epsilon f is computed in. A float32 objective moves
+    in steps of about 1e-7 |f|, so a drop of one such step refutes nothing.
+    Returns (z, f(z), f(x)) when x is refuted.
+    """
+    x = np.asarray(x, dtype=np.float64).ravel()
+    n = x.size
+    if n == 0:
+        return None
+    fx = float(f(x))
+    if not np.isfinite(fx):
+        return None
+    rng = np.random.default_rng(seed)
+
+    # equalities: step inside their tangent space (exact for linear ones)
+    null = None
+    J_pinv = None
+    if residuals is not None:
+        eq0, in0 = (np.atleast_1d(np.asarray(r, dtype=np.float64)) for r in residuals(x))
+        eq_slack = float(np.max(np.abs(eq0), initial=0.0))
+        in_slack = float(np.max(in0, initial=0.0))
+        if eq0.size:
+            J = _jacobian_fd(lambda z: np.atleast_1d(np.asarray(residuals(z)[0], dtype=np.float64)), x)
+            U, s, Vt = np.linalg.svd(J)
+            rank = int(np.sum(s > 1e-10 * max(s[0], 1e-300)))
+            null = Vt[rank:]
+            if null.shape[0] == 0:
+                return None             # the equalities pin the point down
+            if rank > 0:
+                J_pinv = Vt[:rank].T @ ((1.0 / s[:rank])[:, None] * U[:, :rank].T)
+
+    def feasible(z):
+        if residuals is None:
+            return True
+        eq, ineq = (np.atleast_1d(np.asarray(r, dtype=np.float64)) for r in residuals(z))
+        tol = 1e-9 * (1.0 + float(np.max(np.abs(z))))
+        return (float(np.max(np.abs(eq), initial=0.0)) <= eq_slack + tol
+                and float(np.max(ineq, initial=0.0)) <= in_slack + tol)
+
+    if null is None and n > DENSE_MAX:
+        return _lower_point_large(f, feasible, x, fx, rng, seed, eps)
+
+    # directions: the axes (they reach the faces of a box), the flattest
+    # curvature directions (where inflections and saddles hide), and random ones
+    dims = n if null is None else null.shape[0]
+    axes = np.eye(dims)
+    if dims > MAX_AXES:
+        axes = axes[rng.choice(dims, MAX_AXES, replace=False)]
+    dirs = [axes]
+    if hessian is not None and null is None:
+        H = np.asarray(hessian, dtype=np.float64).reshape(n, n)
+        _, Q = np.linalg.eigh(0.5 * (H + H.T))
+        dirs.append(Q.T[: min(4, n)])
+    dirs.append(rng.normal(size=(RANDOM_DIRECTIONS, dims)))
+    D = np.concatenate(dirs)
+    D /= np.linalg.norm(D, axis=1, keepdims=True)
+    if null is not None:
+        D = D @ null
+    D = np.concatenate([D, -D])
+
+    base = max(float(np.max(np.abs(x))), 1.0)   # 1 in the units the program is written in
+    vals, pts = [], []
+    for r in RADII:
+        for d in D:
+            z = x + r * base * d
+            if J_pinv is not None:
+                for _ in range(3):
+                    eq_z = np.atleast_1d(np.asarray(residuals(z)[0], dtype=np.float64))
+                    z = z - J_pinv @ eq_z
+            if feasible(z):
+                fz = float(f(z))
+                if np.isfinite(fz):
+                    vals.append(fz)
+                    pts.append(z)
+    if not vals:
+        return None
+    vals = np.asarray(vals)
+    spread = float(np.max(vals) - min(float(np.min(vals)), fx))
+    # a lower point counts only if the objective keeps going down on the way
+    # there: a probe that jumped a hill into the next basin refutes nothing
+    for j in np.argsort(vals)[:20]:
+        drop = fx - float(vals[j])
+        if not (drop > DROP_REL * spread and drop > ROUNDING * eps * abs(fx)):
+            break                       # sorted: no lower candidate is left
+        z, slack = pts[j], 1e-3 * drop
+        path = ([fx] + [float(f(x + t * (z - x)))
+                        for t in (0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875)] + [float(vals[j])])
+        if all(b <= a + slack for a, b in zip(path, path[1:])):
+            return z, float(vals[j]), fx
+    return None
+
+def _lower_point_large(f, feasible, x, fx, rng, seed, eps):
+    """The same search for many unknowns: the same radii, MAX_AXES sampled
+    axes and RANDOM_DIRECTIONS random directions, both ways along each, so
+    the cost is the same few hundred evaluations at any size. Directions are
+    made one at a time and candidate points are rebuilt, not kept, so memory
+    stays at a few vectors."""
+    n = x.size
+    axes = rng.choice(n, MAX_AXES, replace=False)
+
+    def direction(k):
+        if k < MAX_AXES:
+            d = np.zeros(n)
+            d[axes[k]] = 1.0
+            return d
+        d = np.random.default_rng([seed, k]).normal(size=n)
+        return d / np.linalg.norm(d)
+
+    base = max(float(np.max(np.abs(x))), 1.0)
+    count = MAX_AXES + RANDOM_DIRECTIONS
+
+    def point(r, k, way):
+        return x + way * r * base * direction(k)
+
+    vals, where = [], []
+    for r in RADII:
+        for k in range(count):
+            for way in (1.0, -1.0):
+                z = point(r, k, way)
+                if feasible(z):
+                    fz = float(f(z))
+                    if np.isfinite(fz):
+                        vals.append(fz)
+                        where.append((r, k, way))
+    if not vals:
+        return None
+    vals = np.asarray(vals)
+    spread = float(np.max(vals) - min(float(np.min(vals)), fx))
+    for j in np.argsort(vals)[:20]:
+        drop = fx - float(vals[j])
+        if not (drop > DROP_REL * spread and drop > ROUNDING * eps * abs(fx)):
+            break
+        z, slack = point(*where[j]), 1e-3 * drop
+        path = ([fx] + [float(f(x + t * (z - x)))
+                        for t in (0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875)] + [float(vals[j])])
+        if all(b <= a + slack for a, b in zip(path, path[1:])):
+            return z, float(vals[j]), fx
+    return None
+
+
+def _jacobian_fd(g, x, h=1e-7):
+    g0 = g(x)
+    J = np.empty((g0.size, x.size))
+    for i in range(x.size):
+        e = np.zeros_like(x)
+        e[i] = h * (1.0 + abs(x[i]))
+        J[:, i] = (g(x + e) - g(x - e)) / (2 * e[i])
+    return J
 
 
 def newton(f, x0, max_iter=100):
@@ -1655,18 +1962,25 @@ def unrolled(rule, f, x0, lr, steps, base):
 
 
 def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, cx=None,
-          warmup=0, decay=None, measure=None, bounds=None, eq=None, ineq=None, curv=True):
+          warmup=0, decay=None, measure=None, bounds=None, eq=None, ineq=None, kinks=()):
     """Minimise sign * objective(params, cx) with the named method; returns (params, info).
 
     `seed` drives the solver's own step keys; the context `cx` carries the
     program's noise. `bounds` are simple box bounds for L-BFGS-B; `eq`/`ineq`
     are functions of (params, cx) whose residuals must vanish / stay <= 0:
-    equalities alone solve by KKT, inequalities by augmented Lagrangian."""
+    equalities alone solve by KKT, inequalities by augmented Lagrangian.
+
+    info["converged"] is True only at a point that passed the gradient test and
+    was shown not to be a saddle, False where a test failed, and None where the
+    question is open: a fixed budget of random steps, or a saddle that could not
+    be ruled out (info["note"] says why). `kinks` names what makes the objective
+    not smooth; at a kink neither test means anything. info["caveats"] lists
+    the reasons found to doubt the answer, as the interpreter's witness does."""
     cx = cx or Ctx(0)
     x0, unravel = ravel_pytree(params)
     objective, inner = _noting_inner(objective)
     params, info = _solve(method, objective, x0, unravel, args, seed, batch, sign, cx,
-                          warmup, decay, measure, bounds, eq, ineq, curv)
+                          warmup, decay, measure, bounds, eq, ineq, kinks)
     # the objective was last measured at the answer: a nested solve that
     # stopped short of stationarity there makes that number a different
     # problem's, and the interpreter says so too
@@ -1698,55 +2012,106 @@ def _noting_inner(objective):
 
 
 def _solve(method, objective, x0, unravel, args, seed, batch, sign, cx,
-           warmup, decay, measure, bounds, eq, ineq, curv):
+           warmup, decay, measure, bounds, eq, ineq, kinks):
 
-    def judged(x, info, check, where=" along the constraints"):
-        """Second-order evidence at the solution, as the interpreter applies
-        it: a vanished gradient at a saddle is not convergence, and a check
-        that could not decide is said so in the note."""
-        if not info.get("converged") or not x.size or not np.isfinite(info["objective"]):
-            return unravel(x), info
-        verdict, note = None, ""
+    def judged(run, f, second, residuals=None, where=" along the constraints", clip=None):
+        """Solve, then look at the second order, as the interpreter does: a
+        vanished gradient at a saddle is not convergence. Off a saddle there is
+        a way down, so a constrained solve steps along it and goes on; an
+        unconstrained one says where it stopped. Last, the objective itself is
+        asked for a lower point next to this one: where the curvature is zero,
+        only it can tell an inflection from a minimum.
+        What could not be decided is not called converged."""
+        x, info = run(x0)
+        verdict, note, settled = None, "", False
         # a kinked objective misleads differencing, and so does float32
-        if curv and jax.config.jax_enable_x64:
+        able = not kinks and jax.config.jax_enable_x64
+        for attempt in range(4):
+            mult = info.pop("mult", None)
+            info["objective"] = float(objective(unravel(x), cx))
+            settled = bool(info.get("converged") and x.size and np.isfinite(info["objective"]))
+            if not settled or not able:
+                break
             try:
-                verdict, note = check()
+                verdict, note, v = second(f, x, mult, attempt)
             except Exception:
-                verdict = None
-        if verdict == "saddle":
+                verdict = v = None
+            if verdict != "saddle" or v is None or attempt == 3:
+                break
+            step = 1e-2 * (1.0 + float(jnp.max(jnp.abs(x))))
+            x2, info2 = run((clip or (lambda z: z))(jnp.asarray(x) + step * jnp.asarray(v)))
+            info2["iterations"] += info["iterations"]
+            if not float(f(x2)) < float(f(x)) or info2.get("violation", 0.0) > 1e-6:
+                break                   # the way down led nowhere better
+            x, info = x2, info2
+        caveats = info["caveats"] = []
+        if kinks:
+            caveats.append("non-smooth objective under a gradient method")
+        if not settled:
+            return unravel(x), info
+        if able:
+            fv = jax.jit(f)
+            rv = jax.jit(residuals) if residuals else None
+            try:
+                hit = lower_point(lambda z: float(fv(jnp.asarray(z))),
+                                  (lambda z: rv(jnp.asarray(z))) if rv else None, np.asarray(x))
+            except Exception:
+                hit = None
+            if hit is not None:
+                # with curvature upward everywhere the tests passed on a
+                # tolerance; with none, this is no minimum at any tolerance
+                low = LOWER_NOTE.format(sign * hit[1], sign * hit[2])
+                note = low if verdict == "flat" or not note else note + "; " + low
+                verdict = "saddle" if verdict == "flat" else verdict
+                caveats.append("a lower point nearby")
+        if verdict in ("saddle", "far"):
             info["converged"] = False
-        info["note"] = UNCHECKED_NOTE.format(where) if verdict is None else note
+        elif verdict in (None, "searched"):
+            info["converged"] = None
+            if verdict is None:
+                note = (KINK_NOTE.format(", ".join(kinks)) if kinks
+                        else UNCHECKED_NOTE.format(where))
+            if not kinks:
+                caveats.append("saddle check skipped")
+        info["note"] = note
         return unravel(x), info
 
+    f = lambda x: sign * objective(unravel(x), cx)
+    flat = lambda r: (lambda x: jnp.ravel(jnp.asarray(r(unravel(x), cx), dtype=jnp.float64)))
+    none = lambda x: jnp.zeros(0)
+    inner = "lbfgs" if method == "lbfgs" else "newton"
     if ineq is not None:
-        f = lambda x: sign * objective(unravel(x), cx)
-        req = (lambda x: eq(unravel(x), cx)) if eq is not None else None
-        rin = lambda x: ineq(unravel(x), cx)
-        x, info = solve_al(f, req, rin, x0, inner="lbfgs" if method == "lbfgs" else "newton")
-        info["objective"] = float(objective(unravel(x), cx))
-        return judged(x, info, lambda: constrained_second_order(f, x, req, rin))
+        req, rin = flat(eq) if eq is not None else None, flat(ineq)
+        return judged(lambda z: solve_al(f, req, rin, z, inner=inner), f,
+                      lambda f, x, mult, k: constrained_second_order(f, x, req, rin, mult=mult,
+                                                                     attempt=k),
+                      lambda z: ((req or none)(z), rin(z)))
     if eq is not None:
-        f = lambda x: sign * objective(unravel(x), cx)
-        ceq = lambda x: jnp.ravel(jnp.asarray(eq(unravel(x), cx), dtype=jnp.float64))
-        # descend first, as the interpreter does: Newton on the KKT system
-        # alone lands on any stationary point -- a maximum or a saddle as
-        # happily as the minimum (SEL-3)
-        x, info = solve_al(f, ceq, None, x0, inner="lbfgs" if method == "lbfgs" else "newton")
-        # then a KKT polish from the feasible descent point, kept only if it
-        # stays in the same basin (no objective increase)
-        fx = float(f(x))
-        xp, pinfo = solve_eq(f, ceq, x)
-        if pinfo["converged"] and float(f(xp)) <= fx + 1e-9 * (1.0 + abs(fx)):
-            pinfo["iterations"] += info["iterations"]
-            pinfo["method"] = "al + kkt polish"
-            x, info = xp, pinfo
-        info["objective"] = float(objective(unravel(x), cx))
-        return judged(x, info, lambda: constrained_second_order(f, x, ceq))
+        ceq = flat(eq)
+
+        def run(z):
+            # descend first, as the interpreter does: Newton on the KKT system
+            # alone lands on any stationary point -- a maximum or a saddle as
+            # happily as the minimum (SEL-3)
+            x, info = solve_al(f, ceq, None, z, inner=inner)
+            # then a KKT polish from the feasible descent point, kept only if it
+            # stays in the same basin (no objective increase)
+            fx = float(f(x))
+            xp, pinfo = solve_eq(f, ceq, x)
+            if pinfo["converged"] and float(f(xp)) <= fx + 1e-9 * (1.0 + abs(fx)):
+                pinfo["iterations"] += info["iterations"]
+                pinfo["method"] = "al + kkt polish"
+                return xp, pinfo
+            return x, info
+
+        return judged(run, f, lambda f, x, mult, k: constrained_second_order(
+            f, x, ceq, mult=mult, attempt=k), lambda z: (ceq(z), none(z)))
     if bounds is not None:
-        f = lambda x: sign * objective(unravel(x), cx)
-        x, info = lbfgs(f, x0, *(args or ()), bounds=bounds)
-        info["objective"] = float(objective(unravel(x), cx))
-        return judged(x, info, lambda: constrained_second_order(f, x, bounds=bounds))
+        lo, hi = (jnp.asarray(b, dtype=jnp.float64) for b in bounds)
+        return judged(lambda z: lbfgs(f, z, *(args or ()), bounds=bounds), f,
+                      lambda f, x, mult, k: constrained_second_order(f, x, bounds=bounds, attempt=k),
+                      lambda z: (none(z), jnp.concatenate([lo - z, z - hi])),
+                      clip=lambda z: jnp.clip(z, lo, hi))
     if method in ("adam", "sgd"):
         lr = float(args[0]) if args else 1e-2
         steps = int(args[1]) if len(args) > 1 else 2000
@@ -1778,14 +2143,26 @@ def _solve(method, objective, x0, unravel, args, seed, batch, sign, cx,
         x, info = rule_solve(step, nstate, f, x0, unravel, steps, seed, fm)
         info["objective"] = float(objective(unravel(x), cxm))
         return unravel(x), info
-    f = lambda x: sign * objective(unravel(x), cx)
-    x, info = {"newton": newton, "lsq": newton, "lbfgs": lbfgs, "bfgs": bfgs}[method](
-        f, x0, *(int(a) for a in (args or ())))
-    info["objective"] = float(objective(unravel(x), cx))
+    solver = {"newton": newton, "lsq": newton, "lbfgs": lbfgs, "bfgs": bfgs}[method]
     # the interpreter and this code share second_order, so the verdicts cannot
-    # drift
-    return judged(x, info, lambda: second_order(
-        f, x, "argmax" if sign < 0 else "argmin"), where="")
+    # drift; it gives no way down, so an unconstrained solve stops at a saddle
+    kind = "argmax" if sign < 0 else "argmin"
+
+    def second(f, x, mult, k):
+        if x.size > SADDLE_DENSE_MAX:
+            return (*second_order(f, x, kind), None)
+        g, H = gradient_and_hessian(f, x)
+        verdict, note = second_order(f, x, kind, H=H)
+        if verdict == "strict":
+            # an objective in small units passes the gradient test far from its
+            # minimum: ask how far Newton would still go
+            gap = float(np.linalg.norm(np.linalg.lstsq(H, g, rcond=None)[0]))
+            gap /= 1.0 + float(np.linalg.norm(x))
+            if gap > 1e-3:
+                return "far", FAR_NOTE.format(gap), None
+        return verdict, note, None
+
+    return judged(lambda z: solver(f, z, *(int(a) for a in (args or ()))), f, second, where="")
 
 
 # Before 0.8, JAX could not run a scan that stacks outputs under

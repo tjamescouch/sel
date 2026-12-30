@@ -19,5 +19,6 @@ resolves strategy precedence, discovers implicit shapes, solves a named selectio
 - implicit index extents conflict or an untyped `?param` shape cannot be inferred: raises `SelError` naming the expression and conflicting sizes.
 - unsupported construct (constrained min-max game, non-Chebyshev `disc` basis, or inequality-constrained unrolled inner solve): raises `SelError` naming the construct rather than dropping constraints silently.
 - solver hits its iteration cap, stalls above `grad_tol` or `viol_tol`, or lands on an unescaped saddle point: returns a `Witness` with `converged=False` and `certified=False`.
+- the curvature at a stationary point is zero and a lower feasible point lies next to it (an inflection, `x^3` at 0): returns a `Witness` with `converged=False` and the caveat `a lower point nearby`.
 - stationarity holds on a non-smooth objective or an under-resolved Chebyshev basis: returns a `Witness` with `converged=True`, non-empty `caveats`, and `certified=False`.
 - doubling the quadrature moves the objective by more than `grad_tol * (1 + |f|)`: returns a `Witness` with `converged=False` and an under-resolved quadrature caveat.

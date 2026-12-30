@@ -1049,6 +1049,11 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
                      "the tests passed on a tolerance (check the objective's units or scale) "
                      "or at a flat point; try another start or rescale")
             caveats.append("a lower point nearby")
+            if verdict == "flat" or info.get("level"):
+                # no curvature holds the point, and the objective falls: an
+                # inflection, or a saddle of higher order
+                info["converged"] = False
+                info["stop"] = "a level point that is not an optimum"
     # every append below marks a reason the NUMBER may be wrong even when the
     # gradient test passed, and Witness.certified refuses while any is present
     if distinct is not None and distinct > 1:

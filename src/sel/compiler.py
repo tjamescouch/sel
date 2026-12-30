@@ -1559,7 +1559,7 @@ class Compiler:
             if plan.measure:
                 extra += f", measure={int(plan.measure)}"
             if kinks:
-                extra += ", curv=False"    # differencing on a kinked objective misleads
+                extra += f", kinks={tuple(kinks)!r}"
             if bounds is not None:
                 extra += f", bounds=({py}_lo, {py}_hi)"
             if eq_list:
@@ -1582,7 +1582,8 @@ class Compiler:
             self.emit(f"        p, info = " + calls[0].format("start", "s"))
             for c in calls[1:]:
                 self.emit(f"        p, info = " + c.format("p", "s"))
-            self.emit(f"        score = {sign} * info['objective'] if np.isfinite(info['objective']) else np.inf")
+            self.emit(f"        score = {sign} * info['objective'] + 1e6 * info.get('violation', 0.0) ** 2")
+            self.emit(f"        score = score if np.isfinite(score) else np.inf")
             self.emit(f"        if best is None or score < best[0]:")
             self.emit(f"            best = (score, p, info)")
             self.emit(f"    _, params, info = best")

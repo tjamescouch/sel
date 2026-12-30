@@ -49,12 +49,14 @@ def test_a_search_that_found_nothing_certifies_nothing(n, extra):
     _, info = _compiled(src, data)
     w = sel.Program(src, data=data).run("b")
     if n == 500:                                # the check is exact here
-        assert info["converged"] is False and "saddle" in info["note"]
         if extra:                               # and bounds are re-solved off it
             assert w.certified and float(w.objective) == pytest.approx(-0.01, abs=1e-8)
+            assert info["converged"] and info["objective"] == pytest.approx(-0.01, abs=1e-8)
         else:
             assert w.converged is False and w.curvature == "saddle"
+            assert info["converged"] is False and "saddle" in info["note"]
     else:
+        assert info["converged"] is None and "saddle check skipped" in info["caveats"]
         assert "too many unknowns" in info["note"] and "too many unknowns" in w.note
         assert not w.certified and "saddle check skipped" in w.caveats
 
@@ -64,13 +66,13 @@ def test_a_search_that_found_nothing_certifies_nothing(n, extra):
     ("x[0] + x[1] <= 5.0", "newton"), ("x[0] <= 0.0, x[0] + x[1] <= 5.0", "newton")])
 def test_compiled_constrained_solves_look_at_the_free_directions(st, via):
     """F149: the compiled solve returned before its curvature check whenever
-    there was a constraint, and reported this saddle as converged."""
+    there was a constraint, and reported this saddle as converged. It now
+    goes on from there, as the interpreter does."""
     src = "b = @[x: [2]] x[0]^2 - x[1]^2 + x[1]^4 st %s\nb via %s%s\n"
-    _, info = _compiled(src % (st, via, ""), {})
-    assert info["converged"] is False and "saddle" in info["note"]
-    _, info = _compiled(src % (st, via, " start x: [0.0, 0.5]"), {})
-    assert info["converged"] and info["note"] == ""
-    assert info["objective"] == pytest.approx(-0.25, abs=1e-8)
+    for start in ("", " start x: [0.0, 0.5]"):
+        _, info = _compiled(src % (st, via, start), {})
+        assert info["converged"] and info["note"] == ""
+        assert info["objective"] == pytest.approx(-0.25, abs=1e-8)
 
 
 def test_compiled_constraints_that_hold_the_saddle_still():
@@ -83,9 +85,11 @@ def test_compiled_constraints_that_hold_the_saddle_still():
 
 
 def test_a_compiled_check_that_did_not_run_says_so():
+    """And does not say converged: nothing has ruled the saddle out."""
     src = "b = @[x: [2]] x[1]^2 + 0 max(x[0], x[1]) st x[0] + x[1] <= 5\nb via lbfgs\n"
     _, info = _compiled(src, {})
-    assert info["converged"] and "did not run" in info["note"]
+    assert info["converged"] is None and "not smooth (max)" in info["note"]
+    assert info["caveats"] == ["non-smooth objective under a gradient method"]
 
 
 @pytest.mark.parametrize("n", [300, 2500])
