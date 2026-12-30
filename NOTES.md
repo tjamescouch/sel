@@ -707,8 +707,8 @@ unknown rate b. Neither the peak amplitude A = Q(0) nor b has a closed
 form -- both are nonlinear eigenvalues fixed by the outgoing radiation
 condition L Q'(L) + (1 + i/b) Q(L) = 0. One selection carries four unknowns
 (`@[f: R -> R, g: R -> R, A: R, b: R]`), with the origin behaviour built
-into the parameterisation (u = A + (y/L)^2 f, w = (y/L)^2 g gives Q'(0) = 0
-and Im Q(0) = 0 for free) and the radiation condition as a penalty. Three
+into the parameterisation (u = A / (1 + y^2/4) + (y/L)^2 f, w = (y/L)^2 g
+gives Q'(0) = 0 and Im Q(0) = 0 for free) and the radiation condition as a penalty. Three
 branches fall out of three starting points, each confirmed by independent
 RK45 shooting + root-finding on the radiation residuals: refined from the
 SEL answer the root moves by 3.7e-3 (ground, the L = 10 window truncating
