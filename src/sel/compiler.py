@@ -943,7 +943,7 @@ class Compiler:
             if not e.binds or not all(isinstance(b, N.BindIn) and isinstance(b.domain, N.BinOp)
                                       and b.domain.op == ".." for b in e.binds):
                 raise CompileError("write integrals as int[t: a..b] f or int[x: a..b, y: c..d] f")
-            nq = f", n={int(self.quad_opt)}" if getattr(self, "quad_opt", None) else ""
+            nq = f", n={int(self.quad_opt)}" if getattr(self, "quad_opt", None) is not None else ""
             if len(e.binds) == 1:
                 b = e.binds[0]
                 f = self.function((self.py(b.name),), e.body,
@@ -1551,6 +1551,17 @@ class Compiler:
             pb = setup(ev, sel, plan, name)
         return sel, plan, pb
 
+    def _selection_has_integral(self, node) -> bool:
+        """True when this selection, or a definition it can reach, holds an integral."""
+        trees = [node]
+        for d in self.defs.values():
+            for item in (d if isinstance(d, tuple) else (d,)):
+                body = getattr(item, "body", None)
+                if body is not None:
+                    trees.append(push_where(body, getattr(item, "where", ())))
+        return any(isinstance(n, N.Binder) and n.kind == "int"
+                   for tree in trees for n in walk(tree))
+
     def compile_selection(self, name, d):
         from .solvers import FREE_METHODS, bound_rows, box_bounds, is_quadratic, nonsmooth_parts
         from .values import ChebNFn
@@ -1661,7 +1672,7 @@ class Compiler:
                     pos_lit = "[" + ", ".join(str(int(i)) for i in pos) + "]"
                 self.emit(f"_{py}_{arr}[{pos_lit}] = {fn}(_{py}_{arr}[{pos_lit}], "
                           f"_float(np.asarray({code})))")
-        smp = f", samples={plan.samples}" if plan.samples else ""      # strategy `samples S`
+        smp = f", samples={plan.samples}" if plan.samples is not None else ""      # strategy `samples S`
         self.emit(f"def {py}_objective(params, cx=CX{smp}):")
         outer = self.in_block(self.block.indent + 1)
         for line in var_lines:
@@ -1728,6 +1739,8 @@ class Compiler:
                 extra += f", eq=_{py}_constraints"
             if ineq_list:
                 extra += f", ineq=_{py}_ineq"
+            if self._selection_has_integral(node):
+                extra += ", integrals=True"
             args, nargs = ", ".join(codes), len(codes)
             calls.append(f"solve({m!r}, {py}_objective, {{}}, args=({args}{',' if nargs == 1 else ''}),"
                          f" seed={{}}, batch={plan.batch!r}, sign={sign}, cx=CX{extra})")

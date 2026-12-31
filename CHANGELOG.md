@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **Fixed: evaluating an integral first no longer hides the quadrature.**
+  `s = int[t: 0..1] 1/sqrt(t)` evaluated before `fit via newton` left the
+  default rule cached in `s`, so the solve and the requadrature check both
+  read that number and the witness certified `x = 1.9865` against a true
+  integral of 2. Integral definitions now stay live across `quad N` and the
+  doubling check, the same way sample-count definitions already did.
+- **Fixed: a compiled solve now re-checks integrals at double quadrature.**
+  The interpreter already refused an under-resolved integral; compiled
+  `info["converged"]` stayed `True` on the same problem.
+- **Fixed: a function unknown's domain, inferred from an integral, must be a
+  finite interval `lo < hi`.** A reversed or infinite range used to become
+  the Chebyshev interval and the solve ran away.
+- **Fixed: integral limits must be finite.** `int[t: 0..inf]` returned `nan`.
+- **Fixed: `quad N` and `samples S` must be whole numbers ≥ 1.** `quad 0`
+  silently kept the default rule; `quad -4` raised a bare `ValueError`.
+- **Fixed: if the doubled quadrature cannot be evaluated, the integral is
+  reported as under-resolved** rather than treated as agreement.
 - **Fixed: what `sel compile --strict` accepts now runs.** `y = g(0.5)` where
   `g` returns a selection's answer, and `psi(0.5)` where `psi` was solved for,
   compiled and then crashed; both work. A solved function's `psi()` is that

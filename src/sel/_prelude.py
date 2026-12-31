@@ -470,7 +470,19 @@ def reduce_over(op, f, ranges):
     return op(grid(f, ranges), axis=tuple(range(len(ranges))))
 
 
+_QUAD_SCALE = [1]          # compiled requadrature doubles this for one extra evaluation
+
+
+def _integral_limits(lo, hi):
+    lo, hi = float(lo), float(hi)
+    if not (math.isfinite(lo) and math.isfinite(hi)):
+        raise ValueError(f"integral limits must be finite, got {lo}..{hi}")
+    return lo, hi
+
+
 def integrate(f, lo, hi, n=64):
+    lo, hi = _integral_limits(lo, hi)
+    n = int(n) * int(_QUAD_SCALE[0])
     x, w = np.polynomial.legendre.leggauss(n)
     t = 0.5 * (hi - lo) * x + 0.5 * (hi + lo)
     vals = jax.vmap(f)(jnp.asarray(t))
@@ -487,6 +499,8 @@ def deriv(f):
 
 def integrate_box(f, domains, n=32):
     """Tensor-product Gauss-Legendre over a box; f takes one scalar per axis."""
+    domains = [_integral_limits(lo, hi) for lo, hi in domains]
+    n = int(n) * int(_QUAD_SCALE[0])
     x, w = np.polynomial.legendre.leggauss(n)
     ts = [0.5 * (hi - lo) * x + 0.5 * (hi + lo) for lo, hi in domains]
     ws = [0.5 * (hi - lo) * w for lo, hi in domains]
@@ -2210,7 +2224,8 @@ def unrolled(rule, f, x0, lr, steps, base):
 
 
 def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, cx=None,
-          warmup=0, decay=None, measure=None, bounds=None, eq=None, ineq=None, kinks=()):
+          warmup=0, decay=None, measure=None, bounds=None, eq=None, ineq=None, kinks=(),
+          integrals=False):
     """Minimise sign * objective(params, cx) with the named method; returns (params, info).
 
     `seed` drives the solver's own step keys; the context `cx` carries the
@@ -2241,6 +2256,41 @@ def solve(method, objective, params, *, args=(), seed=0, batch=None, sign=1.0, c
         info["converged"] = False
         info["inner"] = ("a nested selection did not converge: gradient norm "
                          f"{max(short):.2e} at the answer")
+    # same requadrature check as the interpreter: a fixed Gauss rule can be
+    # gamed, so a deterministic solve whose objective holds an integral is
+    # measured once more at twice the points
+    fx = info.get("objective")
+    if fx is None:
+        try:
+            fx = float(objective(params, at))
+        except Exception:
+            fx = float("nan")
+    if (integrals and method not in ("adam", "sgd", "gda", "rule", "diloco")
+            and np.isfinite(fx)):
+        try:
+            _QUAD_SCALE[0] = 2
+            fx2 = float(objective(params, at))
+        except Exception:
+            fx2 = float("nan")
+        finally:
+            _QUAD_SCALE[0] = 1
+        if not np.isfinite(fx2) or abs(fx2 - fx) > 1e-6 * (1.0 + abs(fx)):
+            info["converged"] = False
+            caveats = info.setdefault("caveats", [])
+            if "under-resolved quadrature" not in caveats:
+                caveats.append("under-resolved quadrature")
+            if np.isfinite(fx2):
+                extra = (f"the integral is under-resolved: the objective is {fx:.6g} with the "
+                         f"current quadrature but {fx2:.6g} with twice the points -- raise it with "
+                         "quad N in the strategy")
+            else:
+                extra = (f"the integral is under-resolved: the objective is {fx:.6g} with the "
+                         "current quadrature but not even finite with twice the points -- the "
+                         "iterate has structure between the quadrature nodes; raise quad N in "
+                         "the strategy")
+            note = info.get("note") or ""
+            info["note"] = (note + "; " + extra) if note else extra
+            info["requad"] = (fx, fx2)
     return params, info
 
 
