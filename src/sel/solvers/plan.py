@@ -180,7 +180,7 @@ def strategy_plan(ev, label: str, via, origin=_ANY_ORIGIN) -> Plan:
         elif opt.key == "batch":
             plan.batch = int(ev.value(ev.eval(opt.value, _plan_env(ev))))
         elif opt.key == "samples":
-            plan.samples = int(ev.value(ev.eval(opt.value, _plan_env(ev))))
+            plan.samples = _whole_at_least(ev, opt, "samples", 1)
         elif opt.key == "warmup":
             plan.warmup = int(ev.value(ev.eval(opt.value, _plan_env(ev))))
         elif opt.key == "decay":
@@ -190,7 +190,7 @@ def strategy_plan(ev, label: str, via, origin=_ANY_ORIGIN) -> Plan:
         elif opt.key == "measure":
             plan.measure = int(ev.value(ev.eval(opt.value, _plan_env(ev))))
         elif opt.key == "quad":
-            plan.quad = int(ev.value(ev.eval(opt.value, _plan_env(ev))))
+            plan.quad = _whole_at_least(ev, opt, "quad", 1)
         elif opt.key == "start":
             # start x0 (one variable) or start a: a0, named per variable
             plan.start[opt.target or ""] = ev.value(ev.eval(opt.value, _plan_env(ev)))
@@ -213,6 +213,18 @@ def strategy_plan(ev, label: str, via, origin=_ANY_ORIGIN) -> Plan:
                        "adam and sgd take it as their second argument (via adam(lr, steps)), "
                        "and newton and lbfgs as their only one (via newton(80))")
     return plan
+
+
+def _whole_at_least(ev, opt, name: str, least: int) -> int:
+    """A strategy count such as `quad 32` or `samples 64`: a whole number, at least `least`."""
+    raw = ev.value(ev.eval(opt.value, _plan_env(ev)))
+    try:
+        v = float(np.asarray(raw))
+    except (TypeError, ValueError):
+        raise SelError(f"{name} must be a whole number >= {least}, got {raw!r}") from None
+    if not np.isfinite(v) or v != int(v) or int(v) < least:
+        raise SelError(f"{name} must be a whole number >= {least}, got {raw}")
+    return int(v)
 
 
 def describe(method: str, plan: Plan) -> str:

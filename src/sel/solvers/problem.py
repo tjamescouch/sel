@@ -143,6 +143,16 @@ def nonsmooth_parts(node, ev=None, env=None) -> list:
     return sorted(set(found))
 
 
+def _checked_domain(lo: float, hi: float, where: str) -> tuple[float, float]:
+    """A Chebyshev unknown needs a finite interval with lo < hi. A reversed
+    integral is a signed integral; it is not a function domain."""
+    if not (np.isfinite(lo) and np.isfinite(hi)):
+        raise SelError(f"the domain from {where} must be finite, got {lo}..{hi}")
+    if not lo < hi:
+        raise SelError(f"the domain from {where} is empty: {lo}..{hi}")
+    return lo, hi
+
+
 def find_domain(ev, node, env):
     saw = None
     for tree, e in call_bodies(ev, node.body, env):
@@ -155,7 +165,7 @@ def find_domain(ev, node, env):
                 except SelError:
                     continue
                 if isinstance(r, Range):
-                    return float(np.asarray(r.lo)), float(np.asarray(r.hi))
+                    return _checked_domain(float(np.asarray(r.lo)), float(np.asarray(r.hi)), src(n))
     if saw is not None:
         # an integral exists but its range cannot be read here: refusing beats
         # silently fitting the unknown on [-1, 1] and never converging (SEL-23)
@@ -198,7 +208,8 @@ def find_domain_n(ev, node, env, d: int):
                 except SelError:
                     continue
                 if all(isinstance(r, Range) for r in rs):
-                    return [(float(np.asarray(r.lo)), float(np.asarray(r.hi))) for r in rs]
+                    return [_checked_domain(float(np.asarray(r.lo)), float(np.asarray(r.hi)), src(n))
+                            for r in rs]
     if saw is not None:
         raise SelError(f"cannot read the integration ranges in {src(saw)} to give the function "
                        f"unknown its domains: write the ranges where they can be evaluated, "

@@ -229,7 +229,7 @@ A binder names variables and takes everything to its right as its body.
 | `softmax[a] body`, `softmax[a; t] body` | | | distribution over a, ∝ exp(+body / t) — sugar for `%[a] -body` |
 | `E[x ~ D] body` | | `𝔼` | expectation; several draws: `E[(x, y) ~ D, z ~ N]` |
 | `'[w] body` | | `∇` | gradient of body with respect to w |
-| `int[t: a..b] body` | `$int` | `∫` | integral over t; `int[x: a..b, y: c..d]` integrates over the rectangle |
+| `int[t: a..b] body` | `$int` | `∫` | integral over t; `int[x: a..b, y: c..d]` integrates over the rectangle. Gauss–Legendre quadrature on a finite interval: 64 points in one dimension, 32 per axis on a box, unless `quad N` says otherwise |
 | `all[i] body` | `$a` | `∀` | for all i |
 | `any[i] body` | `$e` | `∃` | there exists i |
 
@@ -547,6 +547,7 @@ th   via adam(0.05, 4) iterations 40
 | `seeds a..b` | restart from each seed, keep the best; the witness reports the spread |
 | `disc u: cheb(n)` | discretise a function unknown with n Chebyshev coefficients; `cheb(n1, ..., nd)` for a d-variable unknown (required for d >= 3) |
 | `samples S` | draws per expectation of a continuous distribution (holds inside iterated selections too) |
+| `quad N` | Gauss–Legendre points per integral axis (default 64 in one dimension, 32 on a box); a whole number ≥ 1 |
 | `iterations N` | number of steps of an iterated selection (or give the recurrence an explicit range, `th[k: 0..N]`) |
 | `steps N` | step count of a step rule (`via rule(step) steps 500`); adam and sgd take theirs as a second argument |
 | `start v0` / `start a: a0, b: b0` | start the solve from an explicit point (continuation, comparing solvers, leaving a symmetric saddle); also from Python, `p.run("fit", start={"a": a0})`. Module parameters go by their qualified names (`start={"attn0.Wq": ...}`), so a witness's saved values resume training in a fresh process: `start={k: np.asarray(v) for k, v in w.values.items() if "." in k}`. A solved function unknown hands its basis coefficients to the next run with `w["u"].coefficients` — the staging idiom for a hard landscape: a robust solver first, then `newton` from its iterate for the certificate |
@@ -727,7 +728,8 @@ the starts reached, not just their objectives: "10 starts: objectives agree,
 but 4 distinct solutions (not unique)". A converged objective containing an
 integral is re-evaluated once at double quadrature; if the two disagree, the
 run is NOT converged and the note says the integral is under-resolved (a
-solution can game a fixed Gauss rule). Notes also flag non-smooth objectives,
+solution can game a fixed Gauss rule). The same check runs on a compiled
+deterministic solve. Notes also flag non-smooth objectives,
 unresolved Chebyshev series on function unknowns,
 optima on the edge of a grid, constraint violation, constraints that appear
 infeasible (the violation stays put while the penalty grows), and objectives

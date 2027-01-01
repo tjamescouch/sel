@@ -327,6 +327,7 @@ class Evaluator:
         self.nested_seen = False    # did the objective force an inner selection?
         self.nested_constrained = False
         self.slot_reads = 0
+        self.quad_reads = 0         # integrals evaluated: their value depends on quad / quad_scale
         self.noise_ctx: tuple = ()  # indices of enclosing data rows, for per-row randomness
         self.draw_ctx: tuple = ()   # call-site tags and index values enclosing a draw (SEL-17)
         self.noise_slots: dict = {}
@@ -491,7 +492,7 @@ class Evaluator:
         return (not self.discovery and not self.tracing and self.step_key is None
                 and not self.overrides and self.touched is None and self.measure is None
                 and self.noise_ctx == () and self.draw_ctx == ()
-                and self.quad_scale == 1 and not self.grid_axes
+                and self.quad is None and self.quad_scale == 1 and not self.grid_axes
                 and (self.samples0 is None or self.samples == self.samples0))
 
     def _mode_key(self):
@@ -520,7 +521,7 @@ class Evaluator:
                tuple(sorted((k, pin(v)) for k, v in self.overrides.items())),
                tuple(pin(v) for v in self.noise_ctx),
                tuple(pin(v) for v in self.draw_ctx),
-               self.quad_scale, self.samples, frozenset(self.grid_axes))
+               self.quad, self.quad_scale, self.samples, frozenset(self.grid_axes))
         return key, tuple(hold)
 
     def force_thunk(self, env: Env, name: str, t: Thunk):
@@ -535,6 +536,7 @@ class Evaluator:
             return hit[2]
         t.running = True
         reads = self.slot_reads
+        qreads = self.quad_reads
         try:
             if self.plain_state():
                 # forced inside a caller's own jax.jit, a constant definition
@@ -550,19 +552,23 @@ class Evaluator:
         structural = isinstance(v, (Fn, Selection)) \
             or (isinstance(v, DataSet) and not holds_tracer(v))
         plain = (not self.discovery and self.slot_reads == reads
+                 and self.quad_reads == qreads
                  and not isinstance(v, jax.core.Tracer) and not poison(v))
         # Permanent replacement is only sound in the plain state: a value
-        # computed under a solve's modes (samples, quad scale, noise) is that
-        # mode's value, not the definition's. Without this guard, `fit via
+        # computed under a solve's modes (samples, quad, quad scale, noise) is
+        # that mode's value, not the definition's. Without this guard, `fit via
         # newton samples 4` left its 4-sample average bound to a global `m`
         # forever, and the under-resolution probe could not see through a
         # definition (the scaled rerun read the cached number and reported
-        # converged). Mode-dependent values fall through to the mode-keyed
-        # caches below.
+        # converged). An integral is the same kind of mode-dependent value:
+        # evaluating `s = int[...]` first must not freeze the default rule
+        # into `s`, or a later `quad N` solve and the requadrature check both
+        # read the cached number. Mode-dependent values fall through to the
+        # mode-keyed caches below.
         if structural or (plain and self.plain_state()):
             env.vars[name] = v
-        elif (self.slot_reads != reads and self.plain_state() and not poison(v)
-              and not isinstance(v, jax.core.Tracer)):
+        elif ((self.slot_reads != reads or self.quad_reads != qreads) and self.plain_state()
+              and not poison(v) and not isinstance(v, jax.core.Tracer)):
             # the value depends on slots (say, the scan of an iterated selection),
             # so it cannot replace the thunk -- but re-forcing it on every lookup
             # makes p.fn(...) re-solve per call; cache it until the store changes
@@ -1748,20 +1754,26 @@ class Evaluator:
             dom = self.eval(b.domain, env)
             if not isinstance(dom, Range):
                 raise SelError(f"the domain of '{b.name}' must be a range a..b")
-            doms.append((b.name, float(np.asarray(dom.lo)), float(np.asarray(dom.hi))))
+            lo, hi = float(np.asarray(dom.lo)), float(np.asarray(dom.hi))
+            if not (np.isfinite(lo) and np.isfinite(hi)):
+                raise SelError(f"integral limits must be finite, got {lo}..{hi}")
+            doms.append((b.name, lo, hi))
         if self.discovery:
             mid = {n: 0.5 * (lo + hi) for n, lo, hi in doms}
             return self.value(self.eval(node.body, env.child(mid)))
+        self.quad_reads += 1
+        n1 = 64 if self.quad is None else int(self.quad)
+        nN = 32 if self.quad is None else int(self.quad)
         if len(doms) == 1:
             name, lo, hi = doms[0]
-            x, w = np.polynomial.legendre.leggauss(int((self.quad or 64) * self.quad_scale))
+            x, w = np.polynomial.legendre.leggauss(int(n1 * self.quad_scale))
             t = 0.5 * (hi - lo) * x + 0.5 * (hi + lo)
             w = 0.5 * (hi - lo) * w
             vals = jax.vmap(lambda ti: jnp.asarray(self.value(self.eval(node.body, env.child({name: ti})))))(
                 jnp.asarray(t))
             return jnp.tensordot(jnp.asarray(w), vals, axes=(0, 0))
         # several variables: a tensor-product Gauss-Legendre grid, 32 points per axis
-        x, w = np.polynomial.legendre.leggauss(int((self.quad or 32) * self.quad_scale))
+        x, w = np.polynomial.legendre.leggauss(int(nN * self.quad_scale))
         ts = [0.5 * (hi - lo) * x + 0.5 * (hi + lo) for _, lo, hi in doms]
         ws = [0.5 * (hi - lo) * w for _, lo, hi in doms]
         names = [n for n, _, _ in doms]

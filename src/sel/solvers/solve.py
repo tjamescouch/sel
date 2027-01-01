@@ -62,9 +62,9 @@ def _solve(ev, sel: Selection, via, start: dict | None = None,
         # in-place: strategy_plan must keep returning a fresh Plan per call
         plan.start.update(start)
     modes = {}
-    if plan.samples:
+    if plan.samples is not None:
         modes["samples"] = plan.samples
-    if plan.quad:
+    if plan.quad is not None:
         modes["quad"] = plan.quad
     if modes:
         with ev.mode(**modes):
@@ -955,7 +955,7 @@ def _solve_plan(ev, sel: Selection, plan: Plan, label: str,
             with ev.mode(quad_scale=2):
                 fx2 = float(F(jnp.asarray(x)))
         except Exception:
-            fx2 = fx
+            fx2 = float("nan")
         # nan at the finer rule is the same evidence, stronger: the iterate
         # has structure the current nodes never sample (a comparison with
         # nan is never True, so it must be tested on its own)
@@ -1273,9 +1273,9 @@ def solve_differentiable(ev, sel: Selection):
         return sel.witness.value
     plan = strategy_plan(ev, label, None, origin=sel.origin)
     modes = {}
-    if plan.samples:        # samples/quad on the via line hold here too, not
+    if plan.samples is not None:        # samples/quad on the via line hold here too, not
         modes["samples"] = plan.samples     # only on the non-traced path
-    if plan.quad:
+    if plan.quad is not None:
         modes["quad"] = plan.quad
     with ev.mode(**modes):
         return _solve_differentiable(ev, sel, plan, label)
